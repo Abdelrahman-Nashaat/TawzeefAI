@@ -10,6 +10,11 @@ the source, job, account, or session changes. It does not persist scores or
 make decisions. Similarity is an unverified lead, and incomplete masking may
 leave identifying information in excerpts; use synthetic data only. A missing
 suggestion does not prove a skill is absent.
+When a completed adaptive review includes the matching stage, HR can separately
+request those same local suggestions within the review. The browser reopens the
+review after inference and discards the suggestions if it has become stale or
+closed. The suggestions are ephemeral: they are not a LangGraph stage, are not
+saved with the review or checkpoint, and are not used to approve a decision.
 
 An HR user can create an adaptive, resumable review with
 `POST /api/applications/{id}/adaptive-review-preparations`. This uses the same

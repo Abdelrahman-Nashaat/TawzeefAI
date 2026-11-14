@@ -577,6 +577,34 @@ function renderApplications(applications, jobs) {
                   review_application_status: "Review the application status"
                 };
                 view.append(element("p", `Suggested next step: ${labels[opened.preparation.suggested_step] || "Review the application"}. HR must decide.`));
+                if (opened.plan && opened.plan.includes("matching")) {
+                  const semanticEvidence = element("div");
+                  view.append(button("Suggest semantic evidence for this review", async () => {
+                    ensureDraftView(current, viewGeneration);
+                    if (!window.confirm("Use a local model on this partially masked synthetic CV to suggest evidence for job skills? Masking is incomplete; suggestions are unverified.")) return;
+                    ensureDraftView(current, viewGeneration);
+                    semanticEvidence.replaceChildren(element("p", "Checking local evidence suggestions…"));
+                    try {
+                      const result = await api(`/api/applications/${application.id}/semantic-skill-suggestions`, jsonPost({confirmed:true}));
+                      ensureDraftView(current, viewGeneration);
+                      const latest = await api(`/api/graph-review-drafts/${draft.id}`);
+                      ensureDraftView(current, viewGeneration);
+                      if (latest.stale || latest.status !== "pending" || !latest.preparation?.ready || !latest.plan?.includes("matching")) {
+                        throw new Error("Review changed; reopen it before requesting evidence.");
+                      }
+                      const rows = [element("p", result.notice), element("p", "These optional leads are not saved in the review or used for approval.")];
+                      for (const criterion of result.criteria) {
+                        rows.push(element("p", `${criterion.category}: ${criterion.label}`));
+                        if (!criterion.candidates.length) rows.push(element("p", "No suggestion; this does not prove absence."));
+                        for (const item of criterion.candidates) rows.push(element("p", `${item.retrieval_method}: ${item.excerpt}`));
+                      }
+                      semanticEvidence.replaceChildren(...rows);
+                    } catch (error) {
+                      if (current === sessionGeneration && viewGeneration === draftViewGeneration) semanticEvidence.replaceChildren(element("p", "Evidence unavailable or the review changed. Reopen the review and try again."));
+                      throw error;
+                    }
+                  }), semanticEvidence);
+                }
                 if (!opened.plan) view.append(button("Ask AI for a review suggestion", async () => {
                   ensureDraftView(current, viewGeneration);
                   if (!window.confirm("Send only the application stage, assessment status, interview status, and slot availability to Groq? Use synthetic data only.")) return;
