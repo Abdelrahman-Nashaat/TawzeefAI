@@ -138,6 +138,47 @@ At 0.80 it found 6/6 within the top three but returned a source for 1/3
 unanswerable examples. These are diagnostic results from a tiny synthetic set,
 not an independent test or an estimate of real-world answer accuracy.
 
+### Capstone PostgreSQL API diagnostic (2026-12-01)
+
+Run the authenticated PostgreSQL endpoint evaluator from `backend` only against
+a disposable database named `tawzeef_test_<32 lowercase hex digits>` with
+pgvector installed and the pinned local model present:
+
+```powershell
+uv run --locked --extra semantic --extra postgres python -m app.evaluate_capstone_postgres_hybrid
+```
+
+Set `TAWZEEF_TEST_POSTGRES=1` and `TAWZEEF_TEST_POSTGRES_DSN` in the process
+environment for that invocation. The evaluator rejects other database names,
+creates and drops only its randomly named schema, and uses the authenticated
+demo API. The recorded run used a fresh PostgreSQL 17/pgvector container with a
+temporary filesystem, a random loopback-only port, and no persistent volume;
+the container was removed after the run. It loaded only the 15-page synthetic
+staff handbook, 30 bilingual supported questions, and four unsupported
+questions. No candidate data, Groq request, email, or calendar action was used.
+
+The evaluator made 68 API requests (34 cases in each mode). Lexical mode
+returned the expected page as a source excerpt for 25/30 questions (English
+13/15, Arabic 12/15). Hybrid mode also returned 25/30 as source excerpts. For
+the five lexical misses (`cap-qa-13`, `cap-qa-18`, `cap-qa-20`, `cap-qa-25`,
+`cap-qa-26`), it exposed the expected page only in the separate, unverified
+semantic-suggestion list. Suggestions are leads for human review; they are not
+answer sources and must not be counted as policy-answer success. Both modes
+abstained on all four unsupported questions and returned no unsupported
+suggestions. The harness recorded zero HTTP errors, authorization violations,
+filter violations, citation violations, or restricted-source embedding leaks.
+
+The adapter was tested from base revision `540df02` with SHA-256
+`94cb17abc33abffd01d32551a531b727b98cd6d11daf0c44c31c97836b7d5370`.
+The normalized fixture SHA-256 was
+`6109778b08a1764e4fdf158b46df9114271f82728289f1bd91887c7dafa123db`; the
+runtime hashes and pinned model/tokenizer hashes are included by the evaluator
+output. These results are retrieval diagnostics on unreviewed synthetic labels,
+not answer correctness, independent validation, fairness evidence, or a
+production security guarantee. The suggestions improve candidate discovery in
+these cases, but the hybrid endpoint still does not promote semantic-only hits
+to cited answer sources.
+
 ### Local SQLite semantic diagnostic rerun (2026-12-01)
 
 The documented command `uv run --locked --extra semantic python -m app.semantic_evaluation ..\\.tooling\\multilingual-e5-small` was rerun on clean repository revision `f8d11f5c70b7b6af37cfb9af92f255aa44a2c5b8` with the pinned model and tokenizer hashes. On the same nine synthetic development questions, the local SQLite/`sqlite-vec` path returned expected sources within top three for 6/6 supported questions and returned candidates for 3/3 unsupported questions at threshold 0.75; at 0.80 it retained 6/6 support recall@3 with 1/3 unsupported false returns; at 0.85 it retained 3/6 support recall@3 and 0/3 unsupported false returns. Initialization took about 3.0 seconds, mean query time was 0.126 seconds, and peak working set was 552.4 MB on this machine. This result is distinct from the PostgreSQL endpoint run above. It demonstrates a small-set recall/abstention tradeoff, not a justified production threshold; keep the experiment opt-in and collect a larger independent labeled set before changing defaults.
