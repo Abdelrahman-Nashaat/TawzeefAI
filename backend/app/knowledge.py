@@ -227,7 +227,10 @@ def _documents(fixture_dir: Path, role: str, *, include_samples: bool = True,
         policies = json.loads((fixture_dir / 'policies.json').read_text(encoding='utf-8'))
         for doc in [*policies.get('documents', []), *policies.get('hire_patterns', [])]:
             if doc.get('audience') in allowed:
-                sources.append(Source(id=doc['id'], title=doc['title'], text=doc['text']))
+                page = doc.get('page')
+                if type(page) is not int or page < 1:
+                    page = None
+                sources.append(Source(id=doc['id'], title=doc['title'], text=doc['text'], page=page))
     if include_fixture_jobs:
         jobs = json.loads((fixture_dir / 'jobs.json').read_text(encoding='utf-8'))
         for job in jobs.get('jobs', []):

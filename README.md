@@ -41,11 +41,14 @@ uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked python evaluate.py
 uv run --locked python evaluate_capstone.py
+uv run --locked python evaluate_capstone_pdf.py
 ```
 
 `evaluate.py` runs a preliminary evaluation of synthetic comparisons for a published job description and policy retrieval questions. The reference labels have not been approved by a human reviewer and the questions are relatively easy; this is not an independent measurement of hiring accuracy, fairness, or time savings.
 
 `evaluate_capstone.py` exercises the separate 30-question bilingual synthetic sample. On 1 December 2026, its lexical evaluator returned the proposed expected section first for 30/30 supported questions and abstained on 4/4 negative cases; the 10/10 ranking pair checks still use draft labels. This measures retrieval and heuristic ordering only, not answer correctness or hiring accuracy. See the dated results in [the evaluation plan](docs/evaluation-plan.md).
+
+`evaluate_capstone_pdf.py` extracts the 15-page fictional handbook through the application's PDF parser, checks the extracted bilingual sections, and exercises retrieval with physical page citations. Its references are the same unreviewed synthetic labels; it does not assess answer correctness.
 
 HR can run a synthetic-sample report from the recruitment metrics interface. It shows source retrieval, comparisons, and negative cases; it does not measure answer correctness, human screening time, or fairness.
 

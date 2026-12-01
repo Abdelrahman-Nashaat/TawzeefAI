@@ -1,7 +1,7 @@
 {
   "notice": "Synthetic draft cases; expected-source retrieval is not answer correctness. Provider errors are recorded separately; human correctness has not been assessed.",
   "dataset_sha256": {
-    "handbook.json": "4fb77655aa2a51efb3d3e56d7725d332451cd4e5efe9334b92869ed9434209bf",
+    "handbook.json": "040d3573cb3f204c3c01e436863e3c204be2c02ce90b5e2bc5522a8878e11063",
     "policy-qa.json": "f040faa3dbaebe741c62bd9500839e565287a65103cae26ee2467f83b6ab63d7",
     "negative-qa.json": "880aa18d1182abbf5a75462f5946edb24c86cf127f70363484c62d836b82c2af"
   },

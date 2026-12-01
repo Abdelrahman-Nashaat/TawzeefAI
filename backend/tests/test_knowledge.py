@@ -58,6 +58,33 @@ def test_english_inflections_retrieve_training_and_bonus_policies(fixtures):
     assert [source.id for source in bonus.sources] == ['bonus']
 
 
+def test_fixture_source_page_metadata_is_preserved(fixtures):
+    (fixtures / 'policies.json').write_text(json.dumps({
+        'documents': [{
+            'id': 'training', 'title': 'Training', 'audience': 'staff', 'page': 7,
+            'text': 'Training requests require a learning goal, estimated cost, and manager approval.',
+        }], 'hire_patterns': [],
+    }), encoding='utf-8')
+
+    result = answer_question(
+        'What information is required in a training request?', 'employee', fixture_dir=fixtures,
+    )
+
+    assert [source.page for source in result.sources] == [7]
+
+
+def test_capstone_pdf_extraction_and_retrieval_preserve_physical_pages():
+    from evaluate_capstone_pdf import evaluate
+
+    summary = evaluate()['summary']
+
+    assert summary['pdf_pages'] == 15
+    assert summary['source_recall_at_3'] == 30
+    assert summary['source_match_at_1'] == 30
+    assert summary['expected_page_match'] == 30
+    assert summary['negative_passed'] == summary['negative_total'] == 4
+
+
 def test_visibility_is_applied_before_retrieval(fixtures):
     result = answer_question('What does recruiter review procedure say?', 'employee', fixture_dir=fixtures)
     assert result.mode == 'abstain'

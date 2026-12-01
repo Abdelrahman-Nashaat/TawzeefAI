@@ -77,6 +77,12 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 | --- | --- | --- | --- | --- |
 | Capstone sample retrieval and ranking | From `backend`, run `uv run --locked python evaluate_capstone.py` against the checked-in 15-section synthetic handbook, 30 bilingual proposed answers, four negative cases, and ten ranking pairs. No model or external provider is called. | Retrieve the expected section first for supported questions, abstain for unsupported/access/injection cases, and order each draft-labeled pair as specified. | Expected section was first for 30/30 supported questions (English 15/15, Arabic 15/15); negative checks abstained 4/4; heuristic ordering matched 10/10 proposed pairs. | Passed for this authored synthetic fixture only. Question-answer and ranking labels are not independently reviewed; source retrieval is not answer correctness, the pairs are not hiring accuracy, and the run does not establish broad synonym coverage or fairness. |
 
+### 2026-12-01 rendered handbook PDF extraction and retrieval
+
+| Scenario | Data and procedure | Expected | Observed | Status and limits |
+| --- | --- | --- | --- | --- |
+| PDF-to-source retrieval with physical citations | From `backend`, run `uv run --locked python evaluate_capstone_pdf.py`. The evaluator uses `data/capstone_samples/fictional_employee_handbook.pdf`, extracts it through `app.document_text.extract_pdf_pages`, and runs the existing lexical answer path on those extracted pages; no model or external provider is called. | Extract all 15 physical pages in both languages; return the proposed expected section and same-numbered physical page for the 30 supported questions; abstain on four negative cases. | 15/15 pages mapped to their handbook sections; expected source first and expected physical page matched for 30/30 supported questions (English 15/15, Arabic 15/15); negative checks abstained 4/4. | Passed on the authored synthetic PDF. Labels remain unreviewed drafts; correct source/page retrieval does not establish answer correctness, policy adequacy, fairness, or production suitability. |
+
 ### 2026-12-01 local backend regression run
 
 | Scenario | Data and procedure | Expected | Observed | Status and limits |

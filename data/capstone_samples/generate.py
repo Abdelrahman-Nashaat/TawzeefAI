@@ -79,8 +79,8 @@ for page, row in enumerate(policy_rows, 1):
     ])
 
 handbook = {"schema_version": 1, "document_id": "cap-handbook-v1", "title": "Fictional HR handbook",
-            "notice": "Synthetic teaching examples, not actual HR policy, legal advice or rendered PDF pages.",
-            "logical_page_definition": "One numbered logical section per page for test provenance; no pagination of a rendered PDF has been verified.",
+            "notice": "Synthetic teaching examples, not actual HR policy or legal advice.",
+            "logical_page_definition": "Each numbered bilingual section maps to the same-numbered physical page in fictional_employee_handbook.pdf.",
             "sections": sections}
 qa = {"schema_version": 1, "notice": "Fictional draft reference answers; no independent human validation.", "cases": questions}
 
