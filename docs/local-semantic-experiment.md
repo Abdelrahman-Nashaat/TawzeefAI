@@ -107,3 +107,7 @@ for 5/6 at similarity 0.85; it returned no source for 3/3 unanswerable examples.
 At 0.80 it found 6/6 within the top three but returned a source for 1/3
 unanswerable examples. These are diagnostic results from a tiny synthetic set,
 not an independent test or an estimate of real-world answer accuracy.
+
+### Local SQLite semantic diagnostic rerun (2026-12-01)
+
+The documented command `uv run --locked --extra semantic python -m app.semantic_evaluation ..\\.tooling\\multilingual-e5-small` was rerun on clean repository revision `f8d11f5c70b7b6af37cfb9af92f255aa44a2c5b8` with the pinned model and tokenizer hashes. On the same nine synthetic development questions, the local SQLite/`sqlite-vec` path returned expected sources within top three for 6/6 supported questions and returned candidates for 3/3 unsupported questions at threshold 0.75; at 0.80 it retained 6/6 support recall@3 with 1/3 unsupported false returns; at 0.85 it retained 3/6 support recall@3 and 0/3 unsupported false returns. Initialization took about 3.0 seconds, mean query time was 0.126 seconds, and peak working set was 552.4 MB on this machine. This result is distinct from the PostgreSQL endpoint run above. It demonstrates a small-set recall/abstention tradeoff, not a justified production threshold; keep the experiment opt-in and collect a larger independent labeled set before changing defaults.

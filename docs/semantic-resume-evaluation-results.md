@@ -12,6 +12,12 @@ The local model loader verified model and tokenizer hashes
 `dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88` and
 `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39`.
 
+## Current clean-revision rerun (2026-12-01)
+
+The evaluator was rerun on clean Git revision `f8d11f5c70b7b6af37cfb9af92f255aa44a2c5b8`, Windows 10, Python 3.13.2, with the same 14-case synthetic development dataset and the verified pinned E5 model/tokenizer. The cutoff remained 0.85 and the maximum returned count remained three; no threshold was tuned. The model and tokenizer hashes matched the expected values above.
+
+Support recall@3 remained **6/7**: English 3/4, Arabic 2/2, and cross-language 1/1. The unsupported cases produced no result in 1/2 cases; one unrelated candidate was returned. The identity pair returned identical candidates, and candidate and employee requests to the HR-only endpoint returned HTTP 403. Initialization took about 3.0 seconds, mean query time was 0.126 seconds, maximum query time was 0.205 seconds, and peak working set was 552.4 MB on this machine. These measurements cover this small local run only and are not production capacity estimates.
+
 Support recall@3 was **6/7**: English 3/4, Arabic 2/2, cross-language 1/1.
 One of two no-support cases returned no candidates; the other returned an
 unrelated excerpt. Candidate and employee requests to the HR endpoint returned
