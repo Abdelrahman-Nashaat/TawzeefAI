@@ -25,6 +25,7 @@ from app.ai_provider import (
 from app.auth import User
 from app.db import connect
 from app.knowledge import (
+    ARABIC_TRANSLATION,
     DEFAULT_FIXTURES,
     ROLE_AUDIENCES,
     KnowledgeAnswer,
@@ -116,6 +117,22 @@ def _has_explicit_negation(text: str) -> bool:
 def _title_only_match(terms: set[str], source: Source) -> bool:
     """Identify matches supported entirely by the title, not the passage."""
     return bool(terms and terms <= _tokens(source.title) and not terms.intersection(_tokens(source.text)))
+
+
+def _first_person_arabic_actor_matches(question: str, source: Source) -> bool:
+    """Only equate first-person employee verbs with passages naming an employee."""
+    question_words = _qualifier_words(question)
+    first_person = {'أرسل', 'ارسل', 'أراجع', 'اراجع'}
+    if not question_words.intersection(first_person):
+        return True
+    normalized = unicodedata.normalize('NFKD', source.title + ' ' + source.text)
+    normalized = ''.join(char for char in normalized if not unicodedata.combining(char))
+    normalized = normalized.translate(ARABIC_TRANSLATION)
+    employee_action = re.compile(
+        r'(?<![\u0621-\u064a])(?:و|ف)?ي(?:رسل|راجع)\s+(?:ال)?موظف(?:ة)?'
+        r'(?![\u0621-\u064a])'
+    )
+    return bool(employee_action.search(normalized))
 
 
 def _arabic_inflection_leads(question: str, terms: set[str], lexical: list[tuple[float, Source]]) -> list[Source]:
@@ -390,6 +407,7 @@ def run_policy_agent(path: str | Path, user: User, question: str, *, enabled: bo
               if not negated_question and not _has_explicit_negation(source.title + ' ' + source.text)
               and answer_terms <= _strict_answerability_tokens(source.title + ' ' + source.text)
               and answer_terms.intersection(_strict_answerability_tokens(source.text))
+              and _first_person_arabic_actor_matches(question, source)
               and _qualifiers_match(question, source)]
     if negated_question or any(_has_explicit_negation(source.title + ' ' + source.text) for _, source in lexical):
         notice = ' '.join(filter(None, (notice, ('Negation was detected in the question or a matching source; '

@@ -131,6 +131,8 @@ def _tokens(text: str) -> set[str]:
     return set(_token_sequence(text))
 
 
+STRICT_ARABIC_ANSWERABILITY_EQUIVALENTS = {'ارسل': 'يرسل', 'اراجع': 'يراجع'}
+
 def _strict_answerability_tokens(text: str) -> set[str]:
     """Normalize spelling conservatively for deciding whether policy text answers a query.
 
@@ -157,6 +159,7 @@ def _strict_answerability_tokens(text: str) -> set[str]:
             if word in STRICT_ARABIC_STOPWORDS:
                 continue
             word = ARABIC_EQUIVALENTS.get(word, word)
+            word = STRICT_ARABIC_ANSWERABILITY_EQUIVALENTS.get(word, word)
         if len(word) > 4 and word.endswith('s') and not word.endswith(('ss', 'us')):
             word = word[:-1]
         word = ENGLISH_EQUIVALENTS.get(word, word)

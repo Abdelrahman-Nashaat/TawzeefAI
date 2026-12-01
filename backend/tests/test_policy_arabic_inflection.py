@@ -24,7 +24,7 @@ def policy_client(tmp_path, monkeypatch):
         login('hr')
         sources = [
             ('Maintenance', 'يرسل الموظف تقرير الصيانة يوم الخميس.', 'staff'),
-            ('Inventory', 'يراجع المشرف سجل المخزون يوم السبت.', 'staff'),
+            ('Inventory', 'يراجع الموظف سجل المخزون يوم السبت.', 'staff'),
             ('Restricted training', 'يرسل الموظف ملف التدريب إلى المدير.', 'hr'),
             ('Permits', 'لا يوافق المدير على اعتماد التصريح يوم الخميس.', 'staff'),
             ('Training', 'Training requests are approved on Monday.', 'staff'),
@@ -50,7 +50,6 @@ def policy_client(tmp_path, monkeypatch):
         yield client, login, ask
 
 
-@pytest.mark.xfail(strict=True, reason='Local policy retrieval misses Arabic verb inflections')
 def test_arabic_policy_inflections(policy_client):
     _, _, ask = policy_client
     first = ask('متى أرسل تقرير الصيانة؟')
@@ -58,7 +57,21 @@ def test_arabic_policy_inflections(policy_client):
     assert 'يرسل الموظف تقرير الصيانة يوم الخميس' in first['answer']
     second = ask('متى أراجع سجل المخزون؟')
     assert second['mode'] == 'extractive'
-    assert 'يراجع المشرف سجل المخزون يوم السبت' in second['answer']
+    assert 'يراجع الموظف سجل المخزون يوم السبت' in second['answer']
+
+
+def test_first_person_question_does_not_answer_supervisor_only_rule(policy_client):
+    client, login, ask = policy_client
+    login('hr')
+    response = client.post('/api/knowledge/documents/text', json={
+        'title': 'Supervisor task', 'text': 'يراجع المشرف سجل الحسابات يوم الأحد.',
+        'audience': 'staff', 'collection': 'handbook',
+    })
+    assert response.status_code == 201
+    login('employee')
+    result = ask('متى أراجع سجل الحسابات؟')
+    assert result['mode'] == 'abstain'
+    assert result['sources'] == []
 
 
 def test_arabic_policy_scope_and_access(policy_client):
@@ -79,29 +92,36 @@ def test_arabic_policy_scope_and_access(policy_client):
 
 def test_inflection_lead_is_unverified_and_hidden_after_revocation(policy_client):
     client, login, ask = policy_client
+    login('hr')
+    response = client.post('/api/knowledge/documents/text', json={
+        'title': 'Accounting', 'text': 'يقسم الموظف مبلغ الحساب يوم الخميس.',
+        'audience': 'staff', 'collection': 'handbook',
+    })
+    assert response.status_code == 201
+    login('employee')
     chat = client.post('/api/conversations', json={'title': 'Inflection'}).json()['id']
-    result = ask('متى أرسل تقرير الصيانة؟', chat)
+    result = ask('متى أقسم مبلغ الحساب؟', chat)
     assert result['mode'] == 'abstain'
     assert 'not an answer' in result['answer']
     assert 'unverified' in result['notice']
     assert 'different word or meaning' in result['notice']
     assert len(result['sources']) == 1
-    assert 'يرسل الموظف تقرير الصيانة' in result['sources'][0]['text']
+    assert 'يقسم الموظف مبلغ الحساب' in result['sources'][0]['text']
     source_id = result['sources'][0]['id']
 
     with connect(client.app.state.database_path) as db:
-        db.execute("UPDATE knowledge_documents SET text=? WHERE title='Maintenance'",
-                   ('يرسل الموظف تقرير الصيانة يوم الثلاثاء.',))
+        db.execute("UPDATE knowledge_documents SET text=? WHERE title='Accounting'",
+                   ('يقسم الموظف مبلغ الحساب يوم الثلاثاء.',))
     entry = client.get(f'/api/conversations/{chat}').json()['messages'][0]
     assert entry['mode'] == 'unavailable' and entry['sources'] == []
     assert source_id not in entry['answer']
-    replacement = ask('متى أرسل تقرير الصيانة؟', chat)
+    replacement = ask('متى أقسم مبلغ الحساب؟', chat)
     assert replacement['mode'] == 'abstain' and 'الثلاثاء' in replacement['sources'][0]['text']
     with connect(client.app.state.database_path) as db:
-        db.execute("UPDATE knowledge_documents SET active=0 WHERE title='Maintenance'")
+        db.execute("UPDATE knowledge_documents SET active=0 WHERE title='Accounting'")
     entry = client.get(f'/api/conversations/{chat}').json()['messages'][1]
     assert entry['mode'] == 'unavailable' and entry['sources'] == []
-    result = ask('متى أرسل تقرير الصيانة؟', chat)
+    result = ask('متى أقسم مبلغ الحساب؟', chat)
     assert result['mode'] == 'abstain' and result['sources'] == []
 
     login('candidate')
@@ -137,7 +157,14 @@ def test_negated_source_is_only_a_lead_and_negated_question_has_none(policy_clie
 
 
 def test_lexical_leads_are_not_sent_to_model(policy_client, monkeypatch):
-    client, _, _ = policy_client
+    client, login, _ = policy_client
+    login('hr')
+    response = client.post('/api/knowledge/documents/text', json={
+        'title': 'Accounting', 'text': 'يقسم الموظف مبلغ الحساب يوم الخميس.',
+        'audience': 'staff', 'collection': 'handbook',
+    })
+    assert response.status_code == 201
+    login('employee')
     path = client.app.state.database_path
     with connect(path) as db:
         row = db.execute("SELECT * FROM users WHERE username='employee'").fetchone()
@@ -145,7 +172,7 @@ def test_lexical_leads_are_not_sent_to_model(policy_client, monkeypatch):
     monkeypatch.setenv('GROQ_API_KEY', 'test-only')
     monkeypatch.setattr(policy_agent, '_request_search', lambda *_: (_ for _ in ()).throw(ValueError('invalid')))
     monkeypatch.setattr(policy_agent, '_request_quote_selection', lambda *_: pytest.fail('Lead sent for model answer'))
-    result = policy_agent.run_policy_agent(path, user, 'متى أرسل تقرير الصيانة؟', enabled=True)
+    result = policy_agent.run_policy_agent(path, user, 'متى أقسم مبلغ الحساب؟', enabled=True)
     assert result.answer.mode == 'abstain' and len(result.answer.sources) == 1
     assert 'not an answer' in result.answer.answer
 
