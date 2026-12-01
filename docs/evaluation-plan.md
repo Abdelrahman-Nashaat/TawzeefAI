@@ -59,3 +59,11 @@ Measure manual baseline and assisted screening with human reviewers using the sa
 ## Release evidence
 
 Keep a dated result table with the scenario, dataset/rubric version, command or manual procedure, expected result, observed result, pass/fail or not tested, and issue link or remediation. Include the number of cases and false-positive/false-negative examples where useful. Store only synthetic test data in the repository. Re-run affected checks after changes and document remaining limitations; never mark unrun checks as passing.
+
+### 2026-12-01 local backend regression run
+
+| Scenario | Data and procedure | Expected | Observed | Status and limits |
+| --- | --- | --- | --- | --- |
+| Complete backend pytest suite, including PostgreSQL integration tests | Synthetic test fixtures; disposable PostgreSQL 16 container, loopback-only dynamically assigned port, no persistent volume. From `backend`, set `TAWZEEF_TEST_POSTGRES_DSN` to that local test database and run `.venv\\Scripts\\pytest.exe -q`. | All runnable tests pass; explicitly marked skips and expected failures remain classified separately. | `1459 passed, 33 skipped, 1 xfailed, 1 warning in 3523.18s (0:58:43)`. The warning was a Pydantic `UnsupportedFieldAttributeWarning`: `Field(alias='job_id')` had no effect in the exercised migration test. | Suite passed with skips, one expected failure, and one warning. This is automated synthetic coverage, not independent hiring validation, a live Google delivery test, or a production readiness review. No actual candidate data or outbound email was used. |
+
+The warning did not reproduce when that migration test was run alone with this warning promoted to an error. Its source remains unresolved; the isolated pass does not replace the recorded full-suite result.
