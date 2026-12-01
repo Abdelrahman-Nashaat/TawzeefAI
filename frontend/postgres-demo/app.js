@@ -37,7 +37,7 @@ function signedOut() {
   $("resume").value = "";
   $("slot-form").reset();
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
-  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
+  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
   $("more-withdrawals").hidden = true;
   $("knowledge-form").reset(); $("knowledge-add").reset(); $("knowledge-pdf").reset();
   pdfReview = null; $("knowledge-pdf-preview").replaceChildren(); $("knowledge-pdf-import").disabled = true;
@@ -1117,6 +1117,7 @@ async function openWorkspace(account) {
   $("login-panel").hidden = true; $("workspace").hidden = false; $("logout").hidden = false;
   $("candidate-upload").hidden = user.role !== "candidate"; $("hr-slots").hidden = user.role !== "hr";
   $("hr-dashboard").hidden = user.role !== "hr";
+  $("hr-evaluation").hidden = user.role !== "hr";
   $("submission-notices-panel").hidden = user.role !== "hr";
   $("withdrawal-notices-panel").hidden = user.role !== "hr";
   $("hr-jobs").hidden = user.role !== "hr";
@@ -1320,6 +1321,22 @@ async function loadKnowledgeDocuments() {
   $("knowledge-documents").replaceChildren(...nodes);
 }
 $("knowledge-list").addEventListener("click", () => action($("knowledge-list"), loadKnowledgeDocuments));
+$("load-evaluation").addEventListener("click", () => action($("load-evaluation"), async () => {
+  const generation = sessionGeneration;
+  const data = await api('/api/hr/evaluations/retrieval-recorded');
+  ensureCurrent(generation);
+  const nodes = [element('p', data.notice), element('p', `Recorded: ${data.created_utc} | Dataset: ${data.dataset}`)];
+  for (const mode of ['lexical', 'hybrid']) {
+    const item = data.summary[mode], row = element('article');
+    row.append(element('h3', mode === 'lexical' ? 'Lexical retrieval' : 'Experimental hybrid retrieval'));
+    row.append(element('p', `Expected source found: ${item.expected_in_excerpts} of ${item.answerable_cases} answerable questions.`));
+    row.append(element('p', `Abstained: ${item.unsupported_abstentions} of ${item.unsupported_cases} unsupported questions; ${item.unsupported_with_suggestions} had unverified suggestions.`));
+    row.append(element('p', `Detected violations: access ${item.authorization_violations}, filters ${item.filter_violations}, citations ${item.citation_violations}; HTTP errors ${item.http_errors}.`));
+    nodes.push(row);
+  }
+  nodes.push(element('p', 'These observations apply only to these synthetic cases. They do not prove factual correctness, fairness, or general access safety.'));
+  $('evaluation-results').replaceChildren(...nodes);
+}));
 $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), async () => {
   const generation = sessionGeneration;
   const data = await api('/api/dashboard/jobs');

@@ -61,6 +61,12 @@
         <button id="load-dashboard" type="button">Load dashboard</button>
         <div id="dashboard-results"></div>
       </section>
+      <section id="hr-evaluation" hidden>
+        <h2>Recorded retrieval evaluation</h2>
+        <p>Historical synthetic development diagnostic on an earlier revision. This is not answer accuracy or a current benchmark.</p>
+        <button id="load-evaluation" type="button">View recorded results</button>
+        <div id="evaluation-results"></div>
+      </section>
       <section id="knowledge-panel"><h2>Knowledge search</h2>
         <p>Search synthetic documents available to your role. Results are excerpts, not verified answers.</p>
         <form id="knowledge-form"><label>Question <input id="knowledge-question" maxlength="2000" required></label><label>Collection <select id="knowledge-collection-filter"><option value="">All accessible collections</option><option value="handbook">Handbook</option><option value="job_description">Job descriptions</option><option value="past_hire_patterns">Past-hire patterns (HR only)</option></select></label><label>Job ID filter <input id="knowledge-job-filter" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label><label>Section filter <input id="knowledge-section-filter" maxlength="200"></label><button>Search</button><button type="submit" value="hybrid">Experimental hybrid search</button><button type="submit" value="generate">Generate answer using Groq</button></form>

@@ -1,5 +1,13 @@
 # Experimental PostgreSQL API
 
+The HR browser includes a recorded retrieval evaluation panel. It reads only the
+aggregate counts from the bundled, dated synthetic development diagnostic and
+labels that run as historical: it predates this application revision. These
+counts measure source retrieval and abstention on those cases, not generated
+answer accuracy, a held-out benchmark, or current production performance.
+Candidates and employees cannot access the evaluation endpoint. If the report
+is missing or invalid, the panel reports an error rather than inventing results.
+
 HR can request local skill-evidence suggestions from the rubric view, or with
 `POST /api/applications/{id}/semantic-skill-suggestions` and
 `{"confirmed":true}`. Set `TAWZEEF_ENABLE_SEMANTIC_SCREENING=1` and

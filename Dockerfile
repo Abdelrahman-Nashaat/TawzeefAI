@@ -16,6 +16,7 @@ RUN if [ "$INSTALL_HYBRID" = "1" ]; then \
 COPY backend/app ./app
 COPY backend/evaluate_capstone.py ./evaluate_capstone.py
 COPY data /app/data
+COPY docs/rag-pg-demo-evaluation-results-v2.json /app/docs/rag-pg-demo-evaluation-results-v2.json
 COPY frontend /app/frontend
 ENV TAWZEEF_DATABASE=/data/tawzeefai.sqlite3
 EXPOSE 8000
