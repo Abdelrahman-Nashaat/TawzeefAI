@@ -67,7 +67,7 @@ These commands are instructions, not claims that checks passed. Evaluation examp
 
 ## Model, secrets, and Google integration
 
-If `.tooling/groq-key.dpapi` contains a key protected for the current Windows user, `start-demo.ps1` loads it into the server process and enables Groq; otherwise the demo uses extractive answers. The encrypted key is tied to the Windows user. `.tooling/`, `.env` files, local databases, and virtual environments are excluded from Git. Never commit credentials or real applicant data.
+Groq is off by default. To enable it, set `GROQ_API_KEY` to a newly rotated key in the current PowerShell process and pass `-Groq` to the launcher. Revoke any key previously shared in chat; do not store keys in `.tooling`, code, or tracked files. The [README](README.md) shows a masked PowerShell prompt that avoids putting the key in command history. `.tooling/`, `.env` files, local databases, and virtual environments are excluded from Git. Never commit credentials or real applicant data.
 
 With Groq enabled, questions and authorized policy passages may be sent to the provider; use synthetic data and review the source. A citation or exact quotation does not establish that an answer is relevant or complete. See the [README](README.md) for experimental settings and limits.
 

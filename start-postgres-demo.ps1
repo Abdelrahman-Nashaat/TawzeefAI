@@ -6,6 +6,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($Groq -and [string]::IsNullOrWhiteSpace($env:GROQ_API_KEY)) {
+    throw 'Set GROQ_API_KEY to a newly rotated key before using -Groq.'
+}
 if (-not $env:TAWZEEF_POSTGRES_DSN) { throw 'Set TAWZEEF_POSTGRES_DSN privately for a disposable PostgreSQL database.' }
 if (-not $env:TAWZEEF_POSTGRES_SCHEMA) { throw 'Set TAWZEEF_POSTGRES_SCHEMA to a new experimental schema name.' }
 $modelDir = Join-Path $projectRoot '.tooling\multilingual-e5-small'
@@ -25,14 +28,9 @@ try {
     $env:TAWZEEF_POSTGRES_ENABLE_GROQ = '0'
     $env:TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID = '0'
     if ($Groq) {
-        $credentialPath = Join-Path $projectRoot '.tooling\groq-key.dpapi'
-        if (-not (Test-Path -LiteralPath $credentialPath)) { throw 'The protected Groq credential was not found.' }
-        try {
-            $secureKey = (Get-Content -Raw -LiteralPath $credentialPath).Trim() | ConvertTo-SecureString
-            $env:GROQ_API_KEY = [System.Net.NetworkCredential]::new('', $secureKey).Password
-        } catch { throw 'The protected Groq credential could not be loaded for this Windows user.' }
-        if (-not $env:GROQ_API_KEY) { throw 'The protected Groq credential is empty.' }
         $env:TAWZEEF_POSTGRES_ENABLE_GROQ = '1'
+    } else {
+        Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
     }
     if ($Hybrid) {
         $env:TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID = '1'

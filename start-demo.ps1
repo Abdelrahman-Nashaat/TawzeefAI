@@ -1,11 +1,16 @@
 # Local development demo. Do not expose this server to the public network.
-param([switch]$Google, [switch]$SemanticScreening, [switch]$Ocr)
+param([switch]$Google, [switch]$SemanticScreening, [switch]$Ocr, [switch]$Groq)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $modelDir = Join-Path $projectRoot '.tooling\multilingual-e5-small'
 if ($SemanticScreening -and (-not (Test-Path -LiteralPath (Join-Path $modelDir 'model.onnx')) -or
     -not (Test-Path -LiteralPath (Join-Path $modelDir 'tokenizer.json')))) {
     throw 'The local embedding model is missing; see docs/local-semantic-experiment.md.'
+}
+$priorGroq = [Environment]::GetEnvironmentVariable('GROQ_API_KEY', 'Process')
+$priorEnableGroq = [Environment]::GetEnvironmentVariable('TAWZEEF_ENABLE_GROQ', 'Process')
+if ($Groq -and [string]::IsNullOrWhiteSpace($priorGroq)) {
+    throw 'Set GROQ_API_KEY to a newly rotated key before using -Groq.'
 }
 $priorSemantic = [Environment]::GetEnvironmentVariable('TAWZEEF_ENABLE_SEMANTIC_SCREENING', 'Process')
 $priorModel = [Environment]::GetEnvironmentVariable('TAWZEEF_EMBEDDING_MODEL_DIR', 'Process')
@@ -17,19 +22,13 @@ if ($Ocr -and -not $priorTessdata -and (Test-Path -LiteralPath (Join-Path $local
 $env:TAWZEEF_ENABLE_OCR = if ($Ocr) { '1' } else { '0' }
 $env:TAWZEEF_ENABLE_SEMANTIC_SCREENING = if ($SemanticScreening) { '1' } else { '0' }
 if ($SemanticScreening) { $env:TAWZEEF_EMBEDDING_MODEL_DIR = $modelDir }
-$credentialPath = Join-Path $projectRoot '.tooling\groq-key.dpapi'
 $env:TAWZEEF_DEMO = '1'
-$env:TAWZEEF_ENABLE_GROQ = '0'
+$env:TAWZEEF_ENABLE_GROQ = if ($Groq) { '1' } else { '0' }
 $env:TAWZEEF_ENABLE_GOOGLE = if ($Google) { '1' } else { '0' }
-if (Test-Path -LiteralPath $credentialPath) {
-    try {
-        $secureKey = (Get-Content -Raw -LiteralPath $credentialPath).Trim() | ConvertTo-SecureString
-        $env:GROQ_API_KEY = [System.Net.NetworkCredential]::new('', $secureKey).Password
-        $env:TAWZEEF_ENABLE_GROQ = '1'
-        Write-Host 'Groq enabled for this local demo. Use synthetic data only.'
-    } catch {
-        Write-Warning 'Could not load the Windows-user-protected Groq key. Starting with extractive answers.'
-    }
+if ($Groq) {
+    Write-Host 'Groq enabled for this local demo. Use a rotated key and synthetic data only.'
+} else {
+    Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
 }
 Push-Location (Join-Path $projectRoot 'backend')
 try {
@@ -45,7 +44,8 @@ try {
     & uv @runArgs
     if ($LASTEXITCODE -ne 0) { throw 'The local server failed.' }
 } finally {
-    Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
+    [Environment]::SetEnvironmentVariable('GROQ_API_KEY', $priorGroq, 'Process')
+    [Environment]::SetEnvironmentVariable('TAWZEEF_ENABLE_GROQ', $priorEnableGroq, 'Process')
     [Environment]::SetEnvironmentVariable('TAWZEEF_ENABLE_SEMANTIC_SCREENING', $priorSemantic, 'Process')
     [Environment]::SetEnvironmentVariable('TAWZEEF_EMBEDDING_MODEL_DIR', $priorModel, 'Process')
     [Environment]::SetEnvironmentVariable('TAWZEEF_ENABLE_OCR', $priorOcr, 'Process')

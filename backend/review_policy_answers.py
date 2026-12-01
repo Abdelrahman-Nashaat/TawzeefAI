@@ -30,9 +30,14 @@ def immutable(packet):
     return {key: packet[key] for key in ('schema_version', 'study_id', 'instructions', 'sources', 'cases')}
 
 
+def dataset_digest(raw: bytes) -> str:
+    """Hash parsed JSON content so checkout line endings do not invalidate a run."""
+    return digest(json.loads(raw))
+
+
 def prepare(run, inputs, *, seed=None):
     for name in NAMES:
-        if hashlib.sha256(inputs[name]).hexdigest() != run['dataset_sha256'][name]:
+        if dataset_digest(inputs[name]) != run['dataset_sha256'][name]:
             raise ValueError(f'Dataset hash does not match recorded run: {name}')
     docs = {name: json.loads(inputs[name]) for name in NAMES}
     sections = docs['handbook.json']['sections']
@@ -105,7 +110,7 @@ def report(packet, manifest, run, inputs):
     if digest(run) != manifest.get('run_sha256'):
         raise ValueError('Recorded run changed since packet preparation')
     for name in NAMES:
-        if hashlib.sha256(inputs[name]).hexdigest() != manifest['dataset_sha256'][name]:
+        if dataset_digest(inputs[name]) != manifest['dataset_sha256'][name]:
             raise ValueError('Dataset changed since packet preparation')
     reviewer = packet.get('reviewer')
     if (not isinstance(reviewer, dict) or not isinstance(reviewer.get('name'), str)

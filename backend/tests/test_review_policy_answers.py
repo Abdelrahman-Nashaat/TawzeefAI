@@ -42,6 +42,8 @@ def test_packet_is_blind_but_contains_complete_source_and_role_context(study):
 def test_prepare_rejects_inconsistent_run_and_preserves_randomization(study):
     run, inputs, packet, manifest = study
     assert prepare(run, inputs, seed=123) == (packet, manifest)
+    handbook_crlf = inputs['handbook.json'].replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+    assert prepare(run, {**inputs, 'handbook.json': handbook_crlf}, seed=123) == (packet, manifest)
     assert prepare(run, inputs, seed=124)[0]['study_id'] != packet['study_id']
     altered = copy.deepcopy(run)
     altered['cases'][0]['expected_ids'] = ['db-doc-999-p1']
@@ -82,7 +84,9 @@ def test_rejects_changes_and_incomplete_judgments(study, corruption):
     elif corruption == 'run':
         run['cases'][0]['answer'] += ' changed'
     elif corruption == 'dataset':
-        inputs['handbook.json'] += b' '
+        handbook = json.loads(inputs['handbook.json'])
+        handbook['_test_change'] = True
+        inputs['handbook.json'] = json.dumps(handbook, ensure_ascii=False).encode('utf-8')
     elif corruption == 'duplicate':
         packet['judgments'][1]['review_id'] = packet['judgments'][0]['review_id']
     elif corruption == 'missing':

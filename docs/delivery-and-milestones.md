@@ -18,7 +18,7 @@ On Windows, with Python 3.12 or 3.13 and `uv`, run from the project directory:
 
 Open `http://127.0.0.1:8000/`. The script uses `uv run --locked`, enables demo accounts, and stores its database in `backend/tawzeefai.sqlite3`. Stop it with `Ctrl+C`. See the [README](../README.md) and [setup guide](../SETUP.md) for credentials, optional integrations, tests, and current limitations. Demo credentials are public; keep the server local and use synthetic data.
 
-If present, a Groq key protected for the current Windows account is loaded from `.tooling/groq-key.dpapi`; otherwise the demo uses extractive answers. The protection does not automatically transfer to another device. Do not commit keys, databases, or real résumés, or expose secrets in logs. With Groq enabled, authorized questions and policy excerpts are sent to the provider; this does not make the demo suitable for real data.
+Groq is off by default and can only be enabled by an explicit launcher switch with a newly rotated `GROQ_API_KEY` supplied in the current process environment. Revoke any key previously shared in chat; do not store keys in `.tooling`, code, or tracked files. With Groq enabled, authorized questions and policy excerpts are sent to the provider; this does not make the demo suitable for real data.
 
 From `TawzeefAI/backend`, the baseline checks include:
 

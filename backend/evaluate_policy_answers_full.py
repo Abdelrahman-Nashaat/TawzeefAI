@@ -72,6 +72,12 @@ def summarize(rows):
     }
 
 
+def dataset_digest(raw):
+    """Hash parsed JSON content so the frozen run is portable across OS line endings."""
+    normalized = json.dumps(json.loads(raw), ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(normalized).hexdigest()
+
+
 def run(model_dir: Path):
     if os.environ.get('TAWZEEF_TEST_POSTGRES') != '1' or not os.environ.get('GROQ_API_KEY'):
         raise RuntimeError('Requires an explicit disposable PostgreSQL database and configured provider')
@@ -159,7 +165,7 @@ def run(model_dir: Path):
         raise RuntimeError('Runtime files changed during evaluation')
     return {'notice': 'Synthetic draft cases; expected-source retrieval is not answer correctness. '
                       'Provider errors are recorded separately; human correctness has not been assessed.',
-            'dataset_sha256': {name: hashlib.sha256(raw).hexdigest() for name, raw in payloads.items()},
+            'dataset_sha256': {name: dataset_digest(raw) for name, raw in payloads.items()},
             'runtime_sha256': before, 'summary': summarize(rows), 'cases': rows}
 
 

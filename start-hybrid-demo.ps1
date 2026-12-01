@@ -1,6 +1,10 @@
 # Opt-in, local-only experiment. Start the PostgreSQL Docker service first.
+param([switch]$Groq)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($Groq -and [string]::IsNullOrWhiteSpace($env:GROQ_API_KEY)) {
+    throw 'Set GROQ_API_KEY to a newly rotated key before using -Groq.'
+}
 $modelDir = Join-Path $projectRoot '.tooling\multilingual-e5-small'
 $databaseEnv = Join-Path $projectRoot '.tooling\docker-postgres.env'
 if (-not (Test-Path -LiteralPath (Join-Path $modelDir 'model.onnx')) -or
@@ -28,14 +32,9 @@ try {
     $env:TAWZEEF_ENABLE_HYBRID = '1'
     $env:TAWZEEF_EMBEDDING_MODEL_DIR = $modelDir
     $env:TAWZEEF_DEMO = '1'
-    $env:TAWZEEF_ENABLE_GROQ = '0'
-    $credentialPath = Join-Path $projectRoot '.tooling\groq-key.dpapi'
-    if (Test-Path -LiteralPath $credentialPath) {
-        try {
-            $key = (Get-Content -Raw -LiteralPath $credentialPath).Trim() | ConvertTo-SecureString
-            $env:GROQ_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
-            $env:TAWZEEF_ENABLE_GROQ = '1'
-        } catch { Write-Warning 'Groq credential unavailable; using extractive answers.' }
+    $env:TAWZEEF_ENABLE_GROQ = if ($Groq) { '1' } else { '0' }
+    if (-not $Groq) {
+        Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
     }
     Push-Location (Join-Path $projectRoot 'backend')
     try {

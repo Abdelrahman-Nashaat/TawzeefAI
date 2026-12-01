@@ -31,6 +31,11 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
+def dataset_digest(raw):
+    """Hash parsed JSON content so checkout line endings do not invalidate a run."""
+    return digest(canonical(json.loads(raw)))
+
+
 def decisive_agreement(pairs):
     """Describe agreement on pairs where both reviewers made a definite judgment."""
     complete = [(a, b) for a, b in pairs if a and b]
@@ -60,7 +65,7 @@ def prepare(destination: Path):
     dataset = {}
     for name in ('handbook.json', 'policy-qa.json', 'negative-qa.json'):
         raw = (DATA / name).read_bytes()
-        if digest(raw) != run['dataset_sha256'][name]:
+        if dataset_digest(raw) != run['dataset_sha256'][name]:
             raise ValueError(f'Dataset does not match frozen run: {name}')
         dataset[name] = json.loads(raw)
     sections = dataset['handbook.json']['sections']

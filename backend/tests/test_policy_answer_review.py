@@ -78,6 +78,12 @@ def test_decisive_agreement_handles_missing_and_single_category():
     assert result['cohen_kappa'] is None
 
 
+def test_dataset_digest_ignores_json_line_endings():
+    raw = b'{\n  "section": "annual leave"\n}\n'
+    assert review.dataset_digest(raw) == review.dataset_digest(raw.replace(b'\n', b'\r\n'))
+    assert review.dataset_digest(raw) != review.dataset_digest(b'{"section":"other"}')
+
+
 @pytest.mark.parametrize('change', ['duplicate', 'unknown'])
 def test_packet_rejects_duplicate_cases_and_unknown_verdicts(tmp_path, change):
     packet = review.prepare(tmp_path / 'review')

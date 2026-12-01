@@ -83,7 +83,22 @@ New candidate submissions create an HR-only notification in the same transaction
 
 ## AI connection
 
-When a Groq key encrypted for the current Windows user is present at `.tooling/groq-key.dpapi`, the startup script loads it into the temporary process environment and enables generated answers. Otherwise the application shows document excerpts only. To run the server without the script, set `GROQ_API_KEY` and `TAWZEEF_ENABLE_GROQ=1` in the environment; do not put the key in code or a tracked file. When enabled, the question and authorized policy excerpts are sent to the provider; up to 500 characters of an eligible preceding question may also be sent as follow-up context. Use synthetic data only in this demo. Authorization is checked before the call and before saving, but the network call cannot be made atomic with a database transaction. A model answer can be wrong even when it cites a valid source ID, so review the source and decision with HR.
+Groq is off by default. To use generated answers, set `GROQ_API_KEY` to a newly rotated key in the current PowerShell process and explicitly pass `-Groq` to `start-demo.ps1`, `start-postgres-demo.ps1`, or `start-hybrid-demo.ps1` as appropriate. Never use the key previously shared in chat; revoke it in the Groq console. Do not store a provider key in `.tooling`, code, or tracked files. When enabled, the question and authorized policy excerpts are sent to the provider; up to 500 characters of an eligible preceding question may also be sent as follow-up context. Use synthetic data only in this demo. Authorization is checked before the call and before saving, but the network call cannot be made atomic with a database transaction. A model answer can be wrong even when it cites a valid source ID, so review the source and decision with HR.
+
+To enter a rotated key without putting it in PowerShell command history:
+
+```powershell
+$secureKey = Read-Host -Prompt 'Rotated Groq API key' -AsSecureString
+try {
+    $env:GROQ_API_KEY = [System.Net.NetworkCredential]::new('', $secureKey).Password
+    & .\start-demo.ps1 -Groq
+} finally {
+    Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
+    Remove-Variable secureKey -ErrorAction SilentlyContinue
+}
+```
+
+Use the corresponding launcher name for the PostgreSQL or hybrid demo. The launchers restore their other process settings when the server exits.
 
 When Groq returns HTTP 429, the process temporarily stops calls for that credential and falls back locally. The in-memory cooldown uses a numeric `Retry-After` clamped to 1–60 seconds, or 10 seconds if unavailable; it does not retry automatically, and separate server processes do not share the cooldown.
 

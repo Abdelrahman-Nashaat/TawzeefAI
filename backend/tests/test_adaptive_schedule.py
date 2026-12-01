@@ -143,5 +143,11 @@ def test_expired_session_and_crash_roll_back_action_and_checkpoint(setup, monkey
         assert resume(client, review).status_code == 500
     assert counts(path) == (0, 0, 0)
     assert client.get(f"/api/graph-reviews/{review['id']}").json()['awaiting_review']
-    assert resume(client, review).status_code == 200
+    transport = client._transport
+    raise_server_exceptions = transport.raise_server_exceptions
+    transport.raise_server_exceptions = True
+    try:
+        assert resume(client, review).status_code == 200
+    finally:
+        transport.raise_server_exceptions = raise_server_exceptions
     assert counts(path) == (1, 1, 0)
