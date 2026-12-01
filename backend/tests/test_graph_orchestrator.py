@@ -365,6 +365,9 @@ def test_graph_review_persists_and_requires_owner_hr(tmp_path):
         assert body['state']['policy']['sources'][0]['title'] == 'Quasar policy'
         assert request['policy_question'] not in str(body)
         assert body['state']['status']['application_status'] == 'submitted'
+        assert body['state']['scheduling']['available_slots'] == []
+        assert body['state']['scheduling']['eligible'] is False
+        assert body['state']['agent_review']['status'] == 'disabled'
         with SqliteSaver.from_conn_string(str(path)) as saver:
             graph = build_review_graph(path, saver)
             history = list(graph.get_state_history(_config(thread_id)))
