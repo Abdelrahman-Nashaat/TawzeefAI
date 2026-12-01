@@ -56,7 +56,7 @@ The [representative-role review procedure](docs/representative-review.md) prepar
 
 The [policy-answer review procedure](docs/policy-human-review.md) prepares the recorded synthetic answers and fictional policies for independent human assessment. Source retrieval figures alone do not establish answer correctness.
 
-The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 1 December 2026.
+The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 1 December 2026. A full local backend run passed 1,269 tests, skipped 283 optional/dependency-gated tests, and Ruff passed. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was sent through the HR outbox and accepted by Gmail; inbox receipt was not verified.
 
 ## Try local interview booking
 

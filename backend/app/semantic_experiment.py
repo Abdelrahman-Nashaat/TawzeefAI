@@ -75,7 +75,8 @@ class LocalE5:
 
 
 def search_hybrid(path: str | Path, role: str, question: str, embedder, *,
-                  min_similarity: float = 0.85, limit: int = 3) -> dict:
+                  min_similarity: float = 0.85, limit: int = 3, reranker=None,
+                  rerank_limit: int = 20) -> dict:
     """Search only currently authorized DB documents, rechecking before output.
 
     `min_similarity` is experimental, not a calibrated factuality threshold.
@@ -126,6 +127,13 @@ def search_hybrid(path: str | Path, role: str, question: str, embedder, *,
             fusion += 1 / (60 + lexical_ranks[source.id])
         scores.append((fusion, similarity, index))
     scores.sort(key=lambda row: (-row[0], -row[1], row[2]))
+    if reranker is not None:
+        from app.reranker import rerank_prefix
+
+        score_by_index = {index: similarity for _, similarity, index in scores}
+        ordered = rerank_prefix([index for _, _, index in scores], question, reranker,
+                                lambda index: sources[index].text, limit=rerank_limit)
+        scores = [(0.0, score_by_index[index], index) for index in ordered]
 
     # Check active/audience and exact contents again after slow inference. No
     # stale or changed passage is returned if authorization changed meanwhile.

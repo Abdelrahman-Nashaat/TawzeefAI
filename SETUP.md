@@ -1,6 +1,6 @@
 # TawzeefAI setup
 
-TawzeefAI is a local recruitment-assistant demo based on the project booklet and presentation. It is not complete against those documents and is not ready for real applicant data or public deployment. See the [README](README.md) for current capabilities and the [requirements review](docs/pdf-requirements-gap.md) for historical gaps.
+TawzeefAI is a local recruitment-assistant capstone prototype based on the project booklet and presentation. It uses synthetic data and is not ready for real applicant data or public deployment. See the [README](README.md) for current capabilities and the [requirements review](docs/pdf-requirements-gap.md) for the initial gap snapshot and current audit notes.
 
 ## Run locally on Windows
 
@@ -61,6 +61,7 @@ uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked python evaluate.py
 uv run --locked python evaluate_capstone.py
+uv run --locked python evaluate_capstone_pdf.py
 ```
 
 These commands are instructions, not claims that checks passed. Evaluation examples are synthetic and their draft labels have not been independently approved.
@@ -85,4 +86,4 @@ The command prompts interactively for a new password twice and works only before
 
 ## Remaining work
 
-The local demo implements parts of the specified workflow, but the full specialized-agent architecture, reliable policy answers, independent human evaluation, manual time comparison, and production deployment remain incomplete or unverified. SQLite stores primary application data; the optional experimental policy retrieval index uses PostgreSQL/pgvector. Review the [README](README.md) and the tests for current evidence rather than treating setup or installed tools as proof of project completion.
+The application includes a five-stage, resumable LangGraph review workflow with parser, matching, policy, scheduler, and status specialists. Four stages use bounded local operations; policy retrieval and answers require an explicit HR question. This is not five independent model-driven agents, and reliable policy-answer quality still needs independent review. SQLite stores primary application data; PostgreSQL/pgvector is used by separate experimental demos and optional retrieval. A synthetic email was sent through the application outbox and accepted by Gmail; inbox receipt remains unverified. Independent human ranking and policy review, a manual screening-time study, broader security and file-format review, and production deployment remain incomplete or unverified. Review the [README](README.md) and [team status report](output/pdf/TawzeefAI-Team-Status.pdf) for current evidence; setup instructions or installed tools alone do not prove project completion.

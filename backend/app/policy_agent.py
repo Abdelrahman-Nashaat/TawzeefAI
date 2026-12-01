@@ -246,7 +246,7 @@ def _search_query(message: dict, question: str) -> str | None:
 
 def _policy_hybrid(path: str | Path, role: str, question: str, min_similarity: float = 0.85) -> dict:
     """Use the shared experimental index with a server-owned handbook filter."""
-    from app.hybrid_api import _busy, _load_model
+    from app.hybrid_api import _busy, _load_model, _optional_reranker
 
     directory = os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR', '')
     if os.environ.get('TAWZEEF_ENABLE_HYBRID') != '1' or not directory:
@@ -259,9 +259,11 @@ def _policy_hybrid(path: str | Path, role: str, question: str, min_similarity: f
         from app.postgres_retrieval import search_postgres
 
         model = _load_model(directory)
+        reranker = _optional_reranker()
         with psycopg.connect(autocommit=True, connect_timeout=3) as connection:
             return search_postgres(path, role, question, model, connection,
-                                   collection='handbook', limit=10, min_similarity=min_similarity)
+                                   collection='handbook', limit=10, min_similarity=min_similarity,
+                                   reranker=reranker)
     finally:
         _busy.release()
 

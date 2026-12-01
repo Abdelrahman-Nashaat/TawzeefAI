@@ -86,6 +86,20 @@ covers uploaded documents only, not all three capstone collections, and it does
 not have a separate reranking model. Do not infer answer accuracy from citations
 or from similarity scores.
 
+An optional, pinned multilingual cross-encoder can rerank only the top 20
+already authorized and threshold-eligible fused passages. It runs locally on CPU
+and does not send text to a service. Enable it for the host demo with
+`start-hybrid-demo.ps1 -Reranker`; without that switch it stays disabled. The
+model and tokenizer must be present in `.tooling/multilingual-reranker/` and
+are checked against pinned SHA-256 hashes before use. Its logits only order
+passages: they are not relevance probabilities, evidence, or confidence scores.
+The candidate permissions and source revisions are still checked again after
+reranking. The model is `Horizon-Labs/multilingual-reranker-small`, pinned to
+revision `ab6e3ce89956cd33d919807137848b90a5cce77d`; its model card identifies
+Apache-2.0 licensing and fine-tuning from MIT-licensed mmBERT-small. Its
+multilingual test claims should not be treated as an independent evaluation of
+this hiring-policy corpus.
+
 ## Evaluation
 
 ```powershell
@@ -108,6 +122,15 @@ with the pinned model available at `../.tooling/multilingual-e5-small`:
 ```powershell
 uv run --locked --extra semantic python -m app.evaluate_capstone_hybrid
 ```
+
+To compare the same synthetic cases with the optional cross-encoder, add
+`--reranker-dir ..\.tooling\multilingual-reranker`. The evaluator records
+ranking outcomes, negative returns, and language slices for the same authored
+cases. This is a development comparison only; labels are not independently
+reviewed and must not be used to claim policy accuracy or hiring validity.
+The recorded output is in
+[`capstone-reranker-evaluation-results.json`](capstone-reranker-evaluation-results.json)
+with source dataset SHA-256 `d3a4f1e7204799709390c4977d93659b6bc7250bc31e438294dedafa1089e724`.
 
 The evaluator uses the local `search_hybrid()` function and a temporary SQLite
 database, caches only the fixed passage vectors in memory, preserves each

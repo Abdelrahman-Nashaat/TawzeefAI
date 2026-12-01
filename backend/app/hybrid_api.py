@@ -39,11 +39,30 @@ def _load_model(directory: str):
     return LocalE5(directory)
 
 
+@lru_cache(maxsize=1)
+def _load_reranker(directory: str):
+    from app.reranker import LocalCrossEncoder
+
+    return LocalCrossEncoder(directory)
+
+
+def _reranker_configured() -> bool:
+    return (os.environ.get('TAWZEEF_ENABLE_HYBRID_RERANKER') == '1'
+            and bool(os.environ.get('TAWZEEF_RERANKER_MODEL_DIR')))
+
+
+def _optional_reranker():
+    if not _reranker_configured():
+        return None
+    return _load_reranker(os.environ['TAWZEEF_RERANKER_MODEL_DIR'])
+
+
 @router.get('/hybrid-status')
 def hybrid_status(user: Annotated[User, Depends(get_current_user)]):
     # Configuration only: the model and database may still be unavailable.
     return {'configured': os.environ.get('TAWZEEF_ENABLE_HYBRID') == '1'
-            and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR'))}
+            and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR')),
+            'reranker_configured': _reranker_configured()}
 
 
 def retrieve_hybrid(path, role: str, question: str) -> dict:
@@ -59,8 +78,9 @@ def retrieve_hybrid(path, role: str, question: str) -> dict:
         from app.postgres_retrieval import search_postgres
 
         model = _load_model(directory)
+        reranker = _optional_reranker()
         with psycopg.connect(autocommit=True, connect_timeout=3) as connection:
-            return search_postgres(path, role, question, model, connection)
+            return search_postgres(path, role, question, model, connection, reranker=reranker)
     finally:
         _busy.release()
 
@@ -80,10 +100,11 @@ def hybrid_question(payload: HybridQuestion, request: Request,
             from app.postgres_retrieval import search_postgres
 
             model = _load_model(directory)
+            reranker = _optional_reranker()
             with psycopg.connect(autocommit=True, connect_timeout=3) as connection:
                 result = search_postgres(request.app.state.database_path, user.role,
                                          payload.question, model, connection, collection=payload.collection,
-                                         job_id=payload.job_id, section=payload.section)
+                                         job_id=payload.job_id, section=payload.section, reranker=reranker)
         except Exception as exc:
             # Database DSNs, local paths and documents must not be returned.
             raise HTTPException(status_code=503, detail='Experimental hybrid search is unavailable') from exc

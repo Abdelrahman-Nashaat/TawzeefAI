@@ -18,6 +18,7 @@ from pathlib import Path
 from app.db import connect, initialize
 from app.embedding_identity import MODEL_SHA256, TOKENIZER_SHA256
 from app.knowledge_documents import initialize_knowledge_documents
+from app.reranker import LocalCrossEncoder
 from app.semantic_experiment import LocalE5, search_hybrid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,7 +59,7 @@ def _revision() -> dict:
     return {'head': head, 'worktree_dirty': dirty}
 
 
-def run(model_dir: str | Path = MODEL_DIR) -> dict:
+def run(model_dir: str | Path = MODEL_DIR, reranker_dir: str | Path | None = None) -> dict:
     handbook, handbook_raw = _load_json('handbook.json')
     questions, questions_raw = _load_json('policy-qa.json')
     negatives, negatives_raw = _load_json('negative-qa.json')
@@ -71,6 +72,7 @@ def run(model_dir: str | Path = MODEL_DIR) -> dict:
         dataset_hash.update(name.encode('utf-8') + b'\0' + raw)
 
     model = CachedPassageE5(LocalE5(model_dir))
+    reranker = LocalCrossEncoder(reranker_dir) if reranker_dir else None
     results = []
     latencies = []
     with tempfile.TemporaryDirectory(prefix='tawzeef-capstone-hybrid-') as directory:
@@ -94,7 +96,7 @@ def run(model_dir: str | Path = MODEL_DIR) -> dict:
             for case in questions['cases']:
                 started = time.perf_counter()
                 response = search_hybrid(database, case['role'], case['question'], model,
-                                          min_similarity=threshold, limit=3)
+                                          min_similarity=threshold, limit=3, reranker=reranker)
                 latencies.append(time.perf_counter() - started)
                 titles = [item['title'] for item in response['sources']]
                 expected = set(case['expected_section_ids'])
@@ -108,7 +110,7 @@ def run(model_dir: str | Path = MODEL_DIR) -> dict:
             for case in negatives['cases']:
                 started = time.perf_counter()
                 response = search_hybrid(database, case['role'], case['question'], model,
-                                          min_similarity=threshold, limit=3)
+                                          min_similarity=threshold, limit=3, reranker=reranker)
                 latencies.append(time.perf_counter() - started)
                 titles = [item['title'] for item in response['sources']]
                 forbidden = set(case.get('forbidden_section_ids', []))
@@ -146,12 +148,16 @@ def run(model_dir: str | Path = MODEL_DIR) -> dict:
         'dataset_sha256': dataset_hash.hexdigest(),
         'model_sha256_expected': MODEL_SHA256,
         'tokenizer_sha256_expected': TOKENIZER_SHA256,
+        'reranker_sha256_expected': (None if reranker is None else
+                                     'f913154682468bfe92d6a7e02ed4e994e548c112fddc74452b573b17c949046e'),
+        'reranker_enabled': reranker is not None,
         'thresholds': list(THRESHOLDS), 'limit': 3,
         'mean_query_seconds': round(sum(latencies) / len(latencies), 3) if latencies else None,
         'results': results,
         'notice': ('Synthetic development retrieval diagnostic. It measures source candidates only, not answer correctness. '
                    'The threshold is not calibrated; suggestions do not prove policy support. '
-                   'Role filtering is exercised in the local search function, not through authenticated HTTP endpoints.'),
+                   'Role filtering is exercised in the local search function, not through authenticated HTTP endpoints. '
+                   'The reranker is a ranking aid and its score is not a support or confidence score.'),
     }
 
 
@@ -160,5 +166,6 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model-dir', type=Path, default=MODEL_DIR)
+    parser.add_argument('--reranker-dir', type=Path)
     args = parser.parse_args()
-    print(json.dumps(run(args.model_dir), ensure_ascii=False, indent=2))
+    print(json.dumps(run(args.model_dir, args.reranker_dir), ensure_ascii=False, indent=2))

@@ -52,6 +52,15 @@ class Embedder:
         return [[9] if 'nebula sabbatical' in text else [1] for text in texts]
 
 
+class ReverseReranker:
+    def __init__(self):
+        self.passages = []
+
+    def score(self, query, passages):
+        self.passages = passages
+        return [1.0 if 'nebula sabbatical lasts eleven days' in text else 0.0 for text in passages]
+
+
 @pytest.fixture
 def large_collection(tmp_path, monkeypatch):
     monkeypatch.setattr('app.postgres_retrieval.PostgresVectorIndex', SyntheticIndex)
@@ -111,3 +120,14 @@ def test_search_rejects_over_limit_before_embedding(large_collection):
     with pytest.raises(ValueError, match='Too many passages'):
         search_postgres(path, 'employee', 'nebula sabbatical', embedder, None, collection='handbook')
     assert embedder.seen == []
+
+
+def test_reranker_only_sees_authorized_filtered_candidates_and_rechecks_sources(large_collection):
+    path, target = large_collection
+    reranker = ReverseReranker()
+    result = search_postgres(path, 'employee', 'nebula sabbatical', Embedder(), None,
+                             collection='handbook', reranker=reranker, limit=10)
+    assert reranker.passages
+    assert all('PRIVATE' not in passage and 'WRONG_COLLECTION' not in passage
+               for passage in reranker.passages)
+    assert result['sources'][0]['document_id'] == target

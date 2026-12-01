@@ -30,7 +30,7 @@ def _revision(source) -> str:
 
 
 def search_postgres(path, role, question, embedder, connection, *, min_similarity=0.85, limit=3,
-                    collection=None, job_id=None, section=None):
+                    collection=None, job_id=None, section=None, reranker=None, rerank_limit=20):
     if role not in ROLE_AUDIENCES:
         raise ValueError('Unsupported role')
     if not isinstance(question, str) or len(question) > 2000:
@@ -113,6 +113,14 @@ def search_postgres(path, role, question, embedder, connection, *, min_similarit
     # secondary ordering signal and is not a factual-support score.
     candidates.sort(key=lambda item: (-item[0], -int(item[2] in lexical_ranks), -item[1], item[2]))
     by_id = {source.id: (doc, source) for doc, source, _ in current}
+    if reranker is not None:
+        from app.reranker import rerank_prefix
+
+        ordered_ids = [source_id for _, _, source_id in candidates]
+        ordered_ids = rerank_prefix(ordered_ids, question, reranker,
+                                    lambda source_id: by_id[source_id][1].text, limit=rerank_limit)
+        candidate_scores = {source_id: similarity for _, similarity, source_id in candidates}
+        candidates = [(0.0, candidate_scores[source_id], source_id) for source_id in ordered_ids]
     live = {document['id']: document for document in fetch_authorized_documents(path, role)}
     result = []
     for _, similarity, source_id in candidates:

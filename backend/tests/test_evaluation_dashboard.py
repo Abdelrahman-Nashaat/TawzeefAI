@@ -35,8 +35,12 @@ def test_hybrid_availability_is_hidden_until_explicitly_enabled(tmp_path, monkey
         assert client.post('/api/auth/login', json={
             'username': 'candidate', 'password': 'candidate-demo-only',
         }).status_code == 200
-        assert client.get('/api/knowledge/hybrid-status').json() == {'configured': False}
+        assert client.get('/api/knowledge/hybrid-status').json() == {
+            'configured': False, 'reranker_configured': False,
+        }
         assert client.post('/api/knowledge/experimental-hybrid', json={'question': 'leave'}).status_code == 503
         monkeypatch.setenv('TAWZEEF_ENABLE_HYBRID', '1')
         monkeypatch.setenv('TAWZEEF_EMBEDDING_MODEL_DIR', 'local-model')
-        assert client.get('/api/knowledge/hybrid-status').json() == {'configured': True}
+        assert client.get('/api/knowledge/hybrid-status').json() == {
+            'configured': True, 'reranker_configured': False,
+        }
