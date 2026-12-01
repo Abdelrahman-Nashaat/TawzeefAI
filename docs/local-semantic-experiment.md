@@ -122,10 +122,14 @@ On 2026-12-01, the evaluator returned the expected source first and within the
 top three for 30/30 supported questions at 0.75 and 0.80; at 0.85 it did so for
 24/30. The employee no-support question returned an unverified candidate at
 0.75 and none at 0.80 or 0.85. No forbidden source was returned for the three
-candidate-role queries at any threshold. These are draft-labeled development
-results on one small synthetic set. They do not justify changing the default
-threshold or the normal lexical answer path; independent human labels and a
-larger held-out set are still needed.
+candidate-role queries at any threshold. The clean run used Git revision
+`c8dbb3004ac3af06d046be4e63c7f25eca6ecffe`, dataset SHA-256
+`fb1a38f4aba4628bd88b254d51f2ca4e44f444b1f9e6af53a206ff438dd19e5e`, and
+expected model/tokenizer hashes verified by `LocalE5`; mean query time was
+0.030 seconds with passage-vector caching on this machine. These are draft-labeled
+development results on one small synthetic set. They do not justify changing
+the default threshold or the normal lexical answer path; independent human
+labels and a larger held-out set are still needed.
 
 On the same nine development questions, the PostgreSQL hybrid path returned
 the expected source first for 5/6 answerable questions and within the top three
