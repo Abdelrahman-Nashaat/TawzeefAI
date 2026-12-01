@@ -34,8 +34,19 @@ live dispatcher using the current Windows user's credentials. A private syntheti
 Calendar event was created and removed with the service adapter on 30 October
 2026. A subsequent synthetic private event without attendees was created and
 removed through the local UI and Google Calendar; Google reported it cancelled.
-Real Gmail delivery has not yet
-been tested end-to-end.
+
+### Live authorization check (2026-12-01)
+
+The saved Calendar and Gmail refresh tokens returned `invalid_grant`. Both
+services were reauthorized for the same previously approved scopes; no scopes
+were added. A new private Calendar event was confirmed by Google and removed
+immediately. The Gmail API accepted one clearly labeled smoke-test message
+addressed to the mailbox selected in OAuth consent. It contained no candidate or
+team data and was not an interview invitation. The connected Gmail review tool
+is signed into a different mailbox, so inbox receipt could not be independently
+checked. This verifies provider acceptance for the local Gmail send scope, not
+receipt, the application's interview outbox/dispatcher flow, or candidate
+delivery. No candidate or teammate was emailed.
 
 The backend has an experimental, explicit Calendar removal API for newly
 confirmed deliveries with saved event version and credential binding. It checks
