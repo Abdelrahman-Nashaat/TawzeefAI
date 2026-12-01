@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from app.auth import User
 from app.interview_calendar import _fold, _instant, _text
+from app.postgres_cancellation_email import DDL as CANCELLATION_EMAIL_DDL
+from app.postgres_cancellation_email import install_routes as install_cancellation_email_routes
 from app.postgres_google_calendar import DDL as GOOGLE_CALENDAR_DDL
 from app.postgres_google_calendar import cancellation_blocked
 from app.postgres_google_calendar import install_routes as install_google_calendar_routes
@@ -94,7 +96,7 @@ DDL = (
 )
 
 
-DDL += OFFER_DDL + GOOGLE_CALENDAR_DDL + GOOGLE_EMAIL_DDL
+DDL += OFFER_DDL + GOOGLE_CALENDAR_DDL + GOOGLE_EMAIL_DDL + CANCELLATION_EMAIL_DDL
 
 
 class Advance(BaseModel):
@@ -115,6 +117,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
 
     install_google_calendar_routes(app, connect, authenticate, authorize_locked, guard)
     install_google_email_routes(app, connect, authenticate, authorize_locked, guard)
+    install_cancellation_email_routes(app, connect, authenticate, authorize_locked, guard)
 
     def external_cancellation_blocked(db, interview_id):
         return cancellation_blocked(db, interview_id) or email_cancellation_blocked(db, interview_id)

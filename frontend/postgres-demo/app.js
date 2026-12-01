@@ -959,6 +959,42 @@ function googleEmailControls(interview) {
   return panel;
 }
 
+function cancellationEmailControls(interview) {
+  const panel = element("div"), details = element("div");
+  const endpoint = `/api/google/interviews/${encodeURIComponent(interview.id)}/cancellation-email`;
+  let revision = 0;
+  function show(data) {
+    const rows = [element("p", `Cancellation email state: ${data.state || "not sent"}`),
+      element("p", `Original recipient (unverified): ${data.recipient}`),
+      element("p", `Start: ${data.start_at}`), element("p", `End: ${data.end_at}`),
+      element("p", `Subject: ${data.subject}`), element("pre", data.body), element("p", data.notice)];
+    if (!data.state) rows.push(button("Send reviewed cancellation email", async () => {
+      const generation = sessionGeneration;
+      if (!window.confirm(`Send this cancellation email to ${data.recipient}?\nThe recipient is unverified and the sender account may differ from the confirmation.\nStart: ${data.start_at}\nEnd: ${data.end_at}\nSubject: ${data.subject}\n\n${data.body}`)) return;
+      ensureCurrent(generation);
+      const view = ++revision;
+      details.replaceChildren(element("p", "Sending. If the result is unknown, check the status; do not retry blindly."));
+      try {
+        const updated = await api(endpoint, jsonPost({confirmed:true, fingerprint:data.fingerprint}));
+        ensureCurrent(generation);
+        if (view === revision) show(updated);
+      } catch (error) {
+        if (generation === sessionGeneration && view === revision) details.replaceChildren(element("p", "The request failed or its result is unknown. Check the status before taking further action."));
+        throw error;
+      }
+    }));
+    details.replaceChildren(...rows);
+  }
+  panel.append(button("Review cancellation email", async () => {
+    const generation = sessionGeneration, view = ++revision;
+    details.replaceChildren(element("p", "Loading cancellation email…"));
+    const data = await api(endpoint);
+    ensureCurrent(generation);
+    if (view === revision) show(data);
+  }), details);
+  return panel;
+}
+
 function renderInterviews(interviews) {
   const target = $("interviews"); target.replaceChildren();
   if (!interviews.length) target.append(element("p", "No interviews yet."));
@@ -966,7 +1002,10 @@ function renderInterviews(interviews) {
     const card = element("article");
     card.append(element("p", `Application ${interview.application_id}: ${date(interview.start_at)} - ${date(interview.end_at)} | ${interview.interviewer}`));
     card.append(element("p", `Status: ${interview.completed ? "completed" : interview.status}`));
-    if (user.role === "hr") card.append(googleCalendarControls(interview), googleEmailControls(interview));
+    if (user.role === "hr") {
+      card.append(googleCalendarControls(interview), googleEmailControls(interview));
+      if (interview.status === "cancelled") card.append(cancellationEmailControls(interview));
+    }
     if (interview.status === "scheduled") {
       const calendar = element("a", "Download calendar file");
       calendar.href = `/api/interviews/${encodeURIComponent(interview.id)}/calendar`;
