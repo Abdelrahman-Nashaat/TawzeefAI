@@ -1,0 +1,90 @@
+name: Backend CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Lint and full backend suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      TAWZEEF_TEST_POSTGRES: "1"
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.11.23
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked --all-extras --dev
+
+      - name: Create isolated disposable vector database
+        working-directory: backend
+        run: |
+          uv run python - <<'PY'
+          import os
+          import uuid
+
+          import psycopg
+          from psycopg import sql
+
+          database = "tawzeef_test_" + uuid.uuid4().hex
+          admin_dsn = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+          with psycopg.connect(admin_dsn, autocommit=True) as admin:
+              admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
+
+          dsn = f"postgresql://postgres:postgres@127.0.0.1:5432/{database}"
+          with psycopg.connect(dsn, autocommit=True) as test_db:
+              test_db.execute("CREATE EXTENSION vector")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"PGDATABASE={database}\n")
+              env_file.write(f"TAWZEEF_TEST_POSTGRES_DSN={dsn}\n")
+          PY
+
+      - name: Lint
+        working-directory: backend
+        run: uv run --locked ruff check .
+
+      - name: Run full backend test suite
+        working-directory: backend
+        run: uv run --locked --all-extras pytest -q
