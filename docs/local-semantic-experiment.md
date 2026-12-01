@@ -101,6 +101,32 @@ separate labeled Arabic/English set, test false returns and missing evidence,
 validate page citations, audit authorization and revocation, measure resource
 use at realistic corpus sizes, and review the results independently.
 
+For a reproducible retrieval-only comparison on the capstone's synthetic
+handbook, 30 supported questions, and four negative cases, run from `backend`
+with the pinned model available at `../.tooling/multilingual-e5-small`:
+
+```powershell
+uv run --locked --extra semantic python -m app.evaluate_capstone_hybrid
+```
+
+The evaluator uses the local `search_hybrid()` function and a temporary SQLite
+database, caches only the fixed passage vectors in memory, preserves each
+section's audience, and checks thresholds 0.75, 0.80, and 0.85. It reports
+supported source hits, one employee no-support question, and three candidate
+queries whose expected result is denial or abstention. The latter check is role
+filtering inside the retrieval function, not authenticated endpoint security.
+No answer is generated and the results do not establish that a returned passage
+supports the question.
+
+On 2026-12-01, the evaluator returned the expected source first and within the
+top three for 30/30 supported questions at 0.75 and 0.80; at 0.85 it did so for
+24/30. The employee no-support question returned an unverified candidate at
+0.75 and none at 0.80 or 0.85. No forbidden source was returned for the three
+candidate-role queries at any threshold. These are draft-labeled development
+results on one small synthetic set. They do not justify changing the default
+threshold or the normal lexical answer path; independent human labels and a
+larger held-out set are still needed.
+
 On the same nine development questions, the PostgreSQL hybrid path returned
 the expected source first for 5/6 answerable questions and within the top three
 for 5/6 at similarity 0.85; it returned no source for 3/3 unanswerable examples.
