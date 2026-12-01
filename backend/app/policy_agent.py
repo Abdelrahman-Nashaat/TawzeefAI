@@ -31,6 +31,7 @@ from app.knowledge import (
     Source,
     _document_passages,
     _rank_lexical,
+    _strict_answerability_tokens,
     _tokens,
 )
 from app.knowledge_documents import authorized_documents_in_db
@@ -123,7 +124,7 @@ def _arabic_inflection_leads(question: str, terms: set[str], lexical: list[tuple
         return []
     leads = []
     for _, source in lexical:
-        evidence = _tokens(source.title + ' ' + source.text)
+        evidence = _strict_answerability_tokens(source.title + ' ' + source.text)
         missing = terms - evidence
         if len(terms & evidence) < 2 or len(missing) != 1 or not _qualifiers_match(question, source):
             continue
@@ -382,11 +383,13 @@ def run_policy_agent(path: str | Path, user: User, question: str, *, enabled: bo
     # leave". It is conservative and can miss paraphrases; it cannot prove that
     # a passage actually answers the question.
     terms = _tokens(question)
+    answer_terms = _strict_answerability_tokens(question)
     negated_question = _has_explicit_negation(question)
     lexical = _rank_lexical(terms, initial)
     ranked = [(score, source) for score, source in lexical
               if not negated_question and not _has_explicit_negation(source.title + ' ' + source.text)
-              and terms <= _tokens(source.title + ' ' + source.text) and terms.intersection(_tokens(source.text))
+              and answer_terms <= _strict_answerability_tokens(source.title + ' ' + source.text)
+              and answer_terms.intersection(_strict_answerability_tokens(source.text))
               and _qualifiers_match(question, source)]
     if negated_question or any(_has_explicit_negation(source.title + ' ' + source.text) for _, source in lexical):
         notice = ' '.join(filter(None, (notice, ('Negation was detected in the question or a matching source; '
@@ -515,7 +518,7 @@ def run_policy_agent(path: str | Path, user: User, question: str, *, enabled: bo
             notice = ' '.join(filter(None, (notice, ('The query matched a title, not its passage; '
                 'the passage may be unrelated.'))))
         existing = {source.id for source in suggested}
-        lexical_leads = [source for source in _arabic_inflection_leads(question, terms, lexical)
+        lexical_leads = [source for source in _arabic_inflection_leads(question, answer_terms, lexical)
                          if source.id not in existing]
         if lexical_leads:
             suggested = (suggested + lexical_leads)[:3]

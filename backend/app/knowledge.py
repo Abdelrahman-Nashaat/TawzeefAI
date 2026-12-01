@@ -37,12 +37,19 @@ STOPWORDS = {
     'or', 'our', 'should', 'the', 'their', 'there', 'to', 'we', 'what', 'when',
     'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your',
     'policy', 'policies', 'say', 'tell', 'please', 'much', 'many', 'far', 'advance',
-    'about', 'itself', 'company', 'fictional', 'eligible', 'request',
+    'about', 'itself', 'company', 'fictional', 'eligible',
     'كام', 'كم', 'ممكن', 'ماذا', 'متى', 'كيف', 'اين', 'هل', 'يمكن',
     'من', 'عن', 'الى', 'على', 'في', 'ما', 'هو', 'هي', 'هذا', 'هذه',
-    'information', 'required', 'sample', 'reported',
+    'information', 'sample', 'reported',
 }
 ARABIC_EQUIVALENTS = {'يومين': 'يوم', 'اطلب': 'طلب', 'يطلب': 'طلب'}
+ENGLISH_EQUIVALENTS = {
+    'required': 'require', 'automatically': 'automatic', 'paid': 'pay', 'payment': 'pay',
+}
+ARABIC_TRANSLATION = str.maketrans({
+    'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ؤ': 'ا', 'ئ': 'ا', 'ء': 'ا',
+    'ى': 'ي', 'ة': 'ه', 'ـ': '',
+})
 DOCUMENT_CHUNK_SIZE = 1600
 DOCUMENT_CHUNK_OVERLAP = 200
 
@@ -66,30 +73,96 @@ class KnowledgeAnswer:
     notice: str | None = None
 
 
+def _normalize_arabic_token(word: str) -> str:
+    """Apply light Arabic orthographic and affix normalization, not full stemming."""
+    word = word.translate(ARABIC_TRANSLATION)
+    for prefix in ('وال', 'بال', 'كال', 'فال', 'ال', 'و', 'ف', 'ب', 'ك', 'ل'):
+        if len(word) > len(prefix) + 3 and word.startswith(prefix):
+            word = word[len(prefix):]
+            break
+    for suffix in ('هما', 'كما', 'كن', 'كم', 'هن', 'هم', 'ها', 'نا'):
+        if len(word) > len(suffix) + 3 and word.endswith(suffix):
+            word = word[:-len(suffix)]
+            break
+    for suffix in ('ات', 'ون', 'ين', 'يا', 'ه', 'ا'):
+        if len(word) > len(suffix) + 3 and word.endswith(suffix):
+            word = word[:-len(suffix)]
+            break
+    if len(word) > 3 and word[0] in 'يتان':
+        word = word[1:]
+    if len(word) == 5 and word.startswith('م') and word.endswith('ك'):
+        word = word[1:]
+    return re.sub(r'(.)\1+', r'\1', word)
+
+
+ARABIC_STOPWORDS = {
+    _normalize_arabic_token(word) for word in STOPWORDS
+    if re.fullmatch(r'[\u0621-\u064a]+', word)
+}
+STRICT_ARABIC_STOPWORDS = {
+    word.translate(ARABIC_TRANSLATION) for word in STOPWORDS
+    if re.fullmatch(r'[\u0621-\u064a]+', word)
+}
+
+
 def _token_sequence(text: str) -> list[str]:
     normalized = unicodedata.normalize('NFKD', text.casefold())
     normalized = ''.join(char for char in normalized if not unicodedata.combining(char))
     words = re.findall(r'[^\W_]+', normalized, flags=re.UNICODE)
     result = []
     for word in words:
-        if word in STOPWORDS or len(word) < 3:
+        if word in STOPWORDS:
             continue
-        # Limited normalization; this is not semantic search or a full stemmer.
         if re.fullmatch(r'[\u0621-\u064a]+', word):
-            word = word.replace('ة', 'ه').replace('ى', 'ي')
-            if len(word) > 5 and word.startswith(('وال', 'بال', 'كال', 'فال')):
-                word = word[3:]
-            elif len(word) > 4 and word.startswith('ال'):
-                word = word[2:]
+            word = _normalize_arabic_token(word)
+            word = ARABIC_EQUIVALENTS.get(word, word)
+            if word in ARABIC_STOPWORDS:
+                continue
         if len(word) > 4 and word.endswith('s') and not word.endswith(('ss', 'us')):
             word = word[:-1]
-        word = ARABIC_EQUIVALENTS.get(word, word)
+        word = ENGLISH_EQUIVALENTS.get(word, word)
+        if len(word) < 3:
+            continue
         result.append(word)
     return result
 
 
 def _tokens(text: str) -> set[str]:
     return set(_token_sequence(text))
+
+
+def _strict_answerability_tokens(text: str) -> set[str]:
+    """Normalize spelling conservatively for deciding whether policy text answers a query.
+
+    Search may use light stemming to discover passages, but verb-prefix and
+    suffix removal is too ambiguous to establish that a policy answers a
+    question. Keep only orthographic normalization and existing explicit
+    equivalents at this boundary.
+    """
+    normalized = unicodedata.normalize('NFKD', text.casefold())
+    normalized = ''.join(char for char in normalized if not unicodedata.combining(char))
+    result = set()
+    for word in re.findall(r'[^\W_]+', normalized, flags=re.UNICODE):
+        if word in STOPWORDS:
+            continue
+        if re.fullmatch(r'[\u0621-\u064a]+', word):
+            word = word.translate(ARABIC_TRANSLATION)
+            for prefix in ('وال', 'بال', 'كال', 'فال'):
+                if len(word) > 5 and word.startswith(prefix):
+                    word = word[3:]
+                    break
+            else:
+                if len(word) > 4 and word.startswith('ال'):
+                    word = word[2:]
+            if word in STRICT_ARABIC_STOPWORDS:
+                continue
+            word = ARABIC_EQUIVALENTS.get(word, word)
+        if len(word) > 4 and word.endswith('s') and not word.endswith(('ss', 'us')):
+            word = word[:-1]
+        word = ENGLISH_EQUIVALENTS.get(word, word)
+        if len(word) >= 3:
+            result.add(word)
+    return result
 
 
 def is_context_followup(question: str) -> bool:

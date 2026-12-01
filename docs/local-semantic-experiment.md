@@ -179,6 +179,36 @@ production security guarantee. The suggestions improve candidate discovery in
 these cases, but the hybrid endpoint still does not promote semantic-only hits
 to cited answer sources.
 
+### Capstone tokenizer normalization retest (2026-12-01)
+
+After the initial PostgreSQL run, the lexical tokenizer received limited
+English word-form mapping and light Arabic orthographic/clitic normalization.
+The change was evaluated on the same synthetic development set that exposed the
+misses; this is a development retest, not a held-out result. The capstone
+evaluator then returned the expected source first for 30/30 questions in the
+local app (15/15 English and 15/15 Arabic), with all four negative cases
+abstaining. The same adapter was run again through the authenticated
+PostgreSQL/pgvector API: both lexical and hybrid modes returned expected source
+excerpts for 30/30 questions, abstained on 4/4 unsupported questions, and
+returned no unsupported suggestions. The harness found zero HTTP, authorization,
+filter, citation, or restricted-passage embedding violations across 68 requests.
+The test used a disposable PostgreSQL 17 container with a temporary filesystem
+and loopback-only port; the container was removed afterward.
+
+The normalized tokenizer used in this run had SHA-256
+`5c3887903d9614f94b63757b7dbc313c39e49a649d1274096088693286b345c8`; the
+adapter and fixture hashes are recorded above. The change adds no third-party
+stemming dependency.
+
+This 30/30 is source-retrieval recall on these authored questions, not policy
+answer accuracy or independent validation. On the separate 14-case
+single-passage diagnostic, the revised lexical gate still returned 0/6 labeled
+supported paraphrase passages and 0/8 unsupported passages; the existing E5
+candidate gate returned 1/6 and 0/8 respectively at 0.85. This small diagnostic
+shows that the capstone result does not demonstrate broad synonym coverage.
+The source labels remain unreviewed, and no retrieval threshold or hiring rule
+should be considered calibrated from these examples.
+
 ### Local SQLite semantic diagnostic rerun (2026-12-01)
 
 The documented command `uv run --locked --extra semantic python -m app.semantic_evaluation ..\\.tooling\\multilingual-e5-small` was rerun on clean repository revision `f8d11f5c70b7b6af37cfb9af92f255aa44a2c5b8` with the pinned model and tokenizer hashes. On the same nine synthetic development questions, the local SQLite/`sqlite-vec` path returned expected sources within top three for 6/6 supported questions and returned candidates for 3/3 unsupported questions at threshold 0.75; at 0.80 it retained 6/6 support recall@3 with 1/3 unsupported false returns; at 0.85 it retained 3/6 support recall@3 and 0/3 unsupported false returns. Initialization took about 3.0 seconds, mean query time was 0.126 seconds, and peak working set was 552.4 MB on this machine. This result is distinct from the PostgreSQL endpoint run above. It demonstrates a small-set recall/abstention tradeoff, not a justified production threshold; keep the experiment opt-in and collect a larger independent labeled set before changing defaults.

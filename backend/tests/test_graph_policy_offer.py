@@ -15,8 +15,8 @@ pytest_plugins = ('test_graph_offer',)
     ('present_offer', {'offer_details': 'Synthetic terms'}),
     ('reject_application', {'rejection_reason': 'Synthetic reason'}),
 ])
-def test_policy_requires_current_source_and_allows_discard(case, intent, params):
-    client, path, application, _, _, _ = case
+def test_policy_requires_current_source_and_allows_discard(offer_graph_case, intent, params):
+    client, path, application, _, _, _ = offer_graph_case
     policy = client.post('/api/knowledge/documents/text', json={
         'title': 'Quasar policy', 'audience': 'hr', 'collection': 'handbook',
         'text': 'Quasar leave is eleven days. private-policy-example',
@@ -49,8 +49,8 @@ def test_policy_requires_current_source_and_allows_discard(case, intent, params)
     ('present_offer', {'offer_details': 'Synthetic terms'}),
     ('reject_application', {'rejection_reason': 'Synthetic reason'}),
 ])
-def test_policy_and_hr_action_commit_together(case, intent, params):
-    client, path, application, _, _, _ = case
+def test_policy_and_hr_action_commit_together(offer_graph_case, intent, params):
+    client, path, application, _, _, _ = offer_graph_case
     response = client.post('/api/knowledge/documents/text', json={
         'title': 'Quasar policy', 'audience': 'hr', 'collection': 'handbook',
         'text': 'Quasar leave is eleven days.',
@@ -71,10 +71,10 @@ def test_policy_and_hr_action_commit_together(case, intent, params):
             'offered' if intent == 'present_offer' else 'rejected')
 
 
-def test_policy_checked_under_write_lock_and_expiry_rolls_back(case, monkeypatch):
+def test_policy_checked_under_write_lock_and_expiry_rolls_back(offer_graph_case, monkeypatch):
     from app import graph_orchestrator
 
-    client, path, application, _, _, _ = case
+    client, path, application, _, _, _ = offer_graph_case
     policy = client.post('/api/knowledge/documents/text', json={
         'title': 'Quasar policy', 'audience': 'hr', 'collection': 'handbook',
         'text': 'Quasar leave is eleven days.',

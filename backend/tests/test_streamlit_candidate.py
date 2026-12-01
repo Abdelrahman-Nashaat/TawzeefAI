@@ -59,7 +59,7 @@ def test_candidate_can_view_and_book_an_interview_through_streamlit(tmp_path):
 
             next(button for button in ui.button if button.label == "Load current keyword preview").click().run()
             assert not ui.exception
-            assert any("Matching text:" in item.value and "python" in item.value for item in ui.text)
+            assert any("Matching text:" in item.value and "python" in item.value.casefold() for item in ui.text)
             assert any("not detected" in item.value for item in ui.text)
             assert any("not verified ability" in item.value for item in ui.caption)
             ui.run()
@@ -73,7 +73,7 @@ def test_candidate_can_view_and_book_an_interview_through_streamlit(tmp_path):
             })
             next(button for button in ui.button if button.label == "Load current keyword preview").click().run()
             assert any("Python: not detected" in item.value for item in ui.text)
-            assert not any("Matching text:" in item.value and "python" in item.value for item in ui.text)
+            assert not any("Matching text:" in item.value and "python" in item.value.casefold() for item in ui.text)
             ui.run()
             assert not any("Matching text:" in item.value for item in ui.text)
 

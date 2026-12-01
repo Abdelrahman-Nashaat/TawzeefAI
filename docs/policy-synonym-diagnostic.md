@@ -38,3 +38,10 @@ integration, independently label and freeze a larger multilingual set, assess
 near-miss policies and authorization, and choose/calibrate a support gate using
 separate development data. Citation IDs and embedding similarity alone do not
 establish that a passage supports an answer.
+
+After the 2026-12-01 lexical normalization change, the diagnostic was rerun
+with the pinned local model. The lexical result remained 0/6 supported and 0/8
+unsupported passages returned; the 0.85 semantic candidate result remained 1/6
+supported and 0/8 unsupported. See `docs/local-semantic-experiment.md` for the
+capstone retrieval retest. The 30/30 capstone source result does not establish
+general synonym coverage.

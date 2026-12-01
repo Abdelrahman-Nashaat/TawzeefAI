@@ -7,7 +7,7 @@ from app.main import create_app
 
 
 @pytest.fixture
-def case(tmp_path):
+def offer_graph_case(tmp_path):
     path = tmp_path / 'offer-graph.sqlite3'
     with TestClient(create_app(path, seed_demo=True)) as client:
         with connect(path) as db:
@@ -38,8 +38,8 @@ def decide(client, review, approved=True):
     return client.post(f"/api/graph-reviews/{review['id']}/resume",json=body)
 
 
-def test_offer_review_approval_restart_and_privacy(case):
-    client,path,app,_,candidate,_=case
+def test_offer_review_approval_restart_and_privacy(offer_graph_case):
+    client,path,app,_,candidate,_=offer_graph_case
     review=begin(client,app)
     preview = review['state']['offer_preview']
     with connect(path) as db:
@@ -66,8 +66,8 @@ def test_offer_review_approval_restart_and_privacy(case):
 
 
 @pytest.mark.parametrize('field', ['candidate_name', 'candidate_username', 'job_title'])
-def test_changed_preview_identity_invalidates_offer(case, field):
-    client, path, app, _, candidate, _ = case
+def test_changed_preview_identity_invalidates_offer(offer_graph_case, field):
+    client, path, app, _, candidate, _ = offer_graph_case
     review = begin(client, app)
     with connect(path) as db:
         if field == 'candidate_name':
@@ -82,8 +82,8 @@ def test_changed_preview_identity_invalidates_offer(case, field):
         assert db.execute('SELECT count(*) FROM job_offers').fetchone()[0] == 0
 
 
-def test_decline_and_expiry_leave_no_offer(case):
-    client,path,app,_,_,_=case
+def test_decline_and_expiry_leave_no_offer(offer_graph_case):
+    client,path,app,_,_,_=offer_graph_case
     review=begin(client,app)
     assert decide(client,review,False).json()['state']['action_result']['status']=='declined'
     with connect(path) as db:
@@ -98,8 +98,8 @@ def test_decline_and_expiry_leave_no_offer(case):
         assert db.execute('SELECT count(*) FROM graph_offer_drafts').fetchone()[0]==0
 
 
-def test_changed_terms_cannot_be_presented_with_old_approval(case):
-    client, path, app, _, _, _ = case
+def test_changed_terms_cannot_be_presented_with_old_approval(offer_graph_case):
+    client, path, app, _, _, _ = offer_graph_case
     review = begin(client, app)
     with connect(path) as db:
         db.execute("UPDATE graph_offer_drafts SET details='Different terms' WHERE thread_id=?", (review['id'],))
@@ -110,8 +110,8 @@ def test_changed_terms_cannot_be_presented_with_old_approval(case):
 
 
 @pytest.mark.parametrize('kind',['interview_move','completion_move','owner_revert','status_revert'])
-def test_changed_and_reverted_context_cannot_authorize(case,kind):
-    client,path,app,interviews,candidate,hr=case
+def test_changed_and_reverted_context_cannot_authorize(offer_graph_case,kind):
+    client,path,app,interviews,candidate,hr=offer_graph_case
     review=begin(client,app)
     with connect(path) as db:
         other=db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','other.pdf','fictional','advanced')",(candidate,)).lastrowid
@@ -131,8 +131,8 @@ def test_changed_and_reverted_context_cannot_authorize(case,kind):
         assert db.execute('SELECT count(*) FROM job_offers').fetchone()[0]==0
 
 
-def test_non_hr_and_revoked_session_cannot_use_graph(case):
-    client,path,app,_,_,_=case
+def test_non_hr_and_revoked_session_cannot_use_graph(offer_graph_case):
+    client,path,app,_,_,_=offer_graph_case
     review=begin(client,app)
     assert client.post('/api/auth/logout').status_code==204
     assert decide(client,review).status_code==401
@@ -142,8 +142,8 @@ def test_non_hr_and_revoked_session_cannot_use_graph(case):
         assert db.execute('SELECT count(*) FROM job_offers').fetchone()[0]==0
 
 
-def test_offer_eligibility_rejects_prior_candidate_interviews(case):
-    client,path,app,_,_,hr=case
+def test_offer_eligibility_rejects_prior_candidate_interviews(offer_graph_case):
+    client,path,app,_,_,hr=offer_graph_case
     with connect(path) as db:
         db.execute('UPDATE applications SET candidate_id=? WHERE id=?',(hr,app))
     direct=client.post(f'/api/applications/{app}/offers',json={'details':'Synthetic'})
@@ -156,8 +156,8 @@ def test_offer_eligibility_rejects_prior_candidate_interviews(case):
 
 
 @pytest.mark.parametrize('field,value', [('active', 0), ('role', 'employee')])
-def test_offer_requires_active_candidate_account(case, field, value):
-    client, path, app, _, candidate, _ = case
+def test_offer_requires_active_candidate_account(offer_graph_case, field, value):
+    client, path, app, _, candidate, _ = offer_graph_case
     with connect(path) as db:
         db.execute(f'UPDATE users SET {field}=? WHERE id=?', (value, candidate))
     assert client.post(f'/api/applications/{app}/offers', json={'details': 'Synthetic'}).status_code == 409
@@ -168,8 +168,8 @@ def test_offer_requires_active_candidate_account(case, field, value):
 
 
 @pytest.mark.parametrize('field,value,original', [('active', 0, 1), ('role', 'employee', 'candidate')])
-def test_account_change_and_restore_invalidates_offer_approval(case, field, value, original):
-    client, path, app, _, candidate, _ = case
+def test_account_change_and_restore_invalidates_offer_approval(offer_graph_case, field, value, original):
+    client, path, app, _, candidate, _ = offer_graph_case
     review = begin(client, app)
     with connect(path) as db:
         db.execute(f'UPDATE users SET {field}=? WHERE id=?', (value, candidate))

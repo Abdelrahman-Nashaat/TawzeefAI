@@ -53,7 +53,11 @@ def test_streamlit_hr_review_against_real_api(tmp_path, scenario):
                 next(button for button in ui.button if button.label == 'Record reviewed decision').click().run()
                 assert any('Enter a reason' in item.value for item in ui.error)
                 assert calls == []
-                next(area for area in ui.text_area if area.label.startswith('Reason')).set_value('Synthetic review reason')
+                next(area for area in ui.text_area if area.label == 'Reason (required for rejection)')\
+                    .set_value('Synthetic review reason')
+                # Form values are submitted together; do not rerun between
+                # changing fields or AppTest resets the unsubmitted values.
+                next(radio for radio in ui.radio if radio.label == 'Decision').set_value('reject')
             next(button for button in ui.button if button.label == 'Record reviewed decision').click().run()
             assert not ui.exception
             assert calls == [f'/api/applications/{app_id}/decision']

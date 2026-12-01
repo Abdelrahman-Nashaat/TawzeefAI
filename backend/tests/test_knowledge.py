@@ -35,6 +35,29 @@ def test_answers_from_permitted_passage_with_source(fixtures):
     assert 'manager approval' in result.answer
 
 
+def test_english_inflections_retrieve_training_and_bonus_policies(fixtures):
+    (fixtures / 'policies.json').write_text(json.dumps({
+        'documents': [
+            {'id': 'training', 'title': 'Training', 'audience': 'staff',
+             'text': 'Training requests require a learning goal, estimated cost, and manager approval.'},
+            {'id': 'bonus', 'title': 'Bonus review', 'audience': 'staff',
+             'text': 'Bonus eligibility is reviewed annually; payment is not automatic and requires management approval.'},
+        ], 'hire_patterns': [],
+    }), encoding='utf-8')
+
+    training = answer_question(
+        'What information is required in a training request?', 'employee', fixture_dir=fixtures,
+    )
+    assert training.mode == 'extractive'
+    assert [source.id for source in training.sources] == ['training']
+
+    bonus = answer_question(
+        'How is the bonus paid automatically?', 'employee', fixture_dir=fixtures,
+    )
+    assert bonus.mode == 'extractive'
+    assert [source.id for source in bonus.sources] == ['bonus']
+
+
 def test_visibility_is_applied_before_retrieval(fixtures):
     result = answer_question('What does recruiter review procedure say?', 'employee', fixture_dir=fixtures)
     assert result.mode == 'abstain'

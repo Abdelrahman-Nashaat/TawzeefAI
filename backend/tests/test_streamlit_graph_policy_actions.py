@@ -13,8 +13,8 @@ from streamlit_client import LocalApi
 
 @pytest.mark.parametrize('intent,scenario', [('present_offer', 'answer'), ('reject_application', 'stale'),
                                             ('reject_application', 'abstain')])
-def test_policy_evidence_and_review(case, intent, scenario):
-    client, path, application, _, _, _ = case
+def test_policy_evidence_and_review(offer_graph_case, intent, scenario):
+    client, path, application, _, _, _ = offer_graph_case
     policy = client.post('/api/knowledge/documents/text', json={
         'title': 'Quasar policy', 'audience': 'hr', 'collection': 'handbook',
         'text': 'Quasar leave is eleven days. synthetic-policy-evidence',
