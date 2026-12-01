@@ -912,7 +912,9 @@ function renderRubric(target, jobPath, base, criteria, source, evidence, assessm
     suggestions.replaceChildren(element("p", "subtle-note", "جارٍ البحث عن مقتطفات للمراجعة..."));
     try {
       const bundleContext = await api(`${base}/evidence-bundle/context`);
-      const response = await api(`${base}/suggestions`, { method: "POST" });
+      const response = await api(`${base}/suggestions`, { method: "POST" }, { errorMessages: {
+        503: "Local semantic evidence suggestions are not enabled or available. Enable the optional local model, or add résumé evidence manually."
+      } });
       if (!target.isConnected) return;
       if (revision !== criteriaRevision) {
         suggestions.replaceChildren(element("p", "form-error", "تغيرت المعايير أثناء البحث؛ اطلب الاقتراحات مجددًا."));
