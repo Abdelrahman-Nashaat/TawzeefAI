@@ -24,8 +24,9 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = (
     ROOT / "output" / "pdf" / "TawzeefAI-Team-Status.pdf",
-    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-02.pdf",
+    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-03.pdf",
 )
+REPORT_DATE = "03 DEC 2026"
 NAVY = colors.HexColor("#12243A")
 INK = colors.HexColor("#203247")
 MUTED = colors.HexColor("#5E7183")
@@ -91,7 +92,7 @@ def header_footer(canvas, doc) -> None:
     canvas.rect(0, height - 0.12 * inch, width, 0.12 * inch, fill=1, stroke=0)
     canvas.setFont("SegoeUI-Bold", 7)
     canvas.setFillColor(MUTED)
-    canvas.drawString(0.58 * inch, height - 0.38 * inch, "TAWZEEFAI  /  TEAM PROJECT UPDATE  /  02 DEC 2026")
+    canvas.drawString(0.58 * inch, height - 0.38 * inch, f"TAWZEEFAI  /  TEAM PROJECT UPDATE  /  {REPORT_DATE}")
     canvas.drawRightString(width - 0.58 * inch, height - 0.38 * inch, "INTERNAL PROJECT BRIEF  |  SYNTHETIC DATA ONLY")
     canvas.setStrokeColor(LINE)
     canvas.setLineWidth(0.5)
@@ -108,7 +109,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     doc = BaseDocTemplate(
         str(path), pagesize=letter, leftMargin=0.58 * inch, rightMargin=0.58 * inch,
         topMargin=0.58 * inch, bottomMargin=0.62 * inch,
-        title="TawzeefAI Team Status - 2 December 2026",
+        title="TawzeefAI Team Status - 3 December 2026",
         author="TawzeefAI Project Team",
         subject="Implemented work, verification evidence, and remaining project milestones",
     )
@@ -138,8 +139,8 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     metrics = [
         ("5-stage", "resumable review graph"),
-        ("30 / 30", "expected sources at reranker 0.80"),
-        ("10 / 10", "draft Alstom role pairs"),
+        ("30 / 30", "bilingual source and page checks"),
+        ("22 / 22", "synthetic access checks"),
         ("6 gates", "open completion items"),
     ]
     cells = [[para(value, styles["metric"]) for value, _ in metrics],
@@ -158,6 +159,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
         "Scheduling and agent workflow: Local interview booking, saved/resumable HR review, dashboards, account administration, and optional Google Calendar/Gmail paths.",
+        "English interface: Expanded translation catalog for recruitment, HR review, knowledge, conversations, scheduling, Google drafts, and account administration; browser verification remains open.",
         "PostgreSQL experiment: Separate synthetic app with account administration and HR-selected versioned resume masking wired into screening, evidence review, and graph previews. It remains smaller than the SQLite app.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
     ]
@@ -170,16 +172,14 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 46962686827 passed Ruff and the full all-extras backend suite on 7b9c003. The disposable PostgreSQL vector database and Docker demo hardening smoke also passed.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
-        ("Windows all-extras suite", "The current working tree passed 1,279 tests and skipped 286 in 3,045.39 seconds (50m45s) with all declared extras installed.", "The PostgreSQL test service was not configured for this run, so PostgreSQL-service-dependent cases were skipped."),
-        ("Alstom Data Analyst role", "13 fictional profiles against a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Smoke check: 10/10 draft pair orderings, 1/1 identity counterfactual, and 1/1 insufficient-evidence case passed.", "Labels are unreviewed; this is not an official employer rubric, independent HR ranking, or evidence of hiring accuracy."),
-        ("Bilingual handbook retrieval and policy chat", "The standalone fixture evaluator found the expected source first and within top 3 for 30/30 questions; PDF source/page checks matched 30/30. In the separate Groq policy-chat diagnostic, an expected source appeared for 24/30 answerable questions (14/15 English, 10/15 Arabic); all 4 negative cases abstained.", "The chat diagnostic recorded provider/tool errors in 13 cases. No answer has independent human correctness review; the two retrieval measures are not interchangeable."),
-        ("Groq policy API", "An HR-authenticated application request and a separate transient smoke using the replacement key returned cited answers from fictional policy text.", "Synthetic smoke requests only; generated answer correctness and provider failure/rate-limit fallbacks remain unreviewed in the browser demo."),
-        ("Local reranker", "Expected source ranked first for 30/30 authored supported questions; abstained on 1/1 negative employee case at threshold 0.80.", "Synthetic diagnostic only; no independent relevance or policy review."),
+        ("GitHub Actions on 4acfa90", "Run 46980276455 passed the lint/full backend suite and Docker demo hardening smoke jobs.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
+        ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
+        ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
+        ("API access matrix", "22/22 synthetic local route checks passed, including candidate ownership, HR-only routes, expected denials, and positive controls.", "Fixed route set only; this does not prove zero leaks across every route, race, or production configuration."),
+        ("Representative role and counterfactual", "13 fictional profiles were compared with a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Prior smoke: 10/10 draft pair orderings and one identity counterfactual passed.", "Labels are unreviewed; this is not an official employer rubric or independent HR ranking."),
+        ("Groq policy API and local reranker", "A separate synthetic Groq smoke returned cited policy answers. The local reranker previously ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Generated answers, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
         ("PostgreSQL masking", "Nine focused integration tests cover HR-selected, versioned masking across screening and review; Unicode and CRLF selection checks passed.", "Synthetic cases only; masking may miss identifying information."),
-        ("Blinded role review", "Separate randomized 10-pair packets include fillable PDFs and a two-reviewer consensus report; 15 focused workflow tests and the full CI suite pass.", "Human judgments have not been returned; manifests stay private and draft system labels remain unverified."),
-        ("Policy-answer review", "Two separately randomized handoffs contain fillable PDFs for 34 cases each and the 15-section fictional handbook; PDF import and two-reviewer consensus are implemented.", "No reviewer judgments have been returned; private case mappings and manifests are not shared."),
-        ("Docker app isolation", "Both app containers run as UID 10001 with a read-only root filesystem, all capabilities dropped, and no-new-privileges. SQLite writes, PostgreSQL connectivity, and login/logout smoke checks passed.", "Local container hardening only; this is not a complete security audit or production approval."),
+        ("Independent review packets", "Randomized, fillable handoffs are prepared for 10 ranking pairs and 34 policy cases, with import and two-reviewer consensus workflows.", "No reviewer judgments have been returned; private manifests and draft system labels remain unverified."),
         ("Screening-time study", "Reproducible setup creates separate local HR apps with 15 assisted cases each and reviewer-only share folders.", "No reviewer consent, timings, or human judgments collected."),
         ("Calendar / Gmail", "A private Calendar smoke event was created and removed. The Gmail API accepted a labeled synthetic self-test message.", "Inbox receipt and the application's interview outbox/dispatcher end-to-end delivery remain unverified. No candidate or teammate email was sent."),
     ]
@@ -203,7 +203,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Verify inbox receipt, the full application dispatcher, Calendar event lifecycle, and failure recovery."),
-        ("Bilingual, provider-enabled demo", "The isolated browser rehearsal now covers candidate upload, a five-criterion evidence review, and sharing the reviewed score explanation with the candidate (100% rubric coverage on one fictional case). An English toggle with partial translations has been added. Complete the translation catalog, verify both role journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
+        ("Bilingual, provider-enabled demo", "The English translation catalog has been expanded and static syntax checks pass. Rehearse the current build in a browser, complete the candidate and HR journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
