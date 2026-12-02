@@ -30,7 +30,7 @@ jobs:
         run: docker compose --project-name tawzeefai-ci -f compose.yaml config --quiet
 
       - name: Build and start the SQLite demo
-        run: docker compose --project-name tawzeefai-ci -f compose.yaml up -d --build app
+        run: docker compose --project-name tawzeefai-ci -f compose.yaml up -d --build --wait --wait-timeout 120 app
 
       - name: Verify health, non-root identity, and container restrictions
         run: |
