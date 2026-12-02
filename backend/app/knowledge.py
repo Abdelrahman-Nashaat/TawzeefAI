@@ -40,9 +40,21 @@ STOPWORDS = {
     'about', 'itself', 'company', 'fictional',
     'كام', 'كم', 'ممكن', 'ماذا', 'متى', 'كيف', 'اين', 'هل', 'يمكن',
     'من', 'عن', 'الى', 'على', 'في', 'ما', 'هو', 'هي', 'هذا', 'هذه',
-    'information', 'sample', 'reported',
+    'information', 'sample', 'reported', 'شركة',
 }
-ARABIC_EQUIVALENTS = {'يومين': 'يوم', 'اطلب': 'طلب', 'يطلب': 'طلب'}
+# Bilingual aliases mirror wording in the bundled handbook; they are not open-ended stemming.
+ARABIC_EQUIVALENTS = {
+    'يومين': 'يوم',
+    'اطلب': 'request', 'يطلب': 'request', 'طلب': 'request',
+    'ابلغ': 'report', 'يبلغ': 'report', 'بلغ': 'report',
+    'اقدم': 'submit', 'قدم': 'submit', 'تقديم': 'submit', 'قديم': 'submit',
+    'ينشر': 'publish', 'تنشر': 'publish', 'نشر': 'publish',
+    'اغير': 'change', 'تغيير': 'change', 'غيير': 'change',
+    'مشاركة': 'share', 'مشاركه': 'share', 'تشارك': 'share', 'شارك': 'share',
+    'مستند': 'document', 'مستندات': 'document',
+    'داخلي': 'internal', 'داخليه': 'internal',
+    'خارج': 'external', 'خارجي': 'external', 'خارجيا': 'external',
+}
 ENGLISH_EQUIVALENTS = {
     'eligibility': 'eligible', 'required': 'require', 'automatically': 'automatic', 'paid': 'pay', 'payment': 'pay',
 }
@@ -76,6 +88,8 @@ class KnowledgeAnswer:
 def _normalize_arabic_token(word: str) -> str:
     """Apply light Arabic orthographic and affix normalization, not full stemming."""
     word = word.translate(ARABIC_TRANSLATION)
+    if word == 'اغير':
+        return 'change'
     for prefix in ('وال', 'بال', 'كال', 'فال', 'ال', 'و', 'ف', 'ب', 'ك', 'ل'):
         if len(word) > len(prefix) + 3 and word.startswith(prefix):
             word = word[len(prefix):]
@@ -149,6 +163,7 @@ def _strict_answerability_tokens(text: str) -> set[str]:
             continue
         if re.fullmatch(r'[\u0621-\u064a]+', word):
             word = word.translate(ARABIC_TRANSLATION)
+            word = ARABIC_EQUIVALENTS.get(word, word)
             for prefix in ('وال', 'بال', 'كال', 'فال'):
                 if len(word) > 5 and word.startswith(prefix):
                     word = word[3:]
