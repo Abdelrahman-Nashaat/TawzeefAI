@@ -1,6 +1,6 @@
 # TawzeefAI frontend
 
-This is a buildless Arabic RTL local-development interface with an in-progress English language toggle. The current English catalog covers the login, workspace chrome, and common recruitment and policy controls; untranslated copy remains Arabic, so bilingual coverage is not complete. Serve this folder from the **same origin** as the backend API. It does not make cross-origin requests or store authentication tokens in browser storage. The API provides an HttpOnly session cookie.
+This is a buildless bilingual Arabic/English local-development interface with an in-progress English language toggle. The English catalog now includes login, workspace, recruitment, HR review, knowledge documents, conversations, scheduling, Google draft controls, and account administration; untranslated copy may remain, and browser-level language-flow verification is still required. Serve this folder from the **same origin** as the backend API. It does not make cross-origin requests or store authentication tokens in browser storage. The API provides an HttpOnly session cookie.
 
 ## API contract
 
