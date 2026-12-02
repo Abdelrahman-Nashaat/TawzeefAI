@@ -170,7 +170,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 46858551273 passed Ruff and the full backend suite on c561e85: 1,551 passed and 13 skipped in 561.56 seconds.", "Automated synthetic coverage; optional services and local assets account for skips."),
+        ("GitHub Actions", "Run 46962686827 passed Ruff and the full all-extras backend suite on 7b9c003. The disposable PostgreSQL vector database and Docker demo hardening smoke also passed.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
         ("Windows all-extras suite", "The current working tree passed 1,279 tests and skipped 286 in 3,045.39 seconds (50m45s) with all declared extras installed.", "The PostgreSQL test service was not configured for this run, so PostgreSQL-service-dependent cases were skipped."),
         ("Alstom Data Analyst role", "13 fictional profiles against a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Smoke check: 10/10 draft pair orderings, 1/1 identity counterfactual, and 1/1 insufficient-evidence case passed.", "Labels are unreviewed; this is not an official employer rubric, independent HR ranking, or evidence of hiring accuracy."),
         ("Bilingual handbook retrieval", "The 30-case fixture evaluator returned the expected source first and within top 3 for 30/30 questions; 4/4 negative cases abstained. The PDF parser also matched source and physical page on 30/30 questions.", "Fixture labels are drafts; retrieval and citations do not establish answer correctness."),
@@ -203,7 +203,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Verify inbox receipt, the full application dispatcher, Calendar event lifecycle, and failure recovery."),
-        ("Provider-enabled agent demonstration", "An HR-authenticated policy API call returned a cited synthetic answer through Groq. Finish browser/launcher validation and exercise provider failure and rate-limit fallbacks on synthetic data."),
+        ("Bilingual, provider-enabled demo", "The isolated browser rehearsal completed candidate upload, required-skill screening, and saving an unknown human assessment. Finish the seven-minute flow, add or verify English UI support, demonstrate provider failure/rate-limit fallbacks, and show the candidate a reviewed score explanation where intended."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
