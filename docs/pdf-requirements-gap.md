@@ -8,7 +8,7 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (3 December 2026)
 
-GitHub Actions run `46986847253` passed on commit `debc880`: Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector, and the Docker demo hardening smoke. Commit `330c63c` adds missing dynamic English UI translations; its own workflow result is pending. The full test run provides automated synthetic coverage, not independent hiring, policy, or fairness review.
+GitHub Actions run `46989300656` passed on commit `87ad751`: Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector, and the Docker demo hardening smoke, including the English translation update. The full test run provides automated synthetic coverage, not independent hiring, policy, or fairness review.
 
 An isolated browser rehearsal used a disposable SQLite database and fictional applicant data. Candidate login, résumé upload, and submission worked; HR completed a five-criterion evidence review and shared its score explanation. The candidate detail displayed the rubric breakdown and 100% evidence coverage for this one fictional case. This verifies a workflow, not hiring accuracy. A static scan of Arabic UI literals found and fixed several English-catalog gaps, including hybrid-search guidance, unknown states, and an incomplete-scan notice. This is not browser verification of the full English or Arabic candidate and HR journeys. The seven-minute sequence has not been completed end to end.
 
