@@ -6,6 +6,7 @@ created by this tool. The separate manifest retains run metadata and mappings.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import random
@@ -16,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / 'data' / 'capstone_samples'
 DEFAULT_RUN = ROOT / 'data' / 'evaluation_runs' / 'policy-answers-full-2026-11-01.json'
+RENDERER = ROOT / 'scripts' / 'render_policy_review_packet.py'
 NAMES = ('handbook.json', 'policy-qa.json', 'negative-qa.json')
 VERDICTS = ('correct', 'incorrect', 'incomplete', 'appropriate_abstention',
             'inappropriate_abstention', 'uncertain')
@@ -24,6 +26,10 @@ VERDICTS = ('correct', 'incorrect', 'incomplete', 'appropriate_abstention',
 def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                      separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def immutable(packet):
@@ -94,7 +100,8 @@ def prepare(run, inputs, *, seed=None):
               'judgments': [{'review_id': item['review_id'], 'verdict': '', 'rationale': ''} for item in cases]}
     manifest = {'schema_version': 1, 'study_id': study_id, 'packet_sha256': digest(immutable(packet)),
                 'run_sha256': digest(run), 'dataset_sha256': run['dataset_sha256'],
-                'runtime_sha256': run['runtime_sha256'], 'cases': private}
+                'runtime_sha256': run['runtime_sha256'], 'renderer_sha256': file_digest(RENDERER),
+                'cases': private}
     manifest['manifest_sha256'] = digest(manifest)
     return packet, manifest
 
@@ -103,6 +110,8 @@ def report(packet, manifest, run, inputs):
     frozen = {key: value for key, value in manifest.items() if key != 'manifest_sha256'}
     if digest(frozen) != manifest.get('manifest_sha256'):
         raise ValueError('Manifest integrity check failed')
+    if file_digest(RENDERER) != manifest.get('renderer_sha256'):
+        raise ValueError('Policy review PDF renderer changed since packet preparation')
     if (packet.get('schema_version') != 1 or manifest.get('schema_version') != 1
             or packet.get('study_id') != manifest.get('study_id')
             or digest(immutable(packet)) != manifest.get('packet_sha256')):
@@ -145,6 +154,103 @@ def report(packet, manifest, run, inputs):
                 'Hashes detect accidental changes, not forgery or historical runtime authenticity.')}
 
 
+def apply_pdf_fields(packet, fields):
+    """Import completed form fields into a packet copy without changing its source."""
+    result = copy.deepcopy(packet)
+
+    def field_value(name):
+        field = fields.get(name)
+        if not isinstance(field, dict):
+            raise KeyError(f'Missing PDF form field: {name}')
+        value = field.get('/V', '')
+        if hasattr(value, 'get_object'):
+            value = value.get_object()
+        return str(value).strip()
+
+    reviewer_name = field_value('reviewer_name')
+    if not reviewer_name:
+        raise ValueError('Reviewer name is required in the PDF')
+    independence = field_value('independent_of_system_output')
+    if independence not in ('/Yes', 'Yes', 'true', 'True', '1'):
+        raise ValueError('Reviewer independence attestation must be checked in the PDF')
+    result['reviewer'] = {'name': reviewer_name, 'independent_of_system_output': True}
+
+    allowed = {verdict: verdict for verdict in VERDICTS}
+    for judgment in result.get('judgments', []):
+        review_id = judgment.get('review_id')
+        if not isinstance(review_id, str) or not review_id:
+            raise ValueError('Invalid review ID in packet')
+        raw_verdict = field_value(f'verdict_{review_id}').casefold()
+        normalized = '_'.join(raw_verdict.replace('-', ' ').split())
+        verdict = allowed.get(normalized)
+        if verdict is None:
+            raise ValueError(f'Invalid or missing verdict for case {review_id}')
+        rationale = field_value(f'rationale_{review_id}')
+        if not rationale:
+            raise ValueError(f'Rationale required for case {review_id}')
+        judgment.update(verdict=verdict, rationale=rationale)
+    if not result.get('judgments'):
+        raise ValueError('No policy review cases found in packet')
+    return result
+
+
+def import_pdf_review(packet, pdf_path):
+    """Read completed PDF form fields and merge them into a new packet object."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf_path), strict=True)
+    fields = reader.get_fields() or {}
+    expected = {'reviewer_name', 'independent_of_system_output'}
+    for item in packet.get('judgments', []):
+        review_id = item.get('review_id')
+        expected.update({f'verdict_{review_id}', f'rationale_{review_id}'})
+    if set(fields) != expected:
+        missing = expected - set(fields)
+        unexpected = set(fields) - expected
+        raise ValueError(f'PDF form fields differ from packet; missing={len(missing)}, unexpected={len(unexpected)}')
+    return apply_pdf_fields(packet, fields)
+
+
+def consensus_report(packet_a, manifest_a, packet_b, manifest_b, run, inputs):
+    """Compare two independent reviews using canonical case IDs from private manifests."""
+    review_a = report(packet_a, manifest_a, run, inputs)
+    review_b = report(packet_b, manifest_b, run, inputs)
+    if packet_a['study_id'] == packet_b['study_id']:
+        raise ValueError('Reviewers must receive separately prepared packets')
+    if review_a['reviewer'].casefold() == review_b['reviewer'].casefold():
+        raise ValueError('Two distinct reviewer names are required')
+    by_case_a = {item['case_id']: item for item in review_a['results']}
+    by_case_b = {item['case_id']: item for item in review_b['results']}
+    if set(by_case_a) != set(by_case_b) or len(by_case_a) != 34:
+        raise ValueError('Reviewer packets must cover the same 34 policy cases')
+
+    rows = []
+    for case_id in sorted(by_case_a):
+        first, second = by_case_a[case_id], by_case_b[case_id]
+        agrees = first['verdict'] == second['verdict']
+        resolved = agrees and first['verdict'] != 'uncertain'
+        rows.append({
+            'case_id': case_id,
+            'reviewer_a_verdict': first['verdict'],
+            'reviewer_b_verdict': second['verdict'],
+            'reviewers_agree': agrees,
+            'consensus_verdict': first['verdict'] if resolved else None,
+        })
+    agreed = sum(row['reviewers_agree'] for row in rows)
+    resolved = [row for row in rows if row['consensus_verdict'] is not None]
+    return {
+        'total_cases': len(rows),
+        'reviewers': [review_a['reviewer'], review_b['reviewer']],
+        'interreview_agreements': agreed,
+        'interreview_agreement_rate': agreed / len(rows),
+        'resolved_consensus_cases': len(resolved),
+        'unresolved_cases': len(rows) - len(resolved),
+        'consensus_verdict_counts': dict(Counter(row['consensus_verdict'] for row in resolved)),
+        'results': rows,
+        'notice': ('Two self-attested reviews of fictional development cases. Disagreement and shared uncertainty '
+            'remain unresolved. These judgments do not establish broad policy accuracy, fairness, or security.')}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', type=Path, default=DEFAULT_RUN)
@@ -156,6 +262,15 @@ def main():
     evaluate = sub.add_parser('report')
     evaluate.add_argument('--packet', required=True, type=Path)
     evaluate.add_argument('--manifest', required=True, type=Path)
+    import_pdf = sub.add_parser('import-pdf', help='Import a completed PDF into a new packet file.')
+    import_pdf.add_argument('--packet', required=True, type=Path)
+    import_pdf.add_argument('--completed-pdf', required=True, type=Path)
+    import_pdf.add_argument('--output', required=True, type=Path)
+    consensus = sub.add_parser('consensus-report', help='Compare two independently completed policy reviews.')
+    consensus.add_argument('--packet-a', required=True, type=Path)
+    consensus.add_argument('--manifest-a', required=True, type=Path)
+    consensus.add_argument('--packet-b', required=True, type=Path)
+    consensus.add_argument('--manifest-b', required=True, type=Path)
     args = parser.parse_args()
     run = json.loads(args.run.read_text(encoding='utf-8'))
     inputs = {name: (SAMPLES / name).read_bytes() for name in NAMES}
@@ -167,10 +282,23 @@ def main():
             with path.open('x', encoding='utf-8') as file:
                 json.dump(value, file, indent=2, ensure_ascii=False)
         print('Prepared the packet and separate manifest. Keep the manifest away from the reviewer.')
-    else:
+    elif args.command == 'report':
         packet = json.loads(args.packet.read_text(encoding='utf-8'))
         manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
         print(json.dumps(report(packet, manifest, run, inputs), ensure_ascii=False, indent=2))
+    elif args.command == 'import-pdf':
+        packet = json.loads(args.packet.read_text(encoding='utf-8'))
+        completed = import_pdf_review(packet, args.completed_pdf)
+        with args.output.open('x', encoding='utf-8') as file:
+            json.dump(completed, file, indent=2, ensure_ascii=False)
+        print('Imported policy-review fields into a new packet. Keep the original manifest private.')
+    else:
+        packet_a = json.loads(args.packet_a.read_text(encoding='utf-8'))
+        manifest_a = json.loads(args.manifest_a.read_text(encoding='utf-8'))
+        packet_b = json.loads(args.packet_b.read_text(encoding='utf-8'))
+        manifest_b = json.loads(args.manifest_b.read_text(encoding='utf-8'))
+        print(json.dumps(consensus_report(packet_a, manifest_a, packet_b, manifest_b, run, inputs),
+                         ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

@@ -54,6 +54,50 @@ avoid disclosing provider-error metadata. Review judgments therefore cover the
 recorded answer text and source references, not the complete displayed user
 experience or whether its warnings communicated uncertainty adequately.
 
+## Fillable PDF handoff
+
+Render the JSON packet as a fillable PDF for the reviewer. The PDF includes the
+34 randomized cases, returned source references, and a five-page appendix with
+all 15 English and Arabic handbook sections. It contains no draft labels,
+reference case IDs, or provider status metadata. The private manifest is never
+included in the PDF or reviewer ZIP.
+
+```powershell
+uv run --locked --group dev python ..\scripts\render_policy_review_packet.py `
+  --packet C:\temp\policy-review.json `
+  --output C:\temp\policy-review.pdf
+```
+
+The reviewer must complete their name, independence attestation, exact verdict,
+and rationale for every case. After the completed PDF is returned, import it
+into a new packet file; keep the blank packet and manifest unchanged:
+
+```powershell
+uv run --locked python review_policy_answers.py import-pdf `
+  --packet C:\temp\policy-review.json `
+  --completed-pdf C:\temp\policy-review-completed.pdf `
+  --output C:\temp\policy-review-completed.json
+```
+
+Run the `report` command using the imported packet and the original private
+manifest. For a stronger review, prepare two packets separately without a seed,
+give each to a different independent reviewer, and keep both manifests private.
+After importing and individually validating both responses, compare them by
+canonical case IDs:
+
+```powershell
+uv run --locked python review_policy_answers.py consensus-report `
+  --packet-a C:\private\R1-completed.json `
+  --manifest-a C:\private\R1\policy-manifest.json `
+  --packet-b C:\private\R2-completed.json `
+  --manifest-b C:\private\R2\policy-manifest.json
+```
+
+The consensus report counts exact reviewer agreement and leaves disagreements
+and shared `uncertain` verdicts unresolved. It does not use source-hit labels or
+provider errors to decide correctness. Two reviewers on a synthetic
+development set still do not establish general policy-answer accuracy.
+
 After the reviewer completes all entries, run:
 
 ```powershell
