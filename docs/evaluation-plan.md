@@ -83,6 +83,12 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 | --- | --- | --- | --- | --- |
 | PDF-to-source retrieval with physical citations | From `backend`, run `uv run --locked python evaluate_capstone_pdf.py`. The evaluator uses `data/capstone_samples/fictional_employee_handbook.pdf`, extracts it through `app.document_text.extract_pdf_pages`, and runs the existing lexical answer path on those extracted pages; no model or external provider is called. | Extract all 15 physical pages in both languages; return the proposed expected section and same-numbered physical page for the 30 supported questions; abstain on four negative cases. | 15/15 pages mapped to their handbook sections; expected source first and expected physical page matched for 30/30 supported questions (English 15/15, Arabic 15/15); negative checks abstained 4/4. | Passed on the authored synthetic PDF. Labels remain unreviewed drafts; correct source/page retrieval does not establish answer correctness, policy adequacy, fairness, or production suitability. |
 
+### 2026-12-02 employer-posted role fixture smoke evaluation
+
+| Scenario | Data and procedure | Expected | Observed | Status and limits |
+| --- | --- | --- | --- | --- |
+| Alstom Cairo Data Analyst résumé-screening smoke check | From `backend`, run `uv run --locked python evaluate.py --role ..\data\representative_role\alstom_data_analyst\role.json --cases ..\data\representative_role\alstom_data_analyst\cases.json`. The role summary is paraphrased from the employer's [public listing](https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/); all 13 candidate profiles are invented. No applicant data or provider calls are used. | Match the 10 author-written pair orderings, keep scores equal for a name-only counterfactual, flag the insufficient-evidence profile, and retain the existing synthetic policy retrieval/abstention checks. | All 10/10 draft pair orderings, 1/1 name counterfactual, 1/1 insufficient-evidence case, and 8/8 policy retrieval/abstention cases passed. | Development smoke result only. Role terms and expected labels are unreviewed drafts; they are not an official employer rubric or independent HR judgments. This does not establish hiring accuracy, fairness, broad Arabic matching, active application availability, or policy answer correctness. |
+
 ### 2026-12-01 local backend regression run
 
 | Scenario | Data and procedure | Expected | Observed | Status and limits |

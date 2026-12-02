@@ -55,7 +55,7 @@ uv run --locked python evaluate_capstone_pdf.py
 
 HR can run a synthetic-sample report from the recruitment metrics interface. It shows source retrieval, comparisons, and negative cases; it does not measure answer correctness, human screening time, or fairness.
 
-The [representative-role review procedure](docs/representative-review.md) prepares blinded synthetic comparisons for an independent reviewer and compares their completed judgments with frozen keyword-screening outputs. A prepared packet is not a review or an accuracy result.
+The [representative-role review procedure](docs/representative-review.md) prepares blinded synthetic comparisons for an independent reviewer and compares their completed judgments with frozen keyword-screening outputs. An Alstom Cairo Data Analyst role summary was paraphrased from the [employer's public listing](https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/), with fictional résumé pairs and draft labels; the 10/10 smoke result is not an independent ranking result. A prepared packet is not a review or an accuracy result.
 
 The [policy-answer review procedure](docs/policy-human-review.md) prepares the recorded synthetic answers and fictional policies for independent human assessment. Source retrieval figures alone do not establish answer correctness.
 

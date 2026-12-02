@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "alstom-cairo-ros-pi-data-analyst-534396",
+  "title": "Data Analyst (ROS-PI)",
+  "organization": "Alstom",
+  "location": "Cairo, Egypt",
+  "source_url": "https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/",
+  "source_type": "Employer careers page; role summary paraphrased from the public listing",
+  "accessed_date": "2026-12-02",
+  "source_publication_date": "2026-11-29",
+  "requisition_id": "534396",
+  "application_status": "The employer page was publicly listed with an Apply now link at retrieval; current application availability is not independently verified.",
+  "usage_notice": "Test-only paraphrase of a public role. Not an official hiring rubric, active-job guarantee, employer endorsement, or real applicant dataset.",
+  "required_skills": [
+    "SQL",
+    "Excel",
+    "Power BI",
+    "data analysis",
+    "reports",
+    "dashboards"
+  ],
+  "preferred_skills": [],
+  "responsibilities": [
+    "Extract, validate, and analyze operational system data",
+    "Develop and maintain dashboards, reports, and KPIs",
+    "Monitor operational trends and support root-cause analysis",
+    "Automate recurring data collection and reporting",
+    "Check data accuracy, consistency, and completeness",
+    "Collaborate with operations, engineering, and management"
+  ],
+  "contextual_requirements_not_scored": [
+    "Related bachelor's degree",
+    "Analytical problem-solving",
+    "Communication and stakeholder management"
+  ],
+  "derivation_note": "The six screening terms are concise evidence-retrieval proxies paraphrased from the listing, not independently validated requirements or official weights. Exact mentions do not prove experience. Contextual requirements are listed for HR review but are deliberately excluded from the lexical score."
+}

@@ -1,7 +1,8 @@
 """Prepare a blinded human review and report agreement with a frozen baseline.
 
-This tool is limited to the bundled fictional representative-role profiles.
-It cannot establish hiring accuracy or substitute for an independent reviewer.
+The selected profile data must be fictional and the selected role is a test
+summary, not an official hiring rubric. The tool cannot establish hiring
+accuracy or substitute for independent reviewers.
 """
 
 import argparse
@@ -138,12 +139,16 @@ def main():
     create.add_argument('--packet', required=True, type=Path)
     create.add_argument('--manifest', required=True, type=Path)
     create.add_argument('--seed', type=int)
+    create.add_argument('--role', type=Path, default=ROLE)
+    create.add_argument('--dataset', type=Path, default=CASES)
     evaluate = sub.add_parser('report')
     evaluate.add_argument('--packet', required=True, type=Path)
     evaluate.add_argument('--manifest', required=True, type=Path)
+    evaluate.add_argument('--role', type=Path, default=ROLE)
+    evaluate.add_argument('--dataset', type=Path, default=CASES)
     args = parser.parse_args()
-    role = json.loads(ROLE.read_text(encoding='utf-8'))
-    dataset = json.loads(CASES.read_text(encoding='utf-8'))
+    role = json.loads(args.role.read_text(encoding='utf-8'))
+    dataset = json.loads(args.dataset.read_text(encoding='utf-8'))
     if args.command == 'prepare':
         if args.packet.resolve() == args.manifest.resolve():
             raise ValueError('Packet and manifest must be separate files')

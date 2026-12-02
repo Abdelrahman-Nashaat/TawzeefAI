@@ -4,6 +4,7 @@ Run from backend with ``uv run --locked python evaluate.py``. This is not an
 independent hiring benchmark, a fairness certification, or a timing study.
 """
 
+import argparse
 import json
 from pathlib import Path
 
@@ -11,15 +12,17 @@ from app.knowledge import answer_question
 from app.recruitment import score_resume
 
 DATA = Path(__file__).resolve().parent.parent / 'data'
+DEFAULT_ROLE = DATA / 'representative_role' / 'role.json'
+DEFAULT_CASES = DATA / 'representative_role' / 'cases.json'
 
 
 def load(path: Path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def evaluate() -> dict:
-    role = load(DATA / 'representative_role' / 'role.json')
-    cases = load(DATA / 'representative_role' / 'cases.json')
+def evaluate(role_path: Path = DEFAULT_ROLE, cases_path: Path = DEFAULT_CASES) -> dict:
+    role = load(role_path)
+    cases = load(cases_path)
     profiles = {item['id']: item for item in cases['profiles']}
     scores = {key: score_resume(role, item['resume']) for key, item in profiles.items()}
     results = []
@@ -59,4 +62,10 @@ def evaluate() -> dict:
 
 
 if __name__ == '__main__':
-    print(json.dumps(evaluate(), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--role', type=Path, default=DEFAULT_ROLE,
+                        help='Role JSON; defaults to the original synthetic Constructor test role.')
+    parser.add_argument('--cases', type=Path, default=DEFAULT_CASES,
+                        help='Case JSON; defaults to the original synthetic Constructor test cases.')
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.role, args.cases), ensure_ascii=False, indent=2))

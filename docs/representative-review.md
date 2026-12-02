@@ -1,7 +1,10 @@
 # Representative-role human review
 
 This procedure prepares a human review of ten synthetic résumé comparisons for
-the representative role in `data/representative_role/`. It freezes the actual
+a selected representative role. By default it uses the original test fixture
+in `data/representative_role/`; for a current Cairo employer-posted role, use
+the Alstom Data Analyst summary and fictional profiles in
+`data/representative_role/alstom_data_analyst/`. It freezes the actual
 `score_resume` keyword-mention outputs as a **baseline**, not the human-reviewed
 weighted rubric or an automated hiring decision. The profiles and role summary
 are fictional or paraphrased test data. This procedure does not create a human
@@ -11,6 +14,33 @@ From `backend`, choose two new output paths outside the repository:
 
 ```powershell
 uv run --locked python review_representative_role.py prepare --packet C:\temp\review-packet.json --manifest C:\temp\review-manifest.json
+```
+
+For the Alstom role, pass the same explicit role and dataset paths to both
+`prepare` and `report`:
+
+```powershell
+uv run --locked python review_representative_role.py prepare `
+  --role ..\data\representative_role\alstom_data_analyst\role.json `
+  --dataset ..\data\representative_role\alstom_data_analyst\cases.json `
+  --packet C:\temp\alstom-review-packet.json `
+  --manifest C:\temp\alstom-review-manifest.json
+```
+
+The role summary was paraphrased from the employer's public Cairo job listing
+at <https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/>. Its exact
+screening phrases and synthetic expected orderings remain draft and are not an
+official employer rubric.
+
+After an independent reviewer completes the packet, use the same paths and
+role-data arguments to produce the agreement report:
+
+```powershell
+uv run --locked python review_representative_role.py report `
+  --role ..\data\representative_role\alstom_data_analyst\role.json `
+  --dataset ..\data\representative_role\alstom_data_analyst\cases.json `
+  --packet C:\temp\alstom-review-packet.json `
+  --manifest C:\temp\alstom-review-manifest.json
 ```
 
 Create the output directory first. Neither file may exist, and the two paths
