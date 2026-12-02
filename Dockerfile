@@ -18,6 +18,12 @@ COPY backend/evaluate_capstone.py ./evaluate_capstone.py
 COPY data /app/data
 COPY docs/rag-pg-demo-evaluation-results-v2.json /app/docs/rag-pg-demo-evaluation-results-v2.json
 COPY frontend /app/frontend
-ENV TAWZEEF_DATABASE=/data/tawzeefai.sqlite3
+RUN groupadd --system --gid 10001 tawzeefai \
+    && useradd --system --uid 10001 --gid tawzeefai --home-dir /home/tawzeefai --create-home \
+        --shell /usr/sbin/nologin tawzeefai \
+    && mkdir -p /data \
+    && chown 10001:10001 /data
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 TAWZEEF_DATABASE=/data/tawzeefai.sqlite3
+USER 10001:10001
 EXPOSE 8000
 CMD ["/app/backend/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

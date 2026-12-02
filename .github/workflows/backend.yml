@@ -14,6 +14,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docker-smoke:
+    name: Docker demo hardening smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAWZEEF_POSTGRES_PASSWORD: ci-only-compose-placeholder
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Compose configuration
+        run: docker compose --project-name tawzeefai-ci -f compose.yaml config --quiet
+
+      - name: Build and start the SQLite demo
+        run: docker compose --project-name tawzeefai-ci -f compose.yaml up -d --build app
+
+      - name: Verify health, non-root identity, and container restrictions
+        run: |
+          docker compose --project-name tawzeefai-ci -f compose.yaml exec -T app python -c "import os, sqlite3; assert os.getuid() == 10001; assert os.access('/data', os.W_OK); assert os.access('/tmp', os.W_OK); assert not os.access('/app/backend', os.W_OK); db=sqlite3.connect('/data/tawzeefai.sqlite3'); db.execute('SELECT 1 FROM users LIMIT 0'); db.close(); print('unprivileged app and writable data mounts verified')"
+          user="$(docker inspect tawzeefai-ci-app-1 --format '{{.Config.User}}')"
+          read_only="$(docker inspect tawzeefai-ci-app-1 --format '{{.HostConfig.ReadonlyRootfs}}')"
+          cap_drop="$(docker inspect tawzeefai-ci-app-1 --format '{{json .HostConfig.CapDrop}}')"
+          security_opt="$(docker inspect tawzeefai-ci-app-1 --format '{{json .HostConfig.SecurityOpt}}')"
+          test "$user" = "10001:10001"
+          test "$read_only" = "true"
+          echo "$cap_drop" | grep -q 'ALL'
+          echo "$security_opt" | grep -q 'no-new-privileges:true'
+          curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://127.0.0.1:18000/api/ready
+
+      - name: Stop demo and remove its CI volume
+        if: always()
+        run: docker compose --project-name tawzeefai-ci -f compose.yaml down --volumes --remove-orphans
+
   backend:
     name: Lint and full backend suite
     runs-on: ubuntu-latest

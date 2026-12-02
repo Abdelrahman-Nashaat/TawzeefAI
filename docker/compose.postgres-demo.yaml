@@ -4,6 +4,15 @@ services:
       context: ..
       args:
         INSTALL_POSTGRES: "1"
+    init: true
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       TAWZEEF_DEMO: "1"
       TAWZEEF_ENABLE_GROQ: "0"

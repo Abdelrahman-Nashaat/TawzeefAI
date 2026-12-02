@@ -38,7 +38,15 @@ try {
         }
         $composeArgs += @('-f', 'docker/compose.hybrid.yaml')
     }
-    & $dockerExe @composeArgs up -d --build
+    & $dockerExe @composeArgs build app
+    if ($LASTEXITCODE -ne 0) { throw 'Docker image build failed; check the output above.' }
+    if (-not $Postgres) {
+        & $dockerExe @composeArgs stop app
+        if ($LASTEXITCODE -ne 0) { throw 'Could not stop the existing app before preparing its database volume.' }
+        & $dockerExe @composeArgs run --rm --no-deps --user 0:0 --cap-add CHOWN --entrypoint /usr/bin/chown app -R 10001:10001 /data
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the app database volume for the unprivileged container.' }
+    }
+    & $dockerExe @composeArgs up -d
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose failed; check the output above.' }
     if ($Postgres) {
         Write-Host 'Local PostgreSQL demo: http://127.0.0.1:18001/ (synthetic data only).'

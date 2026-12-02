@@ -12,7 +12,7 @@ Requirements: Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/). From Pow
 
 Open <http://127.0.0.1:8000/>. The script creates a local database and enables demo accounts only; stop the server with `Ctrl+C`. Data persists in `backend/tawzeefai.sqlite3` between runs. Do not expose this server to a network: the following credentials are public.
 
-You can also run a local demonstration with Docker Desktop using `& .\start-docker-demo.ps1` and open <http://127.0.0.1:18000/>. To enable experimental hybrid retrieval in the container after providing the local model, use `& .\start-docker-demo.ps1 -Hybrid`. Application data uses SQLite; the experimental retrieval index uses PostgreSQL/pgvector. The container's SQLite database is separate from the direct-run database. See [SETUP](SETUP.md) for setup and data details.
+You can also run a local demonstration with Docker Desktop using `& .\start-docker-demo.ps1` and open <http://127.0.0.1:18000/>. The app container uses an unprivileged account, a read-only root filesystem, and no Linux capabilities; its persistent SQLite volume and temporary filesystem are the writable locations. To enable experimental hybrid retrieval in the container after providing the local model, use `& .\start-docker-demo.ps1 -Hybrid`. Application data uses SQLite; the experimental retrieval index uses PostgreSQL/pgvector. The container's SQLite database is separate from the direct-run database. See [SETUP](SETUP.md) for setup and data details.
 
 An optional [Streamlit interface](docs/streamlit-demo.md) uses the same local API for saved knowledge chat, HR metrics and review, and candidate applications, local interview booking, and offer responses. The main interface provides additional recruitment and administrative workflows.
 
