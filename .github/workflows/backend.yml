@@ -34,6 +34,7 @@ jobs:
 
       - name: Verify health, non-root identity, and container restrictions
         run: |
+          curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://127.0.0.1:18000/api/ready
           docker compose --project-name tawzeefai-ci -f compose.yaml exec -T app python -c "import os, sqlite3; assert os.getuid() == 10001; assert os.access('/data', os.W_OK); assert os.access('/tmp', os.W_OK); assert not os.access('/app/backend', os.W_OK); db=sqlite3.connect('/data/tawzeefai.sqlite3'); db.execute('SELECT 1 FROM users LIMIT 0'); db.close(); print('unprivileged app and writable data mounts verified')"
           user="$(docker inspect tawzeefai-ci-app-1 --format '{{.Config.User}}')"
           read_only="$(docker inspect tawzeefai-ci-app-1 --format '{{.HostConfig.ReadonlyRootfs}}')"
@@ -43,7 +44,6 @@ jobs:
           test "$read_only" = "true"
           echo "$cap_drop" | grep -q 'ALL'
           echo "$security_opt" | grep -q 'no-new-privileges:true'
-          curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://127.0.0.1:18000/api/ready
 
       - name: Stop demo and remove its CI volume
         if: always()
