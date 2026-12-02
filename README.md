@@ -59,6 +59,8 @@ The [representative-role review procedure](docs/representative-review.md) prepar
 
 The [policy-answer review procedure](docs/policy-human-review.md) prepares the recorded synthetic answers and fictional policies for independent human assessment. Source retrieval figures alone do not establish answer correctness.
 
+The [screening-time study guide](docs/screening-time-study.md) describes a two-reviewer synthetic pilot. It includes a reproducible command for creating separate local assisted-app databases and reviewer-specific folders; no timing or human-review results have been collected yet.
+
 The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 2 December 2026. The latest local all-extras backend suite passed with 1,538 passed, 18 skipped, and one non-blocking Pydantic warning in 4,001.14 seconds against isolated PostgreSQL. GitHub Actions passed Ruff and the all-extras suite on commit `e7a4ee0` (run `46829999883`) with 1,543 passed and 13 skipped in 647.16 seconds. The PostgreSQL demo now includes HR-reviewed additional résumé masking used consistently for screening and source-bound review. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was accepted by Gmail through the application outbox, but inbox receipt remains unverified.
 
 ## Try local interview booking

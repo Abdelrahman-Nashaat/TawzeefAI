@@ -14,6 +14,31 @@ uv run --locked python screening_time_study.py prepare --directory C:\temp\tawze
 
 The parent directory must already exist and the study directory must not. The command creates a frozen manifest, two participant packets, and two blank CSV observation sheets. Packets contain only the fictional role and résumé text and the assigned condition, not the source dataset's draft reference labels or system results. The manifest stores source hashes and the seed; its digest detects accidental changes, not malicious tampering or a dishonest observer. Complete practice and consistent reviewer training before starting: define in advance the same job-related rubric and outcome meanings for both conditions. Prepare the same synthetic roles and résumés in the local app **before** timing so that routine setup is consistent. Preserve the app version, configuration, rubric, environment, study date, observer procedure, and training description separately; the script does not verify them. Never submit any real CV, policy, contact information, credentials, or private data.
 
+## Prepare isolated assisted apps
+
+After generating the study directory, create a separate output directory outside the repository and the study packet directory. This command validates the frozen manifest and current synthetic sources, then creates a private SQLite database for each reviewer containing only that reviewer's 15 assisted cases. It imports the generated fictional DOCX résumés through the local application API, records application-ID crosswalks, and creates reviewer-specific share folders without exposing system results or the other reviewer's packet.
+
+```powershell
+uv run --locked python prepare_screening_time_study_apps.py `
+  --study-directory C:\temp\tawzeef-timing-study `
+  --output-directory C:\temp\tawzeef-timing-apps
+```
+
+The output directory must not exist. Keep it private and outside source control; it contains the HR databases. To run each app, open a separate PowerShell terminal in `backend` and use the output directory path printed by the command:
+
+```powershell
+$appDirectory = 'C:/temp/tawzeef-timing-apps'
+$env:TAWZEEF_DATABASE = Join-Path $appDirectory 'R1-assisted-app.sqlite3'
+$env:TAWZEEF_DEMO = '1'
+$env:TAWZEEF_ENABLE_GOOGLE = '0'
+$env:TAWZEEF_ENABLE_GROQ = '0'
+$env:TAWZEEF_AUTO_PROVISIONAL = '0'
+Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 18002 --no-proxy-headers
+```
+
+For the second terminal, set the database to `R2-assisted-app.sqlite3` and port to `18003`. The local URLs are `http://127.0.0.1:18002/` and `http://127.0.0.1:18003/`. Sign in with the synthetic HR demo account `hr` / `hr-demo-only`. The apps listen only on loopback; they cannot be reached from other computers. Stop each with Ctrl+C. Share only the matching `share-with-R1` or `share-with-R2` folder. Do not share the output root, which contains both assignments and both databases.
+
 ## Observe
 
 Each reviewer separately sets `consent`, `training_complete`, and `independent_review` to `true` or `false` in their packet. Consent and training must be `true` to calculate a report; independence is a self-attestation and a false or absent value is explicitly reported. Do not write names or other personal details into any file. Review each case according to its assigned condition in packet order. In manual trials, use the agreed rubric and source without the assistant. In assisted trials, use the same rubric and the local app's evidence; review output rather than accepting it automatically. Use the same start/stop definition in both conditions: start when the reviewer begins inspecting the prepared case and stop after recording the evidence judgment. Include any tool interaction within that interval, but do not mix setup or unrelated breaks into it.
