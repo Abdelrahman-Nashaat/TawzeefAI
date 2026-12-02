@@ -14,6 +14,8 @@ On 2 December 2026, a test-only summary of Alstom's publicly listed Cairo Data A
 
 The blinded review workflow now also renders fillable reviewer PDFs, imports completed forms without altering the source packet, and compares two independently randomized reviews against canonical fictional profile IDs. Ties are retained, while uncertainty and reviewer disagreement remain unresolved; the consensus report does not use draft labels as ground truth. The renderer/import/consensus tests pass locally (15 focused tests), and the full GitHub Actions run `46850696546` on `3bc7d79` passed Ruff and all 1,548 tests with 13 skips in 664.29 seconds. No human review judgments or screening-time observations have been collected.
 
+The policy-answer handoff is now packaged as two separately randomized reviewer ZIPs. Each ZIP contains only a 40-page fillable PDF for 34 synthetic cases and instructions; the private packet mappings and manifests remain outside the share folder. The PDF importer validates every verdict and rationale, and the consensus command compares the two reviews without using draft labels as ground truth. No human judgments have been returned. GitHub Actions run `46858551273` on `c561e85` passed Ruff and the full backend suite with 1,551 passed and 13 skipped in 561.56 seconds. This is automated synthetic coverage, not independent policy, ranking, fairness, or production validation.
+
 ## Requirement Sources
 
 1. `Agentic_AI_Capstone_Project_Idea_Booklet_261029_011440.pdf`: two pages extracted from pages 12 and 13 of the booklet, covering the TawzeefAI idea, requirements and deliverables, followed by **suggested success metrics**.
