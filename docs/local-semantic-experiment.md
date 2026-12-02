@@ -87,8 +87,11 @@ not have a separate reranking model. Do not infer answer accuracy from citations
 or from similarity scores.
 
 An optional, pinned multilingual cross-encoder can rerank only the top 20
-already authorized and threshold-eligible fused passages. It runs locally on CPU
-and does not send text to a service. Enable it for the host demo with
+vector/BM25-fused candidates drawn from passages authorized for the current
+role and filters. In the local SQLite path the fused candidates also pass the
+similarity threshold; the PostgreSQL path retains lexical matches even below
+that vector threshold. The model runs locally on CPU and does not send text to
+a service. Enable it for the host demo with
 `start-hybrid-demo.ps1 -Reranker`; without that switch it stays disabled. The
 model and tokenizer must be present in `.tooling/multilingual-reranker/` and
 are checked against pinned SHA-256 hashes before use. Its logits only order
