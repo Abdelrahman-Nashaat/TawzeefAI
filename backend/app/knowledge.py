@@ -36,15 +36,15 @@ STOPWORDS = {
     'for', 'from', 'how', 'i', 'in', 'is', 'it', 'may', 'me', 'my', 'of', 'on',
     'or', 'our', 'should', 'the', 'their', 'there', 'to', 'we', 'what', 'when',
     'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your',
-    'policy', 'policies', 'say', 'tell', 'please', 'much', 'many', 'far', 'advance',
-    'about', 'itself', 'company', 'fictional', 'eligible',
+    'policy', 'policies', 'say', 'tell', 'please', 'much', 'many', 'far', 'advance', 'according',
+    'about', 'itself', 'company', 'fictional',
     'كام', 'كم', 'ممكن', 'ماذا', 'متى', 'كيف', 'اين', 'هل', 'يمكن',
     'من', 'عن', 'الى', 'على', 'في', 'ما', 'هو', 'هي', 'هذا', 'هذه',
     'information', 'sample', 'reported',
 }
 ARABIC_EQUIVALENTS = {'يومين': 'يوم', 'اطلب': 'طلب', 'يطلب': 'طلب'}
 ENGLISH_EQUIVALENTS = {
-    'required': 'require', 'automatically': 'automatic', 'paid': 'pay', 'payment': 'pay',
+    'eligibility': 'eligible', 'required': 'require', 'automatically': 'automatic', 'paid': 'pay', 'payment': 'pay',
 }
 ARABIC_TRANSLATION = str.maketrans({
     'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ؤ': 'ا', 'ئ': 'ا', 'ء': 'ا',

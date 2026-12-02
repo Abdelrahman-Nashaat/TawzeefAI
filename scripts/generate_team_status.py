@@ -171,15 +171,17 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
         ("GitHub Actions", "Run 46858551273 passed Ruff and the full backend suite on c561e85: 1,551 passed and 13 skipped in 561.56 seconds.", "Automated synthetic coverage; optional services and local assets account for skips."),
+        ("Windows all-extras suite", "The current working tree passed 1,279 tests and skipped 286 in 3,045.39 seconds (50m45s) with all declared extras installed.", "The PostgreSQL test service was not configured for this run, so PostgreSQL-service-dependent cases were skipped."),
         ("Alstom Data Analyst role", "13 fictional profiles against a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Smoke check: 10/10 draft pair orderings, 1/1 identity counterfactual, and 1/1 insufficient-evidence case passed.", "Labels are unreviewed; this is not an official employer rubric, independent HR ranking, or evidence of hiring accuracy."),
         ("Bilingual handbook retrieval", "The 30-case fixture evaluator returned the expected source first and within top 3 for 30/30 questions; 4/4 negative cases abstained. The PDF parser also matched source and physical page on 30/30 questions.", "Fixture labels are drafts; retrieval and citations do not establish answer correctness."),
+        ("Groq policy API", "An HR-authenticated request used a fictional staff policy in a disposable SQLite database and returned a cited Groq answer.", "One synthetic question only; a separate wording regression is covered by a local test. Generated answer correctness remains unreviewed."),
         ("Local reranker", "Expected source ranked first for 30/30 authored supported questions; abstained on 1/1 negative employee case at threshold 0.80.", "Synthetic diagnostic only; no independent relevance or policy review."),
         ("PostgreSQL masking", "Nine focused integration tests cover HR-selected, versioned masking across screening and review; Unicode and CRLF selection checks passed.", "Synthetic cases only; masking may miss identifying information."),
         ("Blinded role review", "Separate randomized 10-pair packets include fillable PDFs and a two-reviewer consensus report; 15 focused workflow tests and the full CI suite pass.", "Human judgments have not been returned; manifests stay private and draft system labels remain unverified."),
         ("Policy-answer review", "Two separately randomized handoffs contain fillable PDFs for 34 cases each and the 15-section fictional handbook; PDF import and two-reviewer consensus are implemented.", "No reviewer judgments have been returned; private case mappings and manifests are not shared."),
         ("Docker app isolation", "Both app containers run as UID 10001 with a read-only root filesystem, all capabilities dropped, and no-new-privileges. SQLite writes, PostgreSQL connectivity, and login/logout smoke checks passed.", "Local container hardening only; this is not a complete security audit or production approval."),
         ("Screening-time study", "Reproducible setup creates separate local HR apps with 15 assisted cases each and reviewer-only share folders.", "No reviewer consent, timings, or human judgments collected."),
-        ("Calendar / Gmail", "A private Calendar smoke event was created and removed. A synthetic self-test email was accepted by Gmail through the application outbox.", "Inbox receipt and complete live dispatcher lifecycle remain unverified. No candidate or teammate email was sent."),
+        ("Calendar / Gmail", "A private Calendar smoke event was created and removed. The Gmail API accepted a labeled synthetic self-test message.", "Inbox receipt and the application's interview outbox/dispatcher end-to-end delivery remain unverified. No candidate or teammate email was sent."),
     ]
     table_data = []
     for i, row in enumerate(rows):
@@ -201,7 +203,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Verify inbox receipt, the full application dispatcher, Calendar event lifecycle, and failure recovery."),
-        ("Provider-enabled agent demonstration", "Use a newly rotated Groq key outside source control; test success, failure, and rate limits on synthetic data."),
+        ("Provider-enabled agent demonstration", "An HR-authenticated policy API call returned a cited synthetic answer through Groq. Finish browser/launcher validation and exercise provider failure and rate-limit fallbacks on synthetic data."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []

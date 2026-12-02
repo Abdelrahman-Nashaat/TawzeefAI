@@ -58,6 +58,24 @@ def test_english_inflections_retrieve_training_and_bonus_policies(fixtures):
     assert [source.id for source in bonus.sources] == ['bonus']
 
 
+def test_policy_retrieval_normalizes_eligibility_wording(fixtures):
+    (fixtures / 'policies.json').write_text(json.dumps({
+        'documents': [
+            {'id': 'leave', 'title': 'Annual leave', 'audience': 'staff',
+             'text': 'New employees become eligible for annual leave after completing 90 calendar days of service.'},
+        ], 'hire_patterns': [],
+    }), encoding='utf-8')
+
+    result = answer_question(
+        'According to the policy, when does annual leave eligibility begin?',
+        'employee',
+        fixture_dir=fixtures,
+    )
+
+    assert result.mode == 'extractive'
+    assert [source.id for source in result.sources] == ['leave']
+    assert '90 calendar days' in result.answer
+
 def test_fixture_source_page_metadata_is_preserved(fixtures):
     (fixtures / 'policies.json').write_text(json.dumps({
         'documents': [{
