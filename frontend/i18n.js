@@ -845,6 +845,11 @@
     "اكتملت المعالجة": "Processing completed",
     "مراجعة النتائج": "Review results",
     "تأكد من حالة العملية": "Check the action status",
+    "(لم تُحدد معايير لهذه الفئة)": "(No criteria are configured for this category)",
+    "غير معروفة": "Unknown",
+    "أداة غير معروفة": "Unknown tool",
+    "لم تُفحص جميع الطلبات.": "Not all applications were checked.",
+    "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها.": "Local testing uses only knowledge documents added by HR; it excludes published jobs and samples. Collection, job, and section filters apply only to hybrid search, not standard answers or conversations. Selecting a job hides documents that are not linked to it. Section filtering requires an exact section name in newly uploaded DOCX files with Word headings; sources without known sections are excluded. Excerpts may not support the question and are not verified answers.",
   };
 
   const reverseTranslations = new Map(Object.entries(translations).map(([source, target]) => [target, source]));
