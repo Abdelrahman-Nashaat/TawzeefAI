@@ -20,7 +20,11 @@ def load(path: Path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def evaluate(role_path: Path = DEFAULT_ROLE, cases_path: Path = DEFAULT_CASES) -> dict:
+def evaluate(role_path: Path | None = None, cases_path: Path | None = None) -> dict:
+    # Resolve from DATA when called without arguments so tests and library
+    # callers can replace the fixture root without rebuilding module state.
+    role_path = role_path or DATA / 'representative_role' / 'role.json'
+    cases_path = cases_path or DATA / 'representative_role' / 'cases.json'
     role = load(role_path)
     cases = load(cases_path)
     profiles = {item['id']: item for item in cases['profiles']}
