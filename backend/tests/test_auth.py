@@ -1,3 +1,4 @@
+import sqlite3
 from typing import Annotated
 
 import pytest
@@ -34,6 +35,7 @@ def login(client: TestClient, username: str, password: str):
 
 def test_health_and_authentication_lifecycle(client):
     assert client.get("/api/health").json()["status"] == "ok"
+    assert client.get("/api/ready").json()["status"] == "ready"
     assert client.get("/api/auth/me").status_code == 401
     assert login(client, "candidate", "wrong").status_code == 401
     assert login(client, "candidate", "candidate-demo-only").status_code == 200
@@ -44,6 +46,18 @@ def test_health_and_authentication_lifecycle(client):
     assert client.get("/api/auth/me").status_code == 401
     client.cookies.set("tawzeef_session", cookie)
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_readiness_fails_closed_when_database_is_unavailable(client, monkeypatch):
+    def unavailable(_path):
+        raise sqlite3.OperationalError("database unavailable")
+
+    monkeypatch.setattr("app.main.connect", unavailable)
+    response = client.get("/api/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_role_and_ownership_isolation(client):

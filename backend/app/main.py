@@ -1,6 +1,7 @@
 """Local-only API entry point. Do not expose demo credentials on a network."""
 
 import os
+import sqlite3
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -206,6 +207,19 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
     @application.get("/api/health")
     def health():
         return {"status": "ok", "mode": "local-development"}
+
+    @application.get("/api/ready")
+    def ready():
+        """Report readiness only while the initialized application database is usable."""
+        try:
+            with connect(path) as db:
+                db.execute("SELECT 1 FROM users LIMIT 0")
+                db.execute("SELECT 1 FROM applications LIMIT 0")
+        except (sqlite3.Error, OSError):
+            return JSONResponse(
+                {"status": "unavailable"}, status_code=503, headers={"Cache-Control": "no-store"}
+            )
+        return JSONResponse({"status": "ready"}, headers={"Cache-Control": "no-store"})
 
     @application.post("/api/auth/login")
     def login(payload: Login, request: Request, response: Response):

@@ -27,7 +27,7 @@ Start Docker Desktop and wait for its engine, then run:
 & .\start-docker-demo.ps1
 ```
 
-Open <http://127.0.0.1:18000/>. The script creates a local random PostgreSQL password in `.tooling/docker-postgres.env`, which is excluded from Git. Keep this file with the Docker data: changing the file does not change the password of an existing database. Containers bind to localhost and use known demo credentials; this is not a production setup.
+Open <http://127.0.0.1:18000/>. The app's `/api/health` route reports process liveness; `/api/ready` checks that its initialized SQLite database can read the core users and applications tables. Docker uses the readiness route for its app health check. The script creates a local random PostgreSQL password in `.tooling/docker-postgres.env`, which is excluded from Git. Keep this file with the Docker data: changing the file does not change the password of an existing database. Containers bind to localhost and use known demo credentials; this is not a production setup.
 
 To enable experimental hybrid retrieval in Docker, prepare the model described in [local semantic experiment](docs/local-semantic-experiment.md) and run `& .\start-docker-demo.ps1 -Hybrid`. The app stores primary data in SQLite; PostgreSQL/pgvector is used by the optional retrieval index. Docker data is separate from direct-run SQLite data. To stop containers while retaining volumes:
 
