@@ -35,6 +35,14 @@ Calendar event was created and removed with the service adapter on 30 October
 2026. A subsequent synthetic private event without attendees was created and
 removed through the local UI and Google Calendar; Google reported it cancelled.
 
+### Live application outbox and Calendar reconciliation (2026-12-03)
+
+The application's durable Gmail outbox was exercised with a fictional candidate and a future interview in an isolated temporary database. HR reviewed the exact proposal and prepared the draft before sending. Google accepted the message and returned a provider message ID. Inbox receipt could not be verified. The test used the user's own previously approved test mailbox; no candidate or teammate was contacted.
+
+The application created one private Calendar event without attendees for a synthetic future interview. Its HTTP removal request did not return a usable confirmation, so no second event was created. A targeted Calendar lookup found exactly one event with the exact timestamp, private visibility, no attendees, and matching tawzeefai_delivery marker. The credential-bound adapter then conditionally removed that event; the follow-up confirmed it was gone. This verifies the adapter cleanup for the identified test event, not a successful response from the app removal route. No attendee or applicant data was involved.
+
+The live app-level create/send paths now have one controlled synthetic exercise each. Still open: independently confirm inbox receipt, obtain a confirmed response from the app-level Calendar removal route, and exercise ambiguous provider outcomes/failure recovery before claiming full lifecycle coverage.
+
 ### Live authorization check (2026-12-01)
 
 The saved Calendar and Gmail refresh tokens returned `invalid_grant`. Both
