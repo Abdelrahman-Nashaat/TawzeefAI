@@ -60,7 +60,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             raise HTTPException(status_code=422, detail='Feedback explanation is required')
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            row, _, digest = _source(db, application_id)
+            row, _, digest, _ = _source(db, application_id)
             owner = db.execute('SELECT candidate_id FROM applications WHERE id=%s', (application_id,)).fetchone()['candidate_id']
             if not db.execute("SELECT 1 FROM users WHERE id=%s AND role='candidate' AND active=1 FOR SHARE", (owner,)).fetchone():
                 raise HTTPException(status_code=409, detail='An active candidate is required')
@@ -90,7 +90,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             bounds = None
             if feedback:
                 try:
-                    _, _, digest = _source(db, application_id)
+                    _, _, digest, _ = _source(db, application_id)
                     if feedback['source_digest'] == digest:
                         bounds = current_review(db, application_id, feedback['assessment_event_id'], digest)
                 except HTTPException as error:

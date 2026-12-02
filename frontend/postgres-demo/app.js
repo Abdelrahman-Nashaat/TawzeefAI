@@ -71,6 +71,10 @@ function jsonPost(body) {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
+function jsonPut(body) {
+  return { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
 async function action(button, work) {
   button.disabled = true;
   message("");
@@ -162,6 +166,77 @@ async function showOffers(application, container) {
     list.append(card);
   }
   container.replaceChildren(list);
+}
+
+async function showResumeMask(application, container) {
+  const generation = sessionGeneration;
+  const endpoint = `/api/applications/${application.id}/resume/mask`;
+  const review = await api(endpoint);
+  ensureCurrent(generation);
+  const panel = element("div");
+  panel.append(element("p", `${review.notice} Only additional HR-selected spans are applied; check the entire preview for remaining identifiers.`));
+  const state = element("p", `Mask review: ${review.status}; revision ${review.revision}. Offsets use Unicode characters.`);
+  const source = element("textarea");
+  source.readOnly = true; source.rows = 12; source.value = review.source;
+  source.setAttribute("aria-label", "Partially masked résumé for HR identity review");
+  panel.append(state, source);
+  let spans = review.spans.map((span) => ({start: span.start, end: span.end}));
+  const spanList = element("div");
+  const renderSpans = () => {
+    spanList.replaceChildren(element("h4", "Selected spans"));
+    if (!spans.length) spanList.append(element("p", "No additional spans selected."));
+    spans.forEach((span, index) => {
+      const line = element("p", Array.from(review.source).slice(span.start, span.end).join(""));
+      line.append(button("Remove", async () => { spans.splice(index, 1); renderSpans(); }));
+      spanList.append(line);
+    });
+  };
+  const select = button("Mask selected text", async () => {
+    ensureCurrent(generation);
+    const shown = review.source.replace(/\r\n?/g, "\n");
+    if (source.value !== shown) throw new Error("The preview changed; reopen the mask review.");
+    const start = source.selectionStart, end = source.selectionEnd;
+    if (start === end || !source.value.slice(start, end).trim()) throw new Error("Select nonempty identifying text first.");
+    const sourceOffset = (position) => {
+      let offset = 0, display = 0;
+      while (display < position && offset < review.source.length) {
+        if (review.source[offset] === "\r" && review.source[offset + 1] === "\n") offset++;
+        offset++; display++;
+      }
+      return offset;
+    };
+    const utf16Start = sourceOffset(start), utf16End = sourceOffset(end);
+    const splitsSurrogate = (i) => i > 0 && i < review.source.length &&
+      /[\uD800-\uDBFF]/.test(review.source[i - 1]) && /[\uDC00-\uDFFF]/.test(review.source[i]);
+    if (splitsSurrogate(utf16Start) || splitsSurrogate(utf16End)) throw new Error("Select complete characters.");
+    const next = {start: Array.from(review.source.slice(0, utf16Start)).length,
+      end: Array.from(review.source.slice(0, utf16End)).length};
+    if (spans.some((item) => next.start < item.end && item.start < next.end)) throw new Error("Selected spans cannot overlap.");
+    spans.push(next); spans.sort((left, right) => left.start - right.start); renderSpans();
+  });
+  const save = button("Save reviewed mask", async () => {
+    ensureCurrent(generation);
+    const result = await api(endpoint, jsonPut({source_sha256: review.source_sha256,
+      expected_source_revision: review.source_revision, expected_revision: review.revision, spans}));
+    ensureCurrent(generation);
+    application.score = null;
+    message(`Résumé mask revision ${result.mask_revision} saved. Previous screening scores were archived; screen again. This is not anonymization.`);
+    await refresh(); ensureCurrent(generation);
+  });
+  const history = element("div");
+  const historyButton = button("View archived screening scores", async () => {
+    ensureCurrent(generation);
+    const result = await api(`${endpoint}/prior-scores`);
+    ensureCurrent(generation);
+    const rows = [element("p", result.notice)];
+    for (const item of result.entries) {
+      rows.push(element("h4", `Mask revision ${item.mask_revision} - ${date(item.archived_at)}`));
+      rows.push(element("pre", item.result ? JSON.stringify(item.result, null, 2) : "Archived score is invalid."));
+    }
+    if (!result.entries.length) rows.push(element("p", "No screening scores were archived."));
+    history.replaceChildren(...rows);
+  });
+  renderSpans(); panel.append(select, spanList, save, historyButton, history); container.replaceChildren(panel);
 }
 
 async function showRubric(application, container) {
@@ -670,6 +745,8 @@ function renderApplications(applications, jobs) {
       }
       const feedback = element("div");
       card.append(button("Manage candidate feedback", () => manageFeedback(application, feedback)), feedback);
+      const maskPanel = element("div");
+      card.append(button("Review résumé identity mask", () => showResumeMask(application, maskPanel)), maskPanel);
       const label = element("label", "Select for HR comparison ");
       const checkbox = element("input"); checkbox.type = "checkbox";
       label.append(checkbox); card.append(label); compareSelection.push({ id: application.id, checkbox });

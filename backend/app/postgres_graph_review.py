@@ -21,7 +21,7 @@ from app.postgres_ai_planner import allowed_actions, request_plan
 from app.postgres_feedback import current_review
 from app.postgres_offers import present_offer, validate_offer
 from app.postgres_rubric import _source
-from app.recruitment import normalize, score_resume
+from app.recruitment import normalize, score_masked_resume
 from app.resume_structure import structure_resume
 from app.slots import SlotCreate
 
@@ -87,7 +87,7 @@ def _bind_proposal(digest, slot, offer_details):
 
 
 def _snapshot(db, application_id, question, *, all_collections=False, stages=None, keyword_preview=False):
-    row, _, digest = _source(db, application_id)
+    row, _, digest, _ = _source(db, application_id)
     owner = db.execute('SELECT candidate_id FROM applications WHERE id=%s', (application_id,)).fetchone()['candidate_id']
     latest = db.execute('SELECT max(audit_event_id) AS id FROM hr_rubric_history WHERE application_id=%s', (application_id,)).fetchone()['id']
     result = review_graph(db, application_id, question, all_collections=all_collections, stages=stages, keyword_preview=keyword_preview)
@@ -380,7 +380,7 @@ def _resume_approval(db, draft, reviewed, current_result=None):
 
 def _specialist_nodes(db, application_id, question, *, all_collections=False, keyword_preview=False):
     """Build specialists over the caller's already authorized transaction."""
-    row, masked, digest = _source(db, application_id)
+    row, masked, digest, selected_source = _source(db, application_id)
     owner = db.execute('SELECT candidate_id FROM applications WHERE id=%s', (application_id,)).fetchone()['candidate_id']
 
     def parser(_state):
@@ -407,7 +407,7 @@ def _specialist_nodes(db, application_id, question, *, all_collections=False, ke
                     raise ValueError('Resume exceeds work limit')
             except (TypeError, ValueError):
                 raise HTTPException(status_code=422, detail='Source exceeds keyword preview limits') from None
-            result['keyword_preview'] = score_resume(job, row['resume_text'])
+            result['keyword_preview'] = score_masked_resume(job, selected_source)
             result['preview_notice'] = ('Read-only heuristic preview, not a human assessment, verified qualification or hiring decision. '
                                         'Masked excerpts may still contain identifying information.')
         return {'matching': result}

@@ -269,7 +269,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if row['status'] != 'submitted':
                 raise HTTPException(status_code=409, detail='A submitted, screened application is required')
             if payload.rubric_event_id is not None:
-                _, _, current_digest = rubric_source(db, application_id)
+                _, _, current_digest, _ = rubric_source(db, application_id)
                 review = db.execute('''SELECT h.source_digest,h.review_json,e.details,e.action,e.actor_id,h.reviewer_id,
                     e.application_id AS audit_application
                     FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id

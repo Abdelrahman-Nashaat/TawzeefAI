@@ -1,7 +1,7 @@
-"""Infrastructure for versioned, human-selected additional résumé masking.
+"""Versioned, HR-selected résumé masking for the SQLite app and shared primitives.
 
-The endpoints and helper are not wired into the application until all screening
-consumers use the same source and revision contract. Masking is not anonymization.
+The PostgreSQL demo adapts the span, digest, and context rules to its own schema.
+Masking is not anonymization.
 """
 
 import hashlib
@@ -151,7 +151,7 @@ def masked_source(db, application_id: int) -> dict:
 
 @router.get('/applications/{application_id}/resume/mask')
 def read_mask(application_id: int, request: Request, user: HR):
-    # Imported lazily so future screening consumers can import masked_source.
+    # Import lazily to keep the shared authentication layer independent.
     from app.recruitment import _require_current_role
 
     with connect(request.app.state.database_path) as db:

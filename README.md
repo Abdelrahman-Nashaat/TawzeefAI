@@ -16,7 +16,7 @@ You can also run a local demonstration with Docker Desktop using `& .\start-dock
 
 An optional [Streamlit interface](docs/streamlit-demo.md) uses the same local API for saved knowledge chat, HR metrics and review, and candidate applications, local interview booking, and offer responses. The main interface provides additional recruitment and administrative workflows.
 
-An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking; it does not replace the SQLite application or migrate its data.
+An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking. HR can review additional résumé identity masks; current screening, evidence review, and graph previews use the same versioned masked source. It does not replace the SQLite application or migrate its data.
 
 With Docker Desktop running, start this separate PostgreSQL demo using
 `& .\start-docker-demo.ps1 -Postgres`, then open <http://127.0.0.1:18001/>.
@@ -59,7 +59,7 @@ The [representative-role review procedure](docs/representative-review.md) prepar
 
 The [policy-answer review procedure](docs/policy-human-review.md) prepares the recorded synthetic answers and fictional policies for independent human assessment. Source retrieval figures alone do not establish answer correctness.
 
-The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 2 December 2026. GitHub Actions passed Ruff and the all-extras backend suite on commit `752c966` with 1,542 passed and 13 skipped in 642.21 seconds. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was accepted by Gmail through the application outbox, but inbox receipt remains unverified.
+The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 2 December 2026. The latest local all-extras backend suite passed with 1,538 passed, 18 skipped, and one non-blocking Pydantic warning in 4,001.14 seconds against isolated PostgreSQL. GitHub Actions passed Ruff and the all-extras suite on commit `c2634cf` (run `46806002143`, successful rerun) with 1,542 passed and 13 skipped; that remote run predates the latest PostgreSQL masking changes. The PostgreSQL demo now includes HR-reviewed additional résumé masking used consistently for screening and source-bound review. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was accepted by Gmail through the application outbox, but inbox receipt remains unverified.
 
 ## Try local interview booking
 

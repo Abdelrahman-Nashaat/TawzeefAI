@@ -648,6 +648,27 @@ category. The decision records this event ID, not résumé text. A later review 
 source change invalidates the proposed action. This is an API-only synthetic-data
 experiment: saving an assessment itself does not advance, reject, or schedule.
 
+### HR-reviewed additional résumé masking
+
+Before relying on the partially redacted source, HR can use **Review résumé
+identity mask** in the application card. `GET
+/api/applications/{id}/resume/mask` returns the automatically redacted source,
+current source and mask revisions, and any saved selections. HR can select
+additional Unicode code-point spans in that preview and save them with
+`PUT /api/applications/{id}/resume/mask`, including the displayed source digest
+and expected revisions. Stale submissions are rejected. A database trigger
+increments the source revision when résumé text changes, so a change and revert
+does not revive an older mask or review.
+
+The selected source is now shared by PostgreSQL keyword screening, rubric
+evidence, semantic suggestions, interview questions, and graph keyword previews.
+Saving a mask archives any current provisional score, clears it, advances its
+screening revision, and makes source-bound HR assessments stale; historical
+screening and audit entries remain. HR can inspect archived scores at
+`GET /api/applications/{id}/resume/mask/prior-scores`. The candidate and employee
+roles receive 403 from these routes. Rule-based and HR-selected masking can still
+miss identifying information and is not anonymization or proof of fairness.
+
 ## Knowledge metadata filters
 
 HR can preview and import a synthetic text-based PDF in the PostgreSQL demo.

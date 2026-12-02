@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from app.auth import COOKIE_NAME, User, token_digest
-from app.blind import redact_resume
+from app.postgres_resume_mask import masked_source
 
 WEIGHTS = {'mandatory_skills': 40, 'preferred_skills': 15, 'experience': 20, 'projects': 15, 'education': 10}
 DDL = '''CREATE TABLE IF NOT EXISTS hr_rubric_assessments (
@@ -69,13 +69,14 @@ def _source(db, application_id):
         raise HTTPException(status_code=404, detail='Application not found')
     if len(row['resume_text']) > 12000:
         raise HTTPException(status_code=422, detail='Resume exceeds experimental review limit')
-    masked = redact_resume(row['resume_text']).text
+    source = masked_source(db, application_id)
+    masked = source['text']
     if len(masked) > 16000:
         raise HTTPException(status_code=422, detail='Resume exceeds experimental review limit')
-    basis = json.dumps([row['job_id'], row['resume_text'], masked, row['title'], row['required_skills'],
+    basis = json.dumps([row['job_id'], row['resume_text'], masked, source['context_sha256'], row['title'], row['required_skills'],
                         row['preferred_skills'], row['responsibilities']], ensure_ascii=False, separators=(',', ':'))
     digest = hashlib.sha256(basis.encode('utf-8')).hexdigest()
-    return row, masked, digest
+    return row, masked, digest, source
 
 
 def _inference_revisions(db, request, application_id):
@@ -103,7 +104,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             raise HTTPException(status_code=422, detail='Explicit review is required')
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            row, masked, digest = _source(db, application_id)
+            row, masked, digest, _ = _source(db, application_id)
             criteria = []
             try:
                 for field, category in (('required_skills', 'mandatory_skills'),
@@ -130,7 +131,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             raise HTTPException(status_code=503, detail='Experimental semantic screening is unavailable') from exc
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            _, current, current_digest = _source(db, application_id)
+            _, current, current_digest, _ = _source(db, application_id)
             if (current_digest != digest or current != masked or
                     _inference_revisions(db, request, application_id) != revisions):
                 raise HTTPException(status_code=409, detail='Source or job changed; request fresh suggestions')
@@ -148,7 +149,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
 
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            job, masked, digest = _source(db, application_id)
+            job, masked, digest, _ = _source(db, application_id)
             latest = db.execute('''SELECT audit_event_id,review_json FROM hr_rubric_history
                 WHERE application_id=%s ORDER BY audit_event_id DESC LIMIT 1 FOR SHARE''',
                 (application_id,)).fetchone()
@@ -195,7 +196,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             job_id = None
             # Stable lock order avoids reversed-input comparisons deadlocking.
             for application_id in sorted(payload.application_ids):
-                row, _, digest = _source(db, application_id)
+                row, _, digest, _ = _source(db, application_id)
                 if job_id is None:
                     job_id = row['job_id']
                 elif row['job_id'] != job_id:
@@ -241,19 +242,20 @@ def install_routes(app, connect, authenticate, authorize_locked):
     def source(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            row, masked, digest = _source(db, application_id)
+            row, masked, digest, source = _source(db, application_id)
             authorize_locked(db, request, user, 'hr')
-            return {'source_digest': digest, 'resume_text': masked, 'job': {
+            return {'source_digest': digest, 'resume_text': masked, 'mask_status': source['status'],
+                'mask_revision': source['mask_revision'], 'job': {
                 'title': row['title'], 'required_skills': json.loads(row['required_skills']),
                 'preferred_skills': json.loads(row['preferred_skills']),
                 'responsibilities': json.loads(row['responsibilities'])},
-                'notice': 'Incomplete masking; HR must review the original. Evidence is not verification.'}
+                'notice': source['notice'] + ' Evidence is not verification.'}
 
     @app.post('/api/applications/{application_id}/rubric-assessment')
     def assess(application_id: int, payload: Assessment, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            row, masked, digest = _source(db, application_id)
+            row, masked, digest, _ = _source(db, application_id)
             if row['status'] != 'submitted':
                 raise HTTPException(status_code=409, detail='Application is not awaiting review')
             if payload.source_digest != digest:
@@ -289,7 +291,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
     def read_assessment(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            _, _, digest = _source(db, application_id)
+            _, _, digest, _ = _source(db, application_id)
             review = db.execute('SELECT * FROM hr_rubric_assessments WHERE application_id=%s FOR SHARE', (application_id,)).fetchone()
             authorize_locked(db, request, user, 'hr')
             if review is None:
@@ -304,7 +306,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                      before: int | None = Query(default=None, gt=0), limit: int = Query(default=20, ge=1, le=50)):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
-            _, _, digest = _source(db, application_id)
+            _, _, digest, _ = _source(db, application_id)
             rows = db.execute("""SELECT h.*,e.details,e.actor_id,e.action,e.application_id AS audit_application
                 FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id
                 WHERE h.application_id=%s AND (%s::bigint IS NULL OR h.audit_event_id < %s)
