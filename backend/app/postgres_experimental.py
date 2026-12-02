@@ -248,6 +248,11 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     def demo_style():
         return FileResponse(frontend / 'style.css', headers={'Cache-Control': 'no-store'})
 
+    @app.get('/postgres-demo-favicon.svg', include_in_schema=False)
+    def demo_favicon():
+        return FileResponse(frontend.parent / 'favicon.svg', media_type='image/svg+xml',
+                            headers={'Cache-Control': 'public, max-age=86400'})
+
     @app.middleware('http')
     async def check_origin(request: Request, call_next):
         peer = request.client.host if request.client else ''
