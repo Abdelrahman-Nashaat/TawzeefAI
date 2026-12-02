@@ -203,7 +203,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Verify inbox receipt, the full application dispatcher, Calendar event lifecycle, and failure recovery."),
-        ("Bilingual, provider-enabled demo", "The isolated browser rehearsal completed candidate upload, required-skill screening, and saving an unknown human assessment. Finish the seven-minute flow, add or verify English UI support, demonstrate provider failure/rate-limit fallbacks, and show the candidate a reviewed score explanation where intended."),
+        ("Bilingual, provider-enabled demo", "The isolated browser rehearsal now covers candidate upload, a five-criterion evidence review, and sharing the reviewed score explanation with the candidate (100% rubric coverage on one fictional case). Finish the seven-minute flow, add or verify English UI support, and demonstrate provider failure/rate-limit fallbacks."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
