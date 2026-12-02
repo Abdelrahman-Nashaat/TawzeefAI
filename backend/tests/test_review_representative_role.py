@@ -6,8 +6,18 @@ import subprocess
 import sys
 
 import pytest
+from pypdf import PdfReader, PdfWriter
+from reportlab.pdfgen.canvas import Canvas
 
-from review_representative_role import CASES, ROLE, prepare, report
+from review_representative_role import (
+    CASES,
+    ROLE,
+    apply_pdf_fields,
+    consensus_report,
+    import_pdf_review,
+    prepare,
+    report,
+)
 
 
 @pytest.fixture
@@ -66,6 +76,106 @@ def test_no_judgments_no_ground_truth(study):
     assert result['agreement_rate'] is None
 
 
+def test_pdf_form_import_updates_only_reviewer_fields(study):
+    _, _, packet, _ = study
+    fields = {
+        'reviewer_name': {'/V': 'Synthetic reviewer'},
+        'independent_of_system_output': {'/V': '/Yes'},
+    }
+    for item in packet['judgments']:
+        fields[f"choice_{item['pair_id']}"] = {'/V': 'TIE'}
+        fields[f"rationale_{item['pair_id']}"] = {'/V': 'The evidence is comparable.'}
+    result = apply_pdf_fields(packet, fields)
+    assert packet['reviewer']['name'] == ''
+    assert result['reviewer'] == {
+        'name': 'Synthetic reviewer', 'independent_of_system_output': True,
+    }
+    assert all(item['choice'] == 'tie' for item in result['judgments'])
+    assert all(item['rationale'] == 'The evidence is comparable.' for item in result['judgments'])
+
+
+def test_pdf_form_import_rejects_incomplete_or_unattested_review(study):
+    _, _, packet, _ = study
+    fields = {
+        'reviewer_name': {'/V': 'Synthetic reviewer'},
+        'independent_of_system_output': {'/V': '/Off'},
+    }
+    with pytest.raises(ValueError, match='attestation'):
+        apply_pdf_fields(packet, fields)
+    fields['independent_of_system_output'] = {'/V': '/Yes'}
+    with pytest.raises(KeyError, match='Missing PDF form field'):
+        apply_pdf_fields(packet, fields)
+
+
+def test_pdf_form_import_reads_actual_acroform_fields(tmp_path, study):
+    _, _, packet, _ = study
+    source = tmp_path / 'blank-review.pdf'
+    c = Canvas(str(source))
+    c.acroForm.textfield(name='reviewer_name', x=10, y=700, width=200, height=20)
+    c.acroForm.checkbox(name='independent_of_system_output', x=10, y=670, size=12, checked=False)
+    for item in packet['judgments']:
+        pair_id = item['pair_id']
+        c.acroForm.textfield(name=f'choice_{pair_id}', x=10, y=640, width=80, height=20)
+        c.acroForm.textfield(name=f'rationale_{pair_id}', x=10, y=610, width=300, height=20)
+    c.showPage()
+    c.save()
+
+    reader = PdfReader(source)
+    values = {'reviewer_name': 'Synthetic reviewer', 'independent_of_system_output': '/Yes'}
+    for item in packet['judgments']:
+        values[f"choice_{item['pair_id']}"] = 'B'
+        values[f"rationale_{item['pair_id']}"] = 'Relevant evidence supports candidate B.'
+    writer = PdfWriter()
+    writer.append(reader)
+    writer.update_page_form_field_values(None, values, auto_regenerate=False)
+    completed_pdf = tmp_path / 'completed-review.pdf'
+    with completed_pdf.open('wb') as output:
+        writer.write(output)
+
+    imported = import_pdf_review(packet, completed_pdf)
+    assert imported['reviewer'] == {
+        'name': 'Synthetic reviewer', 'independent_of_system_output': True,
+    }
+    assert all(item['choice'] == 'B' for item in imported['judgments'])
+    assert all(item['rationale'] == 'Relevant evidence supports candidate B.'
+               for item in imported['judgments'])
+
+
+def test_consensus_report_maps_different_shuffles_to_same_candidates(study):
+    role, dataset, _, _ = study
+    cases = {case['id']: case for case in dataset['cases'] if case['check_kind'] == 'pairwise'}
+
+    def reviewed_packet(seed, name, dissent_case=None):
+        packet, manifest = prepare(role, dataset, seed=seed)
+        packet['reviewer'] = {'name': name, 'independent_of_system_output': True}
+        pair_info = {pair['pair_id']: pair for pair in manifest['pairs']}
+        for judgment in packet['judgments']:
+            item = pair_info[judgment['pair_id']]
+            original_ids = cases[item['case_id']]['candidate_ids']
+            target = original_ids[1] if item['case_id'] == dissent_case else original_ids[0]
+            judgment.update(
+                choice='A' if item['candidate_ids'][0] == target else 'B',
+                rationale='The selected profile has stronger job-related evidence.',
+            )
+        return packet, manifest
+
+    packet_a, manifest_a = reviewed_packet(1910, 'Reviewer A')
+    packet_b, manifest_b = reviewed_packet(1911, 'Reviewer B')
+    result = consensus_report(packet_a, manifest_a, packet_b, manifest_b, role, dataset)
+    assert result['total_pairs'] == 10
+    assert result['consensus_pairs'] == 10
+    assert result['interreview_agreements'] == 10
+    assert result['unresolved_pairs'] == 0
+
+    dissent_packet, dissent_manifest = reviewed_packet(
+        1912, 'Reviewer C', dissent_case=next(iter(cases)),
+    )
+    result = consensus_report(packet_a, manifest_a, dissent_packet, dissent_manifest, role, dataset)
+    assert result['consensus_pairs'] == 9
+    assert result['unresolved_pairs'] == 1
+    assert result['suggested_8_of_10_target_met'] is False
+
+
 def test_command_line_prepare_and_report(tmp_path):
     packet_path = tmp_path / 'packet.json'
     manifest_path = tmp_path / 'manifest.json'
@@ -82,7 +192,7 @@ def test_command_line_prepare_and_report(tmp_path):
     assert parsed['agreement_rate'] is None
 
 
-@pytest.mark.parametrize('corruption', ['packet', 'manifest', 'dataset', 'duplicate', 'missing', 'attestation'])
+@pytest.mark.parametrize('corruption', ['packet', 'manifest', 'renderer', 'dataset', 'duplicate', 'missing', 'attestation'])
 def test_rejects_tampering_and_incomplete_review(study, corruption):
     role, dataset, packet, manifest = study
     packet = completed(packet)
@@ -90,6 +200,8 @@ def test_rejects_tampering_and_incomplete_review(study, corruption):
         packet['pairs'][0]['candidate_a'] += ' changed'
     elif corruption == 'manifest':
         manifest['pairs'][0]['system_order'] = 'changed'
+    elif corruption == 'renderer':
+        manifest['renderer_sha256'] = 'changed'
     elif corruption == 'dataset':
         dataset['profiles'][0]['resume'] += ' changed'
     elif corruption == 'duplicate':

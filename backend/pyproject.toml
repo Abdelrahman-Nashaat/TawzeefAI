@@ -41,7 +41,7 @@ streamlit = [
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.11,<1"]
+dev = ["arabic-reshaper>=3,<4", "httpx>=0.28,<1", "pytest>=8,<10", "python-bidi>=0.6,<1", "reportlab>=5.1,<6", "ruff>=0.11,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

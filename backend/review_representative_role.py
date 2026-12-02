@@ -6,6 +6,7 @@ accuracy or substitute for independent reviewers.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import random
@@ -21,6 +22,7 @@ CASES = ROOT / 'data' / 'representative_role' / 'cases.json'
 SCRIPT = Path(__file__).resolve()
 SCORER = ROOT / 'backend' / 'app' / 'recruitment.py'
 BLINDER = ROOT / 'backend' / 'app' / 'blind.py'
+RENDERER = ROOT / 'scripts' / 'render_representative_review_packet.py'
 
 
 def digest(value):
@@ -74,7 +76,7 @@ def prepare(role, dataset, *, seed=None):
     manifest = {'schema_version': 1, 'study_id': study_id, 'packet_sha256': digest(immutable_packet(packet)),
                 'role_sha256': digest(role), 'dataset_sha256': digest(dataset),
                 'script_sha256': file_digest(SCRIPT), 'scorer_sha256': file_digest(SCORER),
-                'blinder_sha256': file_digest(BLINDER),
+                'blinder_sha256': file_digest(BLINDER), 'renderer_sha256': file_digest(RENDERER),
                 'pairs': manifest_pairs}
     manifest['manifest_sha256'] = digest(manifest)
     return packet, manifest
@@ -91,7 +93,8 @@ def report(packet, manifest, role, dataset):
     if digest(role) != manifest['role_sha256'] or digest(dataset) != manifest['dataset_sha256']:
         raise ValueError('Role or dataset changed since preparation')
     if (file_digest(SCRIPT) != manifest['script_sha256'] or file_digest(SCORER) != manifest['scorer_sha256']
-            or file_digest(BLINDER) != manifest['blinder_sha256']):
+            or file_digest(BLINDER) != manifest['blinder_sha256']
+            or file_digest(RENDERER) != manifest['renderer_sha256']):
         raise ValueError('Evaluation or scoring code changed since preparation')
     reviewer = packet.get('reviewer')
     if (not isinstance(reviewer, dict) or not isinstance(reviewer.get('name'), str)
@@ -116,9 +119,15 @@ def report(packet, manifest, role, dataset):
     rows = []
     for pair_id in pair_ids:
         baseline, choice = manifest_pairs[pair_id], judgments[pair_id]['choice']
+        candidate_ids = baseline['candidate_ids']
+        reviewer_result = candidate_ids[0] if choice == 'A' else candidate_ids[1] if choice == 'B' else choice
+        system_order = baseline['system_order']
+        system_result = (candidate_ids[0] if system_order == 'A' else
+                         candidate_ids[1] if system_order == 'B' else system_order)
         rows.append({'pair_id': pair_id, 'case_id': baseline['case_id'],
-                     'reviewer_choice': choice, 'system_order': baseline['system_order'],
-                     'agreement': None if choice == 'uncertain' else choice == baseline['system_order']})
+                     'reviewer_choice': choice, 'system_order': system_order,
+                     'reviewer_result': reviewer_result, 'system_result': system_result,
+                     'agreement': None if choice == 'uncertain' else choice == system_order})
     evaluated = [row for row in rows if row['agreement'] is not None]
     return {'study_id': packet['study_id'], 'reviewer': reviewer['name'].strip(),
             'packet_sha256': manifest['packet_sha256'], 'manifest_sha256': manifest['manifest_sha256'],
@@ -130,6 +139,105 @@ def report(packet, manifest, role, dataset):
             'notice': 'Synthetic profiles and a keyword-mention baseline. Reviewer independence is self-attested; '
                       'this is not verified hiring accuracy, fairness, or a timing study. Hashes detect accidental '
                       'changes, not deliberate forgery.'}
+
+
+def consensus_report(packet_a, manifest_a, packet_b, manifest_b, role, dataset):
+    """Compare two independently blinded reviewers on canonical candidate IDs."""
+    review_a = report(packet_a, manifest_a, role, dataset)
+    review_b = report(packet_b, manifest_b, role, dataset)
+    if packet_a['study_id'] == packet_b['study_id']:
+        raise ValueError('Reviewers must receive separately prepared packets')
+    if review_a['reviewer'].casefold() == review_b['reviewer'].casefold():
+        raise ValueError('Two distinct reviewer names are required')
+    by_case_a = {item['case_id']: item for item in review_a['results']}
+    by_case_b = {item['case_id']: item for item in review_b['results']}
+    if set(by_case_a) != set(by_case_b) or len(by_case_a) != 10:
+        raise ValueError('Reviewer packets must cover the same ten comparison cases')
+
+    results = []
+    for case_id in sorted(by_case_a):
+        first, second = by_case_a[case_id], by_case_b[case_id]
+        if first['system_result'] != second['system_result']:
+            raise ValueError('The frozen system baseline differs between reviewer packets')
+        same_decisive_choice = (
+            first['reviewer_result'] != 'uncertain'
+            and second['reviewer_result'] != 'uncertain'
+            and first['reviewer_result'] == second['reviewer_result']
+        )
+        consensus = first['reviewer_result'] if same_decisive_choice else None
+        results.append({
+            'case_id': case_id,
+            'reviewer_a_result': first['reviewer_result'],
+            'reviewer_b_result': second['reviewer_result'],
+            'reviewers_agree': same_decisive_choice,
+            'consensus': consensus,
+            'system_result': first['system_result'],
+            'system_matches_consensus': None if consensus is None else first['system_result'] == consensus,
+        })
+    resolved = [row for row in results if row['consensus'] is not None]
+    matches = sum(row['system_matches_consensus'] for row in resolved)
+    interreview_agreements = sum(row['reviewers_agree'] for row in results)
+    return {
+        'total_pairs': len(results),
+        'reviewers': [review_a['reviewer'], review_b['reviewer']],
+        'interreview_agreements': interreview_agreements,
+        'interreview_agreement_rate': interreview_agreements / len(results),
+        'consensus_pairs': len(resolved),
+        'unresolved_pairs': len(results) - len(resolved),
+        'system_consensus_matches': matches,
+        'system_consensus_agreement_rate': matches / len(resolved) if resolved else None,
+        'suggested_8_of_10_target_met': len(resolved) == 10 and matches >= 8,
+        'results': results,
+        'notice': 'Consensus is based on two self-attested reviewers and ten fictional comparisons. '
+                  'Agreement does not establish general hiring accuracy, fairness, or validity of the role rubric.',
+    }
+
+
+def apply_pdf_fields(packet, fields):
+    """Import a blinded fillable PDF into the matching JSON review packet."""
+    result = copy.deepcopy(packet)
+
+    def field_value(name):
+        field = fields.get(name)
+        if not isinstance(field, dict):
+            raise KeyError(f'Missing PDF form field: {name}')
+        value = field.get('/V', '')
+        if hasattr(value, 'get_object'):
+            value = value.get_object()
+        return str(value).strip()
+
+    reviewer_name = field_value('reviewer_name')
+    if not reviewer_name:
+        raise ValueError('Reviewer name is required in the PDF')
+    independence = field_value('independent_of_system_output')
+    if independence not in ('/Yes', 'Yes', 'true', 'True', '1'):
+        raise ValueError('Reviewer independence attestation must be checked in the PDF')
+    result['reviewer'] = {'name': reviewer_name, 'independent_of_system_output': True}
+
+    allowed = {'A': 'A', 'B': 'B', 'TIE': 'tie', 'UNCERTAIN': 'uncertain'}
+    for judgment in result.get('judgments', []):
+        pair_id = judgment.get('pair_id')
+        if not isinstance(pair_id, str) or not pair_id:
+            raise ValueError('Invalid pair ID in review packet')
+        choice = field_value(f'choice_{pair_id}').upper()
+        rationale = field_value(f'rationale_{pair_id}')
+        if choice not in allowed:
+            raise ValueError(f'Invalid or missing choice for pair {pair_id}')
+        if not rationale:
+            raise ValueError(f'Rationale required for pair {pair_id}')
+        judgment.update(choice=allowed[choice], rationale=rationale)
+    if not result.get('judgments'):
+        raise ValueError('No review pairs found in packet')
+    return result
+
+
+def import_pdf_review(packet, pdf_path):
+    """Load form fields from a returned PDF and merge them into a packet copy."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf_path), strict=True)
+    fields = reader.get_fields() or {}
+    return apply_pdf_fields(packet, fields)
 
 
 def main():
@@ -146,10 +254,21 @@ def main():
     evaluate.add_argument('--manifest', required=True, type=Path)
     evaluate.add_argument('--role', type=Path, default=ROLE)
     evaluate.add_argument('--dataset', type=Path, default=CASES)
+    import_pdf = sub.add_parser('import-pdf', help='Import a completed blinded review PDF into a packet copy.')
+    import_pdf.add_argument('--packet', required=True, type=Path, help='Original blank JSON packet; keep its manifest private.')
+    import_pdf.add_argument('--completed-pdf', required=True, type=Path)
+    import_pdf.add_argument('--output', required=True, type=Path, help='New completed JSON packet path; must not exist.')
+    consensus = sub.add_parser('consensus-report', help='Compare two independently completed reviewer packets.')
+    consensus.add_argument('--packet-a', required=True, type=Path)
+    consensus.add_argument('--manifest-a', required=True, type=Path)
+    consensus.add_argument('--packet-b', required=True, type=Path)
+    consensus.add_argument('--manifest-b', required=True, type=Path)
+    consensus.add_argument('--role', type=Path, default=ROLE)
+    consensus.add_argument('--dataset', type=Path, default=CASES)
     args = parser.parse_args()
-    role = json.loads(args.role.read_text(encoding='utf-8'))
-    dataset = json.loads(args.dataset.read_text(encoding='utf-8'))
     if args.command == 'prepare':
+        role = json.loads(args.role.read_text(encoding='utf-8'))
+        dataset = json.loads(args.dataset.read_text(encoding='utf-8'))
         if args.packet.resolve() == args.manifest.resolve():
             raise ValueError('Packet and manifest must be separate files')
         packet, manifest = prepare(role, dataset, seed=args.seed)
@@ -157,10 +276,27 @@ def main():
             with path.open('x', encoding='utf-8') as file:
                 json.dump(data, file, indent=2, ensure_ascii=False)
         print('Prepared the packet and separate baseline manifest. Do not show the manifest to the reviewer.')
-    else:
+    elif args.command == 'report':
+        role = json.loads(args.role.read_text(encoding='utf-8'))
+        dataset = json.loads(args.dataset.read_text(encoding='utf-8'))
         packet = json.loads(args.packet.read_text(encoding='utf-8'))
         manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
         print(json.dumps(report(packet, manifest, role, dataset), indent=2, ensure_ascii=False))
+    elif args.command == 'import-pdf':
+        packet = json.loads(args.packet.read_text(encoding='utf-8'))
+        completed = import_pdf_review(packet, args.completed_pdf)
+        with args.output.open('x', encoding='utf-8') as file:
+            json.dump(completed, file, indent=2, ensure_ascii=False)
+        print('Imported reviewer fields into a new JSON packet. Run the report command with the private manifest.')
+    else:
+        role = json.loads(args.role.read_text(encoding='utf-8'))
+        dataset = json.loads(args.dataset.read_text(encoding='utf-8'))
+        packet_a = json.loads(args.packet_a.read_text(encoding='utf-8'))
+        manifest_a = json.loads(args.manifest_a.read_text(encoding='utf-8'))
+        packet_b = json.loads(args.packet_b.read_text(encoding='utf-8'))
+        manifest_b = json.loads(args.manifest_b.read_text(encoding='utf-8'))
+        print(json.dumps(consensus_report(packet_a, manifest_a, packet_b, manifest_b, role, dataset),
+                         indent=2, ensure_ascii=False))
 
 
 if __name__ == '__main__':
