@@ -1,6 +1,6 @@
 # TawzeefAI frontend
 
-This is a buildless Arabic RTL local-development interface. Serve this folder from the **same origin** as the backend API. It does not make cross-origin requests or store authentication tokens in browser storage. The API provides an HttpOnly session cookie.
+This is a buildless Arabic RTL local-development interface with an in-progress English language toggle. The current English catalog covers the login, workspace chrome, and common recruitment and policy controls; untranslated copy remains Arabic, so bilingual coverage is not complete. Serve this folder from the **same origin** as the backend API. It does not make cross-origin requests or store authentication tokens in browser storage. The API provides an HttpOnly session cookie.
 
 ## API contract
 
@@ -19,4 +19,4 @@ For a confirmed Calendar delivery, the UI can request removal after a separate e
 
 HR can withdraw a future, unbooked interview slot. The server checks its current state atomically, so a concurrently booked slot cannot be withdrawn. Withdrawn slots remain visible to HR and are no longer offered to candidates. Withdrawal does not cancel a booked interview or send an email.
 
-Checks: `node --check frontend/app.js`. End-to-end verification requires the backend running on the same origin and the browser to permit cookies.
+Syntax checks: `node --check frontend/app.js` and `node --check frontend/i18n.js`. End-to-end verification requires the backend running on the same origin and the browser to permit cookies.
