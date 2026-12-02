@@ -15,6 +15,7 @@ const response = (data,status=200) => ({status,ok:status>=200&&status<300,json:a
 let pending, requested, approveGeneration = false, requests = 0;
 const fetch = async (path, options) => {
   if (path === '/api/auth/me') return response({},401);
+  if (path === '/api/admin/access') return response({is_admin:false});
   if (path === '/api/knowledge/answer') { requests++; requested = JSON.parse(options.body); return new Promise(resolve=>{ pending=resolve; }); }
   if (path==='/api/jobs' || path==='/api/applications' || path==='/api/interviews') return response([]);
   if (path.includes('interview-cancellations')) return response({items:[],next_before:null});

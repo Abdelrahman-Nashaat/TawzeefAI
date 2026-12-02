@@ -39,6 +39,8 @@ from app.auth import (
 from app.auth_store import InvalidAccount, issue_session, session_user
 from app.blind import redact_resume
 from app.document_text import MAX_FILE_BYTES, DocumentTextError, extract_document_text
+from app.postgres_admin_users import DDL as ADMIN_USER_DDL
+from app.postgres_admin_users import install_routes as install_admin_user_routes
 from app.postgres_audit import install_routes as install_audit_routes
 from app.postgres_conversations import DDL as CONVERSATION_DDL
 from app.postgres_conversations import install_routes as install_conversation_routes
@@ -216,6 +218,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                     # Additive and idempotent for schemas created by earlier demo versions.
                     db.execute('''CREATE TABLE IF NOT EXISTS screening_history (
                         audit_event_id bigint PRIMARY KEY REFERENCES audit_events(id), score_json text NOT NULL)''')
+                    for statement in ADMIN_USER_DDL:
+                        db.execute(statement)
                 if not exists and on_schema_created is not None:
                     on_schema_created(db.execute('SELECT oid FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone()['oid'])
                 db.execute(sql.SQL('SET search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
@@ -544,4 +548,5 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     install_conversation_routes(app, connect, authenticate, authorize_locked)
     install_submission_notice_routes(app, connect, authenticate, authorize_locked)
     install_routes(app, connect, authenticate, authorize_locked)
+    install_admin_user_routes(app, connect, authenticate)
     return app

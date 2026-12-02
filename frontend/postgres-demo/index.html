@@ -24,6 +24,22 @@
     </section>
     <section id="workspace" hidden>
       <div class="heading"><div><h1 id="welcome"></h1><p id="role-description"></p></div><button id="refresh">Refresh</button></div>
+      <section id="admin-panel" hidden>
+        <h2>Account administration</h2>
+        <p>Account-management capability is separate from HR recruitment access.</p>
+        <button id="admin-load" type="button">Load accounts</button>
+        <button id="admin-audit-load" type="button">Load account audit</button>
+        <form id="admin-create-form">
+          <label>Username <input id="admin-new-username" maxlength="128" pattern="[A-Za-z0-9_.-]+" required></label>
+          <label>Display name <input id="admin-new-display-name" maxlength="128" required></label>
+          <label>Temporary password <input id="admin-new-password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+          <label>Role <select id="admin-new-role"><option value="candidate">Candidate</option><option value="employee">Employee</option><option value="hr">HR</option></select></label>
+          <label><input id="admin-new-is-admin" type="checkbox"> Grant account-admin capability</label>
+          <button type="submit">Create account</button>
+        </form>
+        <div id="admin-users"></div>
+        <div id="admin-audit"></div>
+      </section>
       <section id="candidate-upload" hidden>
         <h2>Apply for a job</h2>
         <form id="upload-form">

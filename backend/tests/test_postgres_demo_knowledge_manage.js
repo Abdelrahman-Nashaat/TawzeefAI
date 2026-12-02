@@ -16,6 +16,7 @@ const response = (data, status = 200) => ({status, ok: status >= 200 && status <
 let pending, deactivated = false;
 const fetch = async (path, options) => {
   if (path === '/api/auth/me') return response({}, 401);
+  if (path === '/api/admin/access') return response({is_admin:false});
   if (path === '/api/knowledge/documents') return pending ? new Promise(resolve => { pending = resolve; }) :
     response({items: deactivated ? [] : [{id: 3, title: '<img src=x>', collection: 'handbook', audience: 'public', page: 2}]});
   if (path === '/api/knowledge/documents/3/deactivate' && options.method === 'POST') { deactivated = true; return response({id: 3}); }

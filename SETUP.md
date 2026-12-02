@@ -52,6 +52,23 @@ container uses lexical search. To stop it while keeping its data:
 docker compose --env-file .tooling/docker-postgres.env --project-name tawzeefai-postgres-local -f docker/compose.postgres-demo.yaml down
 ```
 
+The PostgreSQL demo does not grant account-administration capability to its
+public synthetic demo accounts. Start it first, then create the first employee
+administrator once inside its app container:
+
+```powershell
+docker compose --env-file .tooling/docker-postgres.env --project-name tawzeefai-postgres-local -f docker/compose.postgres-demo.yaml exec app uv run --locked --extra postgres python -m app.postgres_admin_users --username localadmin --display-name "Local Admin"
+```
+
+The command prompts for a new password twice and refuses if an administrator
+already exists. Account administration is separate from HR access and includes
+account creation, role/active/admin capability changes, password resets,
+session revocation, and an audit view. It is available only in the PostgreSQL
+demo interface; this remains local synthetic-data functionality, not a
+production identity system. If launching the PostgreSQL demo directly on the
+host instead of with Docker, run the same Python module from `backend` while
+`TAWZEEF_POSTGRES_DSN` and `TAWZEEF_POSTGRES_SCHEMA` are set in that process.
+
 ## Checks
 
 From `backend`, run the relevant checks after changes:

@@ -19,6 +19,7 @@ const job = {id: 'demo-job', title: '<b>Analyst</b>', location: 'Remote', requir
 let delayed = null, waiting = false;
 const fetch = async (path, options = {}) => {
   if (path === '/api/auth/me') return response({}, 401);
+  if (path === '/api/admin/access') return response({is_admin:false});
   if (path === '/api/hr/jobs' && !options.method) return waiting ? new Promise(resolve => { delayed = resolve; }) : response([job]);
   if (path === '/api/hr/jobs' && options.method === 'POST') { calls.push(JSON.parse(options.body)); return response(job, 201); }
   if (path === '/api/hr/jobs/demo-job' && options.method === 'PUT') { calls.push(JSON.parse(options.body)); return response(job); }

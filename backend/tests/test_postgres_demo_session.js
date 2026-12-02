@@ -19,6 +19,7 @@ let deferNotice = false;
 let deferProgress = false;
 const fetch = async (path) => {
   if (path === '/api/auth/me') return response({}, 401);
+  if (path === '/api/admin/access') return response({is_admin:false});
   if (deferred && path === '/api/applications') return new Promise(resolve => pending.push(resolve));
   if (deferNotice && path.includes('interview-cancellations')) return new Promise(resolve => pending.push(resolve));
   if (deferProgress && path.includes('/progress')) return new Promise(resolve => pending.push(resolve));

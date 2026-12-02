@@ -15,6 +15,7 @@ const response = (data,status=200) => ({status,ok:status>=200&&status<300,json:a
 let delayed, savedQuestion, deleted, generated = false, hybrid = false, collection, confirms = 0, consent = false;
 const fetch = async (path, options={}) => {
   if (path === '/api/auth/me') return response({},401);
+  if (path === '/api/admin/access') return response({is_admin:false});
   if (path === '/api/jobs' || path === '/api/applications' || path === '/api/interviews') return response([]);
   if (path.includes('interview-cancellations')) return response({items:[],next_before:null});
   if (path === '/api/knowledge/conversations' && options.method === 'POST') return response({id: 2});

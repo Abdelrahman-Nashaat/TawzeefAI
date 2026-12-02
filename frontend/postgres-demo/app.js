@@ -39,6 +39,7 @@ function signedOut() {
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
   for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
   $("more-withdrawals").hidden = true;
+  $("admin-panel").hidden = true; $("admin-users").replaceChildren(); $("admin-audit").replaceChildren();
   $("knowledge-form").reset(); $("knowledge-add").reset(); $("knowledge-pdf").reset();
   pdfReview = null; $("knowledge-pdf-preview").replaceChildren(); $("knowledge-pdf-import").disabled = true;
   $("conversation-form").reset(); $("conversation-form").hidden = true;
@@ -1107,6 +1108,65 @@ async function refresh() {
   renderApplications(applications, jobs); renderInterviews(interviews); await loadNotices();
 }
 
+async function loadAdminUsers() {
+  const generation = sessionGeneration;
+  const users = await api('/api/admin/users'); ensureCurrent(generation);
+  const rows = [];
+  for (const account of users) {
+    const card = element('article');
+    card.append(element('h3', account.display_name + ' (' + account.username + ')'));
+    const role = element('select');
+    for (const value of ['candidate', 'employee', 'hr']) {
+      const option = element('option', value); option.value = value; option.selected = account.role === value; role.append(option);
+    }
+    const roleLabel = element('label', 'Role '); roleLabel.append(role);
+    const active = element('input'); active.type = 'checkbox'; active.checked = account.active;
+    const activeLabel = element('label', 'Active '); activeLabel.append(active);
+    const admin = element('input'); admin.type = 'checkbox'; admin.checked = account.is_admin;
+    const adminLabel = element('label', 'Account administrator '); adminLabel.append(admin);
+    const save = button('Save account changes', async () => {
+      const changes = {};
+      if (role.value !== account.role) changes.role = role.value;
+      if (active.checked !== account.active) changes.active = active.checked;
+      if (admin.checked !== account.is_admin) changes.is_admin = admin.checked;
+      if (!Object.keys(changes).length) return;
+      const current = sessionGeneration;
+      if (!window.confirm('Save account changes for ' + account.username + '? This ends the account current sessions.')) return;
+      await api('/api/admin/users/' + account.id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(changes)});
+      ensureCurrent(current);
+      if (account.id === user.id) { signedOut(); message('Your account changed. Sign in again.'); return; }
+      await loadAdminUsers(); ensureCurrent(current); message('Account updated.');
+    });
+    const reset = element('form'); reset.setAttribute('aria-label', 'Reset password for ' + account.username);
+    const password = element('input'); password.type = 'password'; password.minLength = 12; password.maxLength = 256;
+    password.autocomplete = 'new-password'; password.required = true;
+    const passwordLabel = element('label', 'New password '); passwordLabel.append(password);
+    const resetButton = element('button', 'Reset password'); resetButton.type = 'submit';
+    reset.append(passwordLabel, resetButton);
+    reset.addEventListener('submit', (event) => {
+      event.preventDefault();
+      action(resetButton, async () => {
+        const current = sessionGeneration;
+        if (!window.confirm('Reset the password for ' + account.username + '? This ends the account current sessions.')) return;
+        await api('/api/admin/users/' + account.id + '/password', jsonPost({password:password.value})); ensureCurrent(current);
+        password.value = '';
+        if (account.id === user.id) { signedOut(); message('Your password changed. Sign in again.'); return; }
+        message('Password reset.');
+      });
+    });
+    card.append(roleLabel, activeLabel, adminLabel, save, reset); rows.push(card);
+  }
+  if (!rows.length) rows.push(element('p', 'No accounts found.'));
+  $('admin-users').replaceChildren(...rows);
+}
+
+async function loadAdminAudit() {
+  const generation = sessionGeneration;
+  const events = await api('/api/admin/audit'); ensureCurrent(generation);
+  const rows = events.map((event) => element('p', event.created_at + ' - ' + event.action + ' - user ' + event.target_id + ' - ' + JSON.stringify(event.details)));
+  $('admin-audit').replaceChildren(...(rows.length ? rows : [element('p', 'No account changes recorded.')]));
+}
+
 async function openWorkspace(account) {
   const generation = sessionGeneration;
   user = account;
@@ -1115,6 +1175,8 @@ async function openWorkspace(account) {
     throw new Error("This demo interface supports candidate and HR accounts only.");
   }
   $("login-panel").hidden = true; $("workspace").hidden = false; $("logout").hidden = false;
+  const adminAccess = await api('/api/admin/access'); ensureCurrent(generation);
+  $("admin-panel").hidden = !adminAccess.is_admin;
   $("candidate-upload").hidden = user.role !== "candidate"; $("hr-slots").hidden = user.role !== "hr";
   $("hr-dashboard").hidden = user.role !== "hr";
   $("hr-evaluation").hidden = user.role !== "hr";
@@ -1138,6 +1200,19 @@ $("login-form").addEventListener("submit", (event) => {
     const generation = sessionGeneration;
     const account = await api("/api/auth/login", jsonPost({ username: $("username").value, password: $("password").value }));
     ensureCurrent(generation); $("password").value = ""; await openWorkspace(account); ensureCurrent(generation); message("Signed in.");
+  });
+});
+$('admin-load').addEventListener('click', () => action($('admin-load'), loadAdminUsers));
+$('admin-audit-load').addEventListener('click', () => action($('admin-audit-load'), loadAdminAudit));
+$('admin-create-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  action(event.submitter, async () => {
+    const generation = sessionGeneration;
+    await api('/api/admin/users', jsonPost({username:$('admin-new-username').value.trim(),
+      display_name:$('admin-new-display-name').value.trim(), password:$('admin-new-password').value,
+      role:$('admin-new-role').value, is_admin:$('admin-new-is-admin').checked}));
+    ensureCurrent(generation); $('admin-create-form').reset(); await loadAdminUsers(); ensureCurrent(generation);
+    message('Account created.');
   });
 });
 $("logout").addEventListener("click", () => action($("logout"), async () => { const generation = ++sessionGeneration; await api("/api/auth/logout", { method: "POST" }); ensureCurrent(generation); signedOut(); message("Signed out."); }));
