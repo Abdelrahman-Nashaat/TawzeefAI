@@ -159,7 +159,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
         "Scheduling and agent workflow: Local interview booking, saved/resumable HR review, dashboards, account administration, and optional Google Calendar/Gmail paths.",
-        "English interface: Expanded translation catalog for recruitment, HR review, knowledge, conversations, scheduling, Google drafts, and account administration; browser verification remains open.",
+        "English interface: A static scan checked Arabic UI string literals across candidate and HR views; the catalog now covers the newly found review, knowledge-search, and status messages. Browser rehearsal remains open.",
         "PostgreSQL experiment: Separate synthetic app with account administration and HR-selected versioned resume masking wired into screening, evidence review, and graph previews. It remains smaller than the SQLite app.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
     ]
@@ -172,7 +172,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions on 4acfa90", "Run 46980276455 passed the lint/full backend suite and Docker demo hardening smoke jobs.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions on debc880", "Run 46986847253 passed lint, the full all-extras backend suite with disposable PostgreSQL/pgvector, and Docker demo hardening smoke.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review. A later frontend-only commit is awaiting its own run."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
         ("API access matrix", "22/22 synthetic local route checks passed, including candidate ownership, HR-only routes, expected denials, and positive controls.", "Fixed route set only; this does not prove zero leaks across every route, race, or production configuration."),
@@ -203,7 +203,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Verify inbox receipt, the full application dispatcher, Calendar event lifecycle, and failure recovery."),
-        ("Bilingual, provider-enabled demo", "The English translation catalog has been expanded and static syntax checks pass. Rehearse the current build in a browser, complete the candidate and HR journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
+        ("Bilingual, provider-enabled demo", "A static scan of Arabic string literals found and fixed untranslated UI messages. Rehearse the current build in a browser, complete both journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []

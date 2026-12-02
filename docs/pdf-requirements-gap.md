@@ -6,17 +6,17 @@ This review began on 29 October 2026. The first matrix is a dated gap snapshot, 
 
 The implementation gap matrix and dated entries below include historical snapshots that have since been superseded. The current-state audit immediately below takes precedence for present status; older entries are retained as a development record.
 
-### Current state (2 December 2026)
+### Current state (3 December 2026)
 
-The latest full GitHub Actions run for application code is run `46962686827` on commit `7b9c003`. Ruff, the all-extras backend suite with a disposable PostgreSQL/pgvector service, and the Docker demo hardening smoke all passed. A separate Windows all-extras run passed 1,279 tests and skipped 286 in 50m45s; that run had no PostgreSQL test service. Current backend behavior therefore has strong automated coverage, but this does not replace independent hiring, policy, or fairness review.
+GitHub Actions run `46986847253` passed on commit `debc880`: Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector, and the Docker demo hardening smoke. Commit `330c63c` adds missing dynamic English UI translations; its own workflow result is pending. The full test run provides automated synthetic coverage, not independent hiring, policy, or fairness review.
 
-An isolated browser rehearsal used a disposable SQLite database and fictional applicant data. Candidate login, résumé upload, and submission worked; HR completed a five-criterion evidence review and shared its score explanation. The candidate detail displayed the rubric breakdown and 100% evidence coverage for this one fictional case. This verifies a workflow, not hiring accuracy. The frontend now has an English toggle and a partial translation catalog for login, workspace chrome, and common controls; coverage of the full candidate and HR journeys has not been verified. The seven-minute sequence has not been completed end to end.
+An isolated browser rehearsal used a disposable SQLite database and fictional applicant data. Candidate login, résumé upload, and submission worked; HR completed a five-criterion evidence review and shared its score explanation. The candidate detail displayed the rubric breakdown and 100% evidence coverage for this one fictional case. This verifies a workflow, not hiring accuracy. A static scan of Arabic UI literals found and fixed several English-catalog gaps, including hybrid-search guidance, unknown states, and an incomplete-scan notice. This is not browser verification of the full English or Arabic candidate and HR journeys. The seven-minute sequence has not been completed end to end.
 
 The separate policy-chat diagnostic in `docs/policy-full-answer-evaluation.md` returned a draft-expected source for 24/30 answerable questions (14/15 English and 10/15 Arabic); all four negative cases abstained. Thirteen cases recorded model/tool call errors, and no answer has independent human correctness review. This is an end-to-end answer/retrieval measure and must not be conflated with the standalone 30/30 source-retrieval fixture result.
 
 The Groq path has passed an HR-authenticated synthetic policy API smoke and a separate process-local smoke with the replacement key; both returned cited answers from fictional policy text. The key was removed from the process environment and is not stored in the repository. The browser rehearsal did not run with Groq enabled, and provider failure/rate-limit behavior remains unverified there. No real applicant or employee text was sent. Calendar event and Gmail dispatcher lifecycle tests, inbox receipt, independent reviewer judgments, and human screening-time observations remain outstanding.
 
-The primary application still uses SQLite. PostgreSQL/pgvector remains a separate synthetic experiment rather than the primary database. Local Docker checks and authorization smokes are not production release evidence. The latest English team brief is `output/pdf/TawzeefAI-Team-Status-2026-12-02.pdf`.
+The primary application still uses SQLite. PostgreSQL/pgvector remains a separate synthetic experiment rather than the primary database. Local Docker checks and authorization smokes are not production release evidence. The latest English team brief is `output/pdf/TawzeefAI-Team-Status-2026-12-03.pdf`.
 
 ### Historical implementation audit snapshot (2 December 2026)
 
