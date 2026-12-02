@@ -59,7 +59,7 @@ The [representative-role review procedure](docs/representative-review.md) prepar
 
 The [policy-answer review procedure](docs/policy-human-review.md) prepares the recorded synthetic answers and fictional policies for independent human assessment. Source retrieval figures alone do not establish answer correctness.
 
-The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 2 December 2026. GitHub Actions passed lint and the all-extras backend suite on commit `4d27eb8` with 1,539 passed and 13 skipped. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was sent through the HR outbox and accepted by Gmail; inbox receipt was not verified.
+The [team status report](output/pdf/TawzeefAI-Team-Status.pdf) summarizes implemented work, verified evidence, and remaining milestones as of 2 December 2026. GitHub Actions passed Ruff and the all-extras backend suite on commit `752c966` with 1,542 passed and 13 skipped in 642.21 seconds. The optional reranker comparison returned the expected first source for 30/30 authored supported questions and abstained on 1/1 negative employee case at threshold 0.80; the labels are draft and unreviewed. A synthetic email was accepted by Gmail through the application outbox, but inbox receipt remains unverified.
 
 ## Try local interview booking
 
