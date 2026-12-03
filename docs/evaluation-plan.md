@@ -81,6 +81,12 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 | --- | --- | --- | --- |
 | GitHub Actions on the current commit | Inspected push run 47014363363 for commit fa2aa3f. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,553 passed and 13 skipped in 509.67 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
 
+### 2026-12-03 synthetic access matrix rerun
+
+| Scenario | Procedure | Observed | Status and limits |
+| --- | --- | --- | --- |
+| API role and ownership boundaries | From `backend`, run `python evaluate_access_matrix.py` using the locked project environment. The diagnostic creates a temporary SQLite database, fictional accounts, a synthetic DOCX résumé, an HR-only policy, and private conversations; external providers are disabled. | All 22/22 fixed checks passed, with 0 failures and 0 execution errors. Checks include anonymous and role-based dashboard access, candidate record ownership, HR-only résumé masking and screening history, conversation ownership, policy visibility, expected denials, and positive controls. | Fixed synthetic API cases only. This does not prove zero leaks across all endpoints, concurrent operations, UI journeys, or production configuration. |
+
 ### 2026-12-03 live synthetic Google Calendar lifecycle
 
 | Scenario | Data and procedure | Observed | Status and limits |
