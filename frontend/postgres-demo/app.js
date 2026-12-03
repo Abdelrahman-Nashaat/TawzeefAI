@@ -174,7 +174,7 @@ async function showResumeMask(application, container) {
   const review = await api(endpoint);
   ensureCurrent(generation);
   const panel = element("div");
-  panel.append(element("p", `${review.notice} Only additional HR-selected spans are applied; check the entire preview for remaining identifiers.`));
+  panel.append(element("p", `${review.notice} Review the entire automatically redacted source. Select any identifying text the rules missed; if none remains, save the empty selection to confirm your review. Masking is not anonymization or proof of fairness.`));
   const state = element("p", `Mask review: ${review.status}; revision ${review.revision}. Offsets use Unicode characters.`);
   const source = element("textarea");
   source.readOnly = true; source.rows = 12; source.value = review.source;
@@ -214,7 +214,7 @@ async function showResumeMask(application, container) {
     if (spans.some((item) => next.start < item.end && item.start < next.end)) throw new Error("Selected spans cannot overlap.");
     spans.push(next); spans.sort((left, right) => left.start - right.start); renderSpans();
   });
-  const save = button("Save reviewed mask", async () => {
+  const save = button("Confirm mask review", async () => {
     ensureCurrent(generation);
     const result = await api(endpoint, jsonPut({source_sha256: review.source_sha256,
       expected_source_revision: review.source_revision, expected_revision: review.revision, spans}));
