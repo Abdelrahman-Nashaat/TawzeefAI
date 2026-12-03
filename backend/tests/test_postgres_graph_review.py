@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 from test_postgres_experimental_api import db_for, login, mode, resume_bytes  # noqa: F401
 from test_postgres_scheduling import ready_booking, wait_for_lock
@@ -24,6 +25,7 @@ def test_graph_review_is_hr_only_and_does_not_mutate_recruitment(mode):  # noqa:
         assert doc.status_code == 201, doc.text
         url = f'/api/applications/{app_id}/graph-review'
         assert candidate.post(url, json={'policy_question': 'annual leave'}).status_code == 403
+        review_resume_mask(hr, app_id)
         response = hr.post(url, json={'policy_question': 'annual leave'})
         assert response.status_code == 200, response.text
         data = response.json()
