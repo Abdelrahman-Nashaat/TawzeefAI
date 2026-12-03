@@ -253,8 +253,7 @@ def provisional_application_state(db, application_id: int) -> dict:
     elif not latest:
         recommendation = 'not_screened'
     elif latest['snapshot_kind'] == 'pending':
-        recommendation = ('mask_review_required' if auto_state == 'manual'
-                          and latest['source_review_status'] != 'reviewed' else 'pending')
+        recommendation = 'pending'
     elif not current:
         recommendation = 'stale'
     elif latest['source_review_status'] != 'reviewed':

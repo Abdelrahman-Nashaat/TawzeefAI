@@ -184,7 +184,7 @@ def candidate_screening(application_id: int, request: Request, user: Candidate):
             raise HTTPException(status_code=422, detail='Resume exceeds the preview work limit of 4,000 characters.')
         job_id = application['job_id']
         job = _preview_job(db, job_id)
-        source = masked_source(db, application_id, allow_unreviewed=True)
+        source = masked_source(db, application_id)
         revision = _preview_revision(db, application_id)
 
     if not _preview_workers.acquire(blocking=False):

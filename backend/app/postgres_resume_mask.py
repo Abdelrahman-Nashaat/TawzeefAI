@@ -86,15 +86,13 @@ def _mask_row(db, application_id: int, source_revision: int, revision: int, raw:
     return spans, text
 
 
-def masked_source(db, application_id: int, *, allow_unreviewed: bool = False) -> dict:
-    """Return a version-bound source and require HR identity review before assessment."""
+def masked_source(db, application_id: int) -> dict:
+    """Return the version-bound source for screening inside an authorized transaction."""
     raw, base, source_revision, revision = _base(db, application_id)
     status, text = 'unreviewed', base
     if revision:
         _, text = _mask_row(db, application_id, source_revision, revision, raw, base)
         status = 'reviewed'
-    if status != 'reviewed' and not allow_unreviewed:
-        raise HTTPException(status_code=409, detail='HR must review résumé identity masking before screening or assessment')
     source_sha = _digest(text)
     return {'text': text, 'source_sha256': source_sha, 'source_revision': source_revision,
             'mask_revision': revision, 'context_sha256': _context_sha256(source_sha, source_revision, revision),

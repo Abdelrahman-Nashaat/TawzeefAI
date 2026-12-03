@@ -119,12 +119,12 @@ def _context_sha256(source_sha256: str, source_revision: int, mask_revision: int
     return hashlib.sha256(b'tawzeef-resume-mask-v1\0' + encoded).hexdigest()
 
 
-def masked_source(db, application_id: int, *, allow_unreviewed: bool = False) -> dict:
-    """Get the version-bound source and require HR review before assessment.
+def masked_source(db, application_id: int) -> dict:
+    """Get the current source or fail closed on stale or invalid saved metadata.
 
     The caller must hold a read or write transaction and perform authorization.
-    Candidate-owned previews may explicitly allow the unreviewed, automatically
-    redacted source; that preview is not an HR assessment.
+    ``source_sha256`` always hashes the returned text; ``context_sha256`` also
+    binds monotonic revisions and prevents change-and-revert from reviving work.
     """
     raw, base, source_revision, revision = _base(db, application_id)
     status, text = 'unreviewed', base
@@ -142,8 +142,6 @@ def masked_source(db, application_id: int, *, allow_unreviewed: bool = False) ->
         except (TypeError, ValueError, KeyError):
             raise HTTPException(status_code=409, detail='Resume mask is invalid; review it before proceeding') from None
         status = 'reviewed'
-    if status != 'reviewed' and not allow_unreviewed:
-        raise HTTPException(status_code=409, detail='HR must review résumé identity masking before screening or assessment')
     source_sha = _digest(text)
     return {'text': text, 'source_sha256': source_sha, 'source_revision': source_revision,
             'mask_revision': revision, 'context_sha256': _context_sha256(source_sha, source_revision, revision),

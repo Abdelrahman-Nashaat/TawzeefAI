@@ -1483,7 +1483,7 @@ function setupResumeMaskReview(target, applicationId, onSaved = () => {}) {
         return {start, end};
       });
       const heading = element("h4", "", "Review résumé masking");
-      const notice = element("p", "subtle-note", "Review the entire automatically redacted source. Select any identifying text the rules missed; if none remains, save the empty selection to confirm your review. Masking can miss identifying information and is not anonymization or proof of fairness. Saving the review clears the current keyword screening; run screening again. Earlier results remain historical.");
+      const notice = element("p", "subtle-note", "Select identifying text that the automatic rules missed. Masking can miss identifying information and is not anonymization or proof of fairness. Review the entire source and verify the resulting text. Saving a mask clears the current keyword screening; run screening again. Earlier results remain historical.");
       const state = element("p", review.status === "stale" ? "form-error" : "subtle-note", review.status === "stale" ? "The previous review is stale. Select the information to mask again before saving." : review.status === "reviewed" ? "A review was saved for this source. Changes are not saved until you confirm them." : "This source has not been reviewed for additional masking.");
       const message = element("p", "subtle-note"); message.setAttribute("aria-live", "polite");
       const label = element("label", "", "Rule-redacted source: select text to hide");
@@ -1492,7 +1492,7 @@ function setupResumeMaskReview(target, applicationId, onSaved = () => {}) {
       const list = element("ol", "evidence-list");
       const previewLabel = element("label", "", "Preview after additional masking");
       const preview = element("textarea", "resume-preview rubric-source"); preview.readOnly = true; preview.rows = 10; previewLabel.append(preview);
-      const save = element("button", "small-button", "Confirm mask review"); save.type = "button";
+      const save = element("button", "small-button", "Save reviewed mask"); save.type = "button";
       const reload = element("button", "outline-button", "Reload mask review"); reload.type = "button";
       const history = element("details", "application-detail"); history.append(element("summary", "", "Historical screenings before mask changes"));
       const historyBody = element("div"); history.append(historyBody);
