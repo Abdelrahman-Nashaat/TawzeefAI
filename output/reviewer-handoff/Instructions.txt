@@ -1,0 +1,20 @@
+TawzeefAI independent review packet
+
+This package contains two blinded reviews of synthetic development material: one policy-answer review and one pairwise résumé-ranking review. These exercises evaluate the current prototype; they are not real hiring decisions, an employer rubric, or proof of general accuracy or fairness.
+
+Independence
+- Complete both PDFs independently. Do not discuss cases or answers with another reviewer until both reviews are returned.
+- Do not inspect source JSON, system score outputs, draft expected answers/rankings, evaluation files, or private manifests before completing the forms.
+- The reviewer declaration asks whether you had seen system outputs or draft labels. Answer truthfully; do not claim independence if that statement is false.
+
+Policy-answer PDF
+- Review all 34 cases using the included fictional handbook and requester role.
+- Select one verdict and provide a brief rationale for every case: correct, incorrect, incomplete, appropriate abstention, inappropriate abstention, or uncertain.
+- Consider correctness, completeness, whether the cited sections support the answer, and whether the requester is allowed to see the information.
+
+Résumé-ranking PDF
+- Review all 10 pairs using only the job summary and evidence shown.
+- Choose whether Candidate A is stronger, Candidate B is stronger, they are tied, or the evidence is uncertain. Give a concise job-related rationale for every pair.
+- Do not infer protected characteristics or make an employment decision.
+
+Return the completed PDFs to the project coordinator. Keep each reviewer’s answers separate. The separate scoring manifests are private and are not included in this package.
