@@ -81,6 +81,12 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 | --- | --- | --- | --- |
 | GitHub Actions on the current rollback commit | Inspected push run 47007158737 for commit f2ba5c0. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,552 passed, 13 skipped, no pytest warnings, in 426.66 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
 
+### 2026-12-03 live synthetic Google Calendar lifecycle
+
+| Scenario | Data and procedure | Observed | Status and limits |
+| --- | --- | --- | --- |
+| Application-level Calendar creation, removal, and local cancellation | A fresh isolated SQLite app used fictional candidate and HR records, an authorized Windows Calendar session, and one future interview with no attendees. A first create attempt was recorded as uncertain; a lookup for its exact event ID returned 404. A separate fresh app used a response-instrumented Calendar session for a new synthetic event. | The provider returned a successful event response with matching ID and ETag; the app recorded the delivery as confirmed. The app's explicit `calendar-removal` route returned `removed` while the local interview remained scheduled; a subsequent local cancellation returned `cancelled`. A focused regression test verifies the order and prevents repeated removal. | One controlled live lifecycle passed. A separate attempt remained uncertain despite no event being found; this demonstrates an ambiguous delivery state, not reliable failure recovery. No real candidate, attendee, or email was involved. Gmail inbox receipt and interrupted-operation recovery remain unverified. |
+
 ### 2026-12-01 synthetic capstone evaluation rerun
 
 | Scenario | Data and procedure | Expected | Observed | Status and limits |

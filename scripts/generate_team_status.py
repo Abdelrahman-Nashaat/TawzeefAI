@@ -181,7 +181,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("PostgreSQL masking", "Nine focused integration tests cover HR-selected, versioned masking across screening and review; Unicode and CRLF selection checks passed.", "Synthetic cases only; masking may miss identifying information."),
         ("Independent review packets", "Randomized, fillable handoffs are prepared for 10 ranking pairs and 34 policy cases, with import and two-reviewer consensus workflows.", "No reviewer judgments have been returned; private manifests and draft system labels remain unverified."),
         ("Screening-time study", "Reproducible setup creates separate local HR apps with 15 assisted cases each and reviewer-only share folders.", "No reviewer consent, timings, or human judgments collected."),
-        ("Calendar / Gmail", "The app-created private, attendee-free Calendar test event was reconciled by its unique marker and removed through the credential-bound adapter. The synthetic Gmail outbox send returned a provider message ID.", "The app removal route did not return a usable confirmation; inbox receipt and failure recovery remain unverified. No candidate or teammate email was sent."),
+        ("Calendar / Gmail", "One isolated live app run created a private, attendee-free synthetic Calendar event; the app removal route returned `removed`, then local interview cancellation succeeded. A separate create attempt was recorded as uncertain and its event ID returned 404 on reconciliation.", "One successful Calendar lifecycle does not prove reliability; ambiguous-operation recovery and Gmail inbox receipt remain unverified. No candidate or teammate email was sent."),
     ]
     table_data = []
     for i, row in enumerate(rows):
@@ -202,7 +202,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Primary data architecture and parity", "Main app remains SQLite. Migrate and close feature gaps before promoting the smaller experimental PostgreSQL app."),
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
-        ("End-to-end Calendar and Gmail validation", "Confirm inbox receipt, app-level Calendar removal response, and delivery interruption/recovery behavior."),
+        ("End-to-end Calendar and Gmail validation", "Calendar create, app-level removal, and local cancellation passed once; confirm Gmail inbox receipt and test interruption/recovery behavior."),
         ("Bilingual, provider-enabled demo", "A static scan of Arabic string literals found and fixed untranslated UI messages. Rehearse the current build in a browser, complete both journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]

@@ -350,6 +350,57 @@ def test_revocation_during_dispatch_hides_result_but_records_outcome(demo):
         assert db.execute('SELECT state FROM google_deliveries WHERE id=?', (delivery['id'],)).fetchone()[0] == 'confirmed'
 
 
+def test_calendar_removal_precedes_local_cancellation_and_unblocks_it(demo):
+    client, app, path, interview, _ = demo
+    login(client, 'hr')
+    delivery = client.post(f'/api/google/interviews/{interview}/deliveries', json={
+        'kind': 'calendar', 'confirmed': True,
+    }).json()
+    binding = 'b' * 64
+
+    def prepare(kind):
+        assert kind == 'calendar'
+
+        def dispatch(**kwargs):
+            return {'status': 'confirmed', 'provider_id': kwargs['event_id'], 'etag': '"v1"'}
+
+        dispatch.google_credential_binding = binding
+        return dispatch
+
+    app.state.google_preflight = prepare
+    sent = client.post(f"/api/google/deliveries/{delivery['id']}/send", json={'confirmed': True})
+    assert sent.status_code == 200 and sent.json()['state'] == 'confirmed'
+
+    # A confirmed external event must be removed while the local interview is still scheduled.
+    assert client.post(f"/api/interviews/{interview}/cancel").status_code == 409
+    calls = []
+
+    def removal_preflight():
+        def remove(**kwargs):
+            calls.append(kwargs)
+            return {'status': 'removed'}
+
+        remove.google_credential_binding = binding
+        return remove
+
+    app.state.google_calendar_removal_preflight = removal_preflight
+    removed = client.post(
+        f"/api/google/deliveries/{delivery['id']}/calendar-removal", json={'confirmed': True},
+    )
+    assert removed.status_code == 200 and removed.json()['state'] == 'removed'
+    assert len(calls) == 1 and calls[0]['etag'] == '"v1"'
+
+    cancelled = client.post(f"/api/interviews/{interview}/cancel")
+    assert cancelled.status_code == 200 and cancelled.json()['status'] == 'cancelled'
+    assert client.post(
+        f"/api/google/deliveries/{delivery['id']}/calendar-removal", json={'confirmed': True},
+    ).status_code == 409
+    with connect(path) as db:
+        assert db.execute(
+            'SELECT state FROM google_calendar_removals WHERE delivery_id=?', (delivery['id'],)
+        ).fetchone()[0] == 'removed'
+
+
 def test_sending_survives_restart_and_blocks_retries_and_cancellation(demo):
     client, _, path, interview, _ = demo
     module = importlib.import_module('app.google_outbox')

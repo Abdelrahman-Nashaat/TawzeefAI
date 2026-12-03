@@ -39,9 +39,9 @@ removed through the local UI and Google Calendar; Google reported it cancelled.
 
 The application's durable Gmail outbox was exercised with a fictional candidate and a future interview in an isolated temporary database. HR reviewed the exact proposal and prepared the draft before sending. Google accepted the message and returned a provider message ID. Inbox receipt could not be verified. The test used the user's own previously approved test mailbox; no candidate or teammate was contacted.
 
-The application created one private Calendar event without attendees for a synthetic future interview. Its HTTP removal request did not return a usable confirmation, so no second event was created. A targeted Calendar lookup found exactly one event with the exact timestamp, private visibility, no attendees, and matching tawzeefai_delivery marker. The credential-bound adapter then conditionally removed that event; the follow-up confirmed it was gone. This verifies the adapter cleanup for the identified test event, not a successful response from the app removal route. No attendee or applicant data was involved.
+Two isolated application-level attempts used private, attendee-free events for synthetic future interviews. The first creation was recorded as `uncertain`; lookup by its unique event ID returned 404, so there was no provider event to remove. In the second run, Google accepted the create request, the app's `calendar-removal` route returned `removed`, and the local interview was then cancelled successfully. The removal route must run while the local interview is still scheduled; only after it returns `removed` can HR cancel locally. The route's conditional delete checks the credential binding, event version, private visibility, timestamp, no-attendee state, and unique marker. No attendee or applicant data was involved.
 
-The live app-level create/send paths now have one controlled synthetic exercise each. Still open: independently confirm inbox receipt, obtain a confirmed response from the app-level Calendar removal route, and exercise ambiguous provider outcomes/failure recovery before claiming full lifecycle coverage.
+The live app-level Calendar create, removal, and local-cancellation sequence now has one confirmed synthetic exercise. The uncertain first attempt shows that ambiguous provider outcomes remain possible and need continued recovery checks. Inbox receipt and Gmail interruption/recovery remain unverified; this single Calendar run does not establish reliable delivery or production readiness.
 
 ### Live authorization check (2026-12-01)
 
@@ -57,12 +57,14 @@ receipt, the application's interview outbox/dispatcher flow, or candidate
 delivery. No candidate or teammate was emailed.
 
 The backend has an experimental, explicit Calendar removal API for newly
-confirmed deliveries with saved event version and credential binding. It checks
+confirmed deliveries with saved event version and credential binding. HR must
+remove a confirmed provider event while the local interview is still scheduled;
+only a `removed` response unblocks a separate local cancellation. The route checks
 the original identity, private event marker, content, and version before a
 conditional delete; failures and lost results block local cancellation. An old
 unbound delivery, an interrupted or ambiguous send, and an ambiguous deletion
-remain unresolved. Removing an event is a separate explicit HR operation; it
-does not itself cancel the local interview or notify a recipient.
+remain unresolved. Removing an event does not itself cancel the local interview
+or notify a recipient.
 
 HR can explicitly reprepare a definitely rejected delivery as a new local draft;
 the rejected attempt remains recorded, and sending or correcting the new draft
@@ -85,8 +87,8 @@ bound to a fingerprint derived from the client ID and refresh token. Changing
 credentials causes old events to fail closed; it does not prove the Google
 account changed. Both factories are dormant unless the Windows host opts in. The
 `POST /api/google/deliveries/{id}/calendar-removal` endpoint requires HR access
-and an explicit confirmation, and does not automatically cancel the local
-interview after deleting the provider event.
+and explicit confirmation while the local interview is still scheduled. After
+it returns `removed`, HR can separately cancel the local interview.
 
 ## Preparing a test account
 
