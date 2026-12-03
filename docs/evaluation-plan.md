@@ -79,7 +79,8 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 
 | Scenario | Procedure | Observed | Status and limits |
 | --- | --- | --- | --- |
-| GitHub Actions on the current commit | Inspected push run 47014363363 for commit fa2aa3f. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,553 passed and 13 skipped in 509.67 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
+| GitHub Actions on the current commit | Inspected push run 47099127755 for commit `307faff`. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,556 passed and 13 skipped in 664.36 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
+| Regression correction | The preceding run 47095587980 on `d419fce` exposed six evaluator-fixture `question` omissions and a PostgreSQL gateway test reusing an app after its pool had closed. The reporter now accepts minimal fixture cases, and the second client-address check starts a fresh app instance. | The fixes were committed as `307faff`; the complete rerun above passed. | The local machine has no host-accessible disposable PostgreSQL test DSN for the gateway test; the authoritative GitHub run exercised it with its isolated PostgreSQL service. |
 
 ### 2026-12-03 synthetic access matrix rerun
 
