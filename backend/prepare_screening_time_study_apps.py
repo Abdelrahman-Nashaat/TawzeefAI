@@ -142,7 +142,7 @@ def _seed_reviewer(output: Path, reviewer: str, schedule: list, cases: dict,
             'resume_directory': resume_dir.name}
 
 
-def _write_study_materials(study: Path, output: Path):
+def _write_study_materials(study: Path, output: Path, run_directory: Path):
     guide = ROOT / 'docs' / 'screening-time-study.md'
     shutil.copyfile(guide, output / 'STUDY-GUIDE.md')
     for reviewer, port in (('R1', 18002), ('R2', 18003)):
@@ -163,7 +163,7 @@ Do not enter names, contact details, demographic data, real applicant informatio
 
 These are fictional development samples. This two-person pilot is not representative evidence, hiring-accuracy validation, a causal estimate, or proof of fairness. Participation requires reading STUDY-GUIDE.md and completing its consent and training steps. The app is loopback-only and is not reachable from other computers.
 ''', encoding='utf-8')
-    quoted_output = output.as_posix().replace("'", "''")
+    quoted_output = run_directory.as_posix().replace("'", "''")
     (output / 'README.txt').write_text(
         f'''TawzeefAI Assisted Screening-Time Pilot Workspaces
 
@@ -204,7 +204,7 @@ def prepare(study_directory: Path, output_directory: Path):
         staging = Path(staging_name)
         result = [_seed_reviewer(staging, reviewer, manifest['schedule'][reviewer],
                                  cases, profiles, jobs) for reviewer in REVIEWERS]
-        _write_study_materials(study, staging)
+        _write_study_materials(study, staging, output)
         staging.replace(output)
     return result
 
