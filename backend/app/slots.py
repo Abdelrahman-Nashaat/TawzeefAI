@@ -269,14 +269,17 @@ def create_slot_record(db, payload: SlotCreate, actor_id: int) -> dict:
         raise HTTPException(status_code=422, detail='Slot start must be in the future')
     if private_slot_conflict(db, utc_text(payload.start_at), utc_text(payload.end_at), payload.interviewer.casefold()):
         raise HTTPException(status_code=409, detail='Interviewer has a reserved private slot')
-    cursor = db.execute(
-        'INSERT INTO interview_slots (start_at,end_at,interviewer,interviewer_key,created_by) VALUES (?,?,?,?,?)',
+    created = db.execute(
+        'INSERT INTO interview_slots (start_at,end_at,interviewer,interviewer_key,created_by) VALUES (?,?,?,?,?) '
+        'RETURNING id, start_at, end_at, interviewer',
         (utc_text(payload.start_at), utc_text(payload.end_at), payload.interviewer,
          payload.interviewer.casefold(), actor_id),
-    )
+    ).fetchone()
+    if created is None:
+        raise RuntimeError('Interview slot insert returned no row')
     db.execute('INSERT INTO slot_audit_events (slot_id,actor_id,action) VALUES (?, ?, ?)',
-               (cursor.lastrowid, actor_id, 'slot_created'))
-    return slot_view(db.execute('SELECT * FROM interview_slots WHERE id = ?', (cursor.lastrowid,)).fetchone())
+               (created['id'], actor_id, 'slot_created'))
+    return slot_view(created)
 
 
 @router.get('/slots')
