@@ -173,7 +173,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions on b5d5f7a", "Run 47065200337 passed Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector (1,554 passed, 13 skipped), and Docker demo hardening smoke.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions on 111dec2", "Run 47076323813 passed Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector (1,554 passed, 13 skipped, one Pydantic warning), and Docker demo hardening smoke.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
         ("API access matrix", "22/22 synthetic local route checks passed, including candidate ownership, HR-only routes, expected denials, and positive controls.", "Fixed route set only; this does not prove zero leaks across every route, race, or production configuration."),
