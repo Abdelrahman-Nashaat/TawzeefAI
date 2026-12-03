@@ -94,7 +94,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                     if feedback['source_digest'] == digest:
                         bounds = current_review(db, application_id, feedback['assessment_event_id'], digest)
                 except HTTPException as error:
-                    if error.status_code != 422:
+                    if error.status_code not in (409, 422):
                         raise
             authorize_locked(db, request, user, 'candidate')
             if bounds is None:

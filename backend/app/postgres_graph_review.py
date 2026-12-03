@@ -95,6 +95,28 @@ def _snapshot(db, application_id, question, *, all_collections=False, stages=Non
     return result, _fingerprint(digest, [owner, row['status'], latest], result), latest
 
 
+def _specialist_source(db, application_id):
+    """Return only non-resume workflow facts when a reviewed mask is unavailable."""
+    try:
+        return _source(db, application_id)
+    except HTTPException as exc:
+        mask_errors = (
+            'HR must review and save the résumé identity mask',
+            'Resume mask is stale',
+            'Resume mask is invalid',
+            'Resume mask state is invalid',
+        )
+        if exc.status_code != 409 or not any(text in str(exc.detail) for text in mask_errors):
+            raise
+        row = db.execute('''SELECT a.id,a.status,a.resume_text,j.id AS job_id,j.required_skills,j.preferred_skills,
+            j.responsibilities,j.title FROM applications a JOIN jobs j ON j.id=a.job_id
+            WHERE a.id=%s FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail='Application not found')
+        state = 'stale' if 'stale' in str(exc.detail).lower() else 'unavailable'
+        return row, '', None, {'status': state, 'text': ''}
+
+
 class ReviewState(TypedDict, total=False):
     parsed: dict
     matching: dict
@@ -381,10 +403,12 @@ def _resume_approval(db, draft, reviewed, current_result=None):
 
 def _specialist_nodes(db, application_id, question, *, all_collections=False, keyword_preview=False):
     """Build specialists over the caller's already authorized transaction."""
-    row, masked, digest, selected_source = _source(db, application_id)
+    row, masked, digest, selected_source = _specialist_source(db, application_id)
     owner = db.execute('SELECT candidate_id FROM applications WHERE id=%s', (application_id,)).fetchone()['candidate_id']
 
     def parser(_state):
+        if digest is None:
+            return {'parsed': {'status': 'unavailable'}}
         structured = structure_resume(masked)
         # Section names and counts avoid copying applicant text into graph state.
         sections = structured.get('sections', {})
@@ -392,6 +416,10 @@ def _specialist_nodes(db, application_id, question, *, all_collections=False, ke
                                        for k, v in sections.items()}}}
 
     def matching(_state):
+        if digest is None:
+            if keyword_preview:
+                require_reviewed_mask(selected_source)
+            return {'matching': {'status': 'unavailable', 'range': None}}
         assessment = db.execute('''SELECT audit_event_id FROM hr_rubric_history
             WHERE application_id=%s ORDER BY audit_event_id DESC LIMIT 1''', (application_id,)).fetchone()
         bounds = current_review(db, application_id, assessment['audit_event_id'], digest) if assessment else None
@@ -740,7 +768,14 @@ def install_routes(app, connect, authenticate, authorize_locked):
                                               stages=_stages(draft) if draft['checkpoint_version'] in (6, 7) else None,
                                               keyword_preview=draft['checkpoint_version'] == 7)
             except HTTPException as exc:
-                if exc.status_code not in (404, 422):
+                mask_blocked = (exc.status_code == 409 and any(
+                    text in str(exc.detail) for text in (
+                        'HR must review and save the résumé identity mask',
+                        'Resume mask is stale',
+                        'Resume mask is invalid',
+                        'Resume mask state is invalid',
+                    )))
+                if exc.status_code not in (404, 422) and not mask_blocked:
                     raise
                 authorize_locked(db, request, user, 'hr')
                 return {'id': draft_id, 'status': draft['status'], 'intent': draft['intent'], 'stale': True}
