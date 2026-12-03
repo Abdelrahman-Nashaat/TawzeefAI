@@ -75,6 +75,12 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 | Local Docker demo readiness | On 2 December 2026, request `GET http://127.0.0.1:18000/api/health` and `GET http://127.0.0.1:18001/api/ready`; inspect the Docker container health state. | Both application containers and both databases are healthy; each app responds on its expected local port. | Observed `{"status":"ok","mode":"local-development"}` on port 18000 and `{"status":"ready"}` on port 18001; all four containers reported healthy. This is local synthetic-demo readiness, not a cloud deployment, persistence/backup assessment, external-service check, or production security review. |
 | Docker application hardening and authentication smoke | Rebuild with `& .\\start-docker-demo.ps1` and `& .\\start-docker-demo.ps1 -Postgres`. Inspect effective container settings, write a test file only in approved writable mounts, connect the experimental app to PostgreSQL, and exercise HR login, identity, logout, and revocation on ports 18000 and 18001. | Both apps run without root, with a read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, and writable data/temp mounts. Authenticated routes work and logout revokes the test session. | Both apps ran as UID/GID 10001. The SQLite service successfully read and wrote its database volume; both apps returned `ready`, the PostgreSQL app completed `SELECT 1`, and the app filesystem was not writable. Both login flows returned HR identity with HttpOnly/SameSite cookies; logout was followed by a 401. This is local-container hardening evidence only, not a complete security audit or production deployment review. |
 
+### 2026-12-03 CI confirmation
+
+| Scenario | Procedure | Observed | Status and limits |
+| --- | --- | --- | --- |
+| GitHub Actions on the current documentation and report commit | Inspected push run 46998382251 for commit 399a695. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,552 passed, 13 skipped, and one non-blocking Pydantic warning in 414.12 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks; the commit changed documentation and report artifacts only. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
+
 ### 2026-12-01 synthetic capstone evaluation rerun
 
 | Scenario | Data and procedure | Expected | Observed | Status and limits |
