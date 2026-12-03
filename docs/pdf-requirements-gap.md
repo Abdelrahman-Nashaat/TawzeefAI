@@ -8,7 +8,7 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (3 December 2026)
 
-GitHub Actions run `47014363363` passed on code commit `fa2aa3f`: Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector (1,553 passed, 13 skipped), and the Docker demo hardening smoke. A later documentation-only commit refreshed the team brief. The full test run provides automated synthetic coverage, not independent hiring, policy, or fairness review.
+GitHub Actions run `47065200337` passed on code commit `b5d5f7a`: Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector (1,554 passed, 13 skipped), and the Docker demo hardening smoke. The résumé-mask gate now blocks screening, matching, rubric evidence, and model-proposed evidence until HR saves a current review; stale reviews remain safely inspectable/discardable, while candidate feedback is withheld when its source is stale. The full test run provides automated synthetic coverage, not independent hiring, policy, or fairness review.
 
 An isolated browser rehearsal used a disposable SQLite database and fictional applicant data. Candidate login, résumé upload, and submission worked; HR completed a five-criterion evidence review and shared its score explanation. The candidate detail displayed the rubric breakdown and 100% evidence coverage for this one fictional case. This verifies a workflow, not hiring accuracy. A static scan of Arabic UI literals found and fixed several English-catalog gaps, including hybrid-search guidance, unknown states, and an incomplete-scan notice. This is not browser verification of the full English or Arabic candidate and HR journeys. The seven-minute sequence has not been completed end to end.
 
