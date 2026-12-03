@@ -72,6 +72,28 @@ cases. Hybrid produced suggestions for one unsupported question. No access,
 filter, citation, or HTTP violations were detected. These results are synthetic,
 not a held-out benchmark or proof that generated answers are correct.
 
+## Current-runtime rerun (2026-12-03)
+
+The 19-question bilingual diagnostic was rerun against a disposable PostgreSQL
+database with pgvector and the pinned local E5 model. The
+[current-runtime JSON report](rag-pg-demo-evaluation-results-2026-12-03.json)
+records the exact questions, filters, excerpts, top-three semantic similarity
+values, dataset hash, and hashes of the runtime files. The run returned the
+expected first excerpt for 9/11 answerable cases in both lexical and hybrid
+modes. Hybrid retrieval also returned the expected page as an unverified lead
+for 2/11 answerable cases where lexical search abstained. All 8/8 unsupported
+cases abstained from an answer in both modes; hybrid nevertheless showed
+unverified leads for one unsupported case. There were zero observed
+authorization, filter, citation, or HTTP violations across these requests.
+
+The similarity trace shows no safe scalar cutoff separating the correct leads
+from that unsupported case: the unsupported parental-leave query's top passage
+scored 0.854608, while the expected interview and probation passages scored
+0.834557 and 0.809770. These values are retrieval similarities, not confidence
+or evidence of support. The UI must continue to label these suggestions as
+unverified and preserve abstention; the 19-question result is synthetic and
+non-held-out, and it does not evaluate generated-answer correctness.
+
 ## Two missed excerpts and exploratory title comparison
 
 In the expanded run, both misses were abstentions under the lexical support gate.

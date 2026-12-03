@@ -117,3 +117,56 @@ def test_reviewed_mask_drives_postgres_screening_and_invalidates_prior_review(mo
             db.execute("UPDATE applications SET resume_text=resume_text || ' revised' WHERE id=%s", (application_id,))
         assert hr.get(mask_url).json()['status'] == 'stale'
         assert hr.get(base + '/rubric-source').status_code == 409
+
+
+def test_postgres_resume_fields_and_structured_sections_follow_current_mask(mode):  # noqa: F811
+    document = Document()
+    for line in ('Name: Synthetic Person', 'Skills: Python, SQL', 'Experience',
+                 'Role: Analyst', 'Company: Example Corp', 'Dates: 2022-2024'):
+        document.add_paragraph(line)
+    content = io.BytesIO()
+    document.save(content)
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job_id = candidate.get('/api/jobs').json()[0]['id']
+        created = candidate.post('/api/applications', params={'job_id': job_id, 'filename': 'resume.docx'},
+                                 content=content.getvalue())
+        assert created.status_code == 201, created.text
+        application_id = created.json()['id']
+        base = f'/api/applications/{application_id}/resume'
+        assert candidate.get(base + '/fields').status_code == 403
+        assert candidate.get(base + '/structured').status_code == 403
+
+        fields = hr.get(base + '/fields')
+        structured = hr.get(base + '/structured')
+        assert fields.status_code == structured.status_code == 200
+        assert fields.json()['status'] == 'current'
+        result = structured.json()
+        assert result['mask_review_status'] == 'unreviewed'
+        assert (result['source_revision'], result['mask_revision']) == (0, 0)
+        assert [item['text'] for item in result['skill_candidates']['items']] == ['Python', 'SQL']
+        role = fields.json()['sections']['experience']['records'][0]['fields']['role']
+        assert role['value'] == 'Analyst'
+
+        mask_url = base + '/mask'
+        source = hr.get(mask_url).json()
+        start = source['source'].index('Python')
+        saved = hr.put(mask_url, json={
+            'source_sha256': source['source_sha256'],
+            'expected_source_revision': source['source_revision'],
+            'expected_revision': source['revision'],
+            'spans': [{'start': start, 'end': start + len('Python')}],
+        })
+        assert saved.status_code == 200, saved.text
+        updated = hr.get(base + '/structured')
+        assert updated.status_code == 200, updated.text
+        assert [item['text'] for item in updated.json()['skill_candidates']['items']] == ['SQL']
+        assert updated.json()['mask_review_status'] == 'reviewed'
+        assert updated.json()['mask_revision'] == 1
+        assert 'Python' not in updated.text
+
+        with db_for(mode) as db:
+            db.execute('UPDATE applications SET resume_text=resume_text || %s WHERE id=%s',
+                       (' revised', application_id))
+        assert hr.get(base + '/structured').status_code == 409

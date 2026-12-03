@@ -25,6 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import sql
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from app.application_store import submit_application
@@ -57,6 +58,7 @@ from app.postgres_knowledge import install_routes as install_knowledge_routes
 from app.postgres_resume_mask import DDL as RESUME_MASK_DDL
 from app.postgres_resume_mask import install_routes as install_resume_mask_routes
 from app.postgres_resume_mask import masked_source as postgres_masked_source
+from app.postgres_resume_structure import install_routes as install_resume_structure_routes
 from app.postgres_rubric import DDL as RUBRIC_DDL
 from app.postgres_rubric import HISTORY_DDL, HISTORY_INDEX
 from app.postgres_rubric import install_routes as install_rubric_routes
@@ -140,6 +142,14 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     schema = os.environ.get('TAWZEEF_POSTGRES_SCHEMA', '')
     if not dsn or not _SCHEMA.fullmatch(schema):
         raise RuntimeError('Set a PostgreSQL DSN and an experimental schema name')
+    pool = ConnectionPool(
+        conninfo=dsn,
+        kwargs={'row_factory': dict_row},
+        min_size=1,
+        max_size=8,
+        timeout=5,
+        open=False,
+    )
     gateway = os.environ.get('TAWZEEF_DEMO_GATEWAY_IP', '')
     if gateway:
         try:
@@ -152,94 +162,99 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
 
     @contextmanager
     def connect():
-        with psycopg.connect(dsn, row_factory=dict_row) as db:
+        with pool.connection() as db:
             db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
             yield db
 
     @asynccontextmanager
     async def lifespan(app):
-        # Use one session lock across schema and saver setup. Poll without a
-        # waiting PostgreSQL transaction: concurrent index creation must not
-        # wait on an advisory-lock waiter holding an old snapshot.
-        with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
-            _acquire_schema_lock(db, schema)
-            try:
-                with db.transaction():
-                    exists = db.execute('SELECT 1 FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone()
-                    if exists and require_new_schema:
-                        raise RuntimeError('Experimental schema already exists')
-                    if exists:
-                        marker = db.execute('''SELECT 1 FROM information_schema.tables
-                            WHERE table_schema=%s AND table_name='metadata' ''', (schema,)).fetchone()
-                        if not marker:
-                            raise RuntimeError('Experimental schema exists without a valid marker')
-                        db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
-                        versions = db.execute('SELECT version FROM metadata').fetchall()
-                        if len(versions) != 1 or versions[0]['version'] != _SCHEMA_VERSION:
-                            raise RuntimeError('Unsupported experimental PostgreSQL schema version')
-                    else:
-                        db.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
-                        db.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(schema)))
-                        db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
-                        for statement in _DDL:
+        pool.open(wait=True)
+        try:
+            # Use one session lock across schema and saver setup. Poll without a
+            # waiting PostgreSQL transaction: concurrent index creation must not
+            # wait on an advisory-lock waiter holding an old snapshot.
+            with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
+                _acquire_schema_lock(db, schema)
+                try:
+                    with db.transaction():
+                        exists = db.execute('SELECT 1 FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone()
+                        if exists and require_new_schema:
+                            raise RuntimeError('Experimental schema already exists')
+                        if exists:
+                            marker = db.execute('''SELECT 1 FROM information_schema.tables
+                                WHERE table_schema=%s AND table_name='metadata' ''', (schema,)).fetchone()
+                            if not marker:
+                                raise RuntimeError('Experimental schema exists without a valid marker')
+                            db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+                            versions = db.execute('SELECT version FROM metadata').fetchall()
+                            if len(versions) != 1 or versions[0]['version'] != _SCHEMA_VERSION:
+                                raise RuntimeError('Unsupported experimental PostgreSQL schema version')
+                        else:
+                            db.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+                            db.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(schema)))
+                            db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+                            for statement in _DDL:
+                                db.execute(statement)
+                            db.execute('INSERT INTO metadata VALUES (%s)', (_SCHEMA_VERSION,))
+                            for username, role in (('candidate','candidate'), ('candidate2','candidate'), ('employee','employee'), ('hr','hr')):
+                                db.execute('INSERT INTO users(username,display_name,role,password_hash) VALUES (%s,%s,%s,%s)',
+                                           (username, 'Demo ' + username, role, hash_password(username + '-demo-only')))
+                            jobs = json.loads(FIXTURE_FILE.read_text(encoding='utf-8'))['jobs']
+                            for job in jobs:
+                                db.execute('INSERT INTO jobs VALUES (%s,%s,%s,%s,%s,%s)',
+                                           (job['id'], job['title'], job['location'],
+                                            *(json.dumps(job[key], ensure_ascii=False) for key in
+                                              ('required_skills','preferred_skills','responsibilities'))))
+                        for statement in SCHEDULING_DDL:
                             db.execute(statement)
-                        db.execute('INSERT INTO metadata VALUES (%s)', (_SCHEMA_VERSION,))
-                        for username, role in (('candidate','candidate'), ('candidate2','candidate'), ('employee','employee'), ('hr','hr')):
-                            db.execute('INSERT INTO users(username,display_name,role,password_hash) VALUES (%s,%s,%s,%s)',
-                                       (username, 'Demo ' + username, role, hash_password(username + '-demo-only')))
-                        jobs = json.loads(FIXTURE_FILE.read_text(encoding='utf-8'))['jobs']
-                        for job in jobs:
-                            db.execute('INSERT INTO jobs VALUES (%s,%s,%s,%s,%s,%s)',
-                                       (job['id'], job['title'], job['location'],
-                                        *(json.dumps(job[key], ensure_ascii=False) for key in
-                                          ('required_skills','preferred_skills','responsibilities'))))
-                    for statement in SCHEDULING_DDL:
-                        db.execute(statement)
-                    db.execute(SUBMISSION_NOTICE_DDL)
-                    db.execute(RUBRIC_DDL)
-                    db.execute(HISTORY_DDL)
-                    db.execute(HISTORY_INDEX)
-                    db.execute(FEEDBACK_DDL)
-                    db.execute(KNOWLEDGE_DDL)
-                    db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
-                    db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
-                    db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')
-                    db.execute(KNOWLEDGE_AUDIT_DDL)
-                    for statement in CONVERSATION_DDL:
-                        db.execute(statement)
-                    db.execute(JOB_AUDIT_DDL)
-                    db.execute(GRAPH_DRAFT_DDL)
-                    # Existing demo schemas used the automatically named check.
-                    # Widen it once under the schema startup lock; retain all
-                    # previous values and reject unknown workflow intents.
-                    intent_check = db.execute('''SELECT pg_get_constraintdef(oid) AS definition
-                        FROM pg_constraint WHERE conrelid='graph_review_drafts'::regclass
-                        AND conname='graph_review_drafts_intent_check' ''').fetchone()
-                    if not intent_check:
-                        raise RuntimeError('Missing review intent constraint')
-                    if 'present_offer' not in intent_check['definition']:
-                        db.execute('ALTER TABLE graph_review_drafts DROP CONSTRAINT graph_review_drafts_intent_check')
-                        db.execute("ALTER TABLE graph_review_drafts ADD CONSTRAINT graph_review_drafts_intent_check CHECK (intent IN ('review','advance','reserve_slot','present_offer'))")
-                    db.execute('CREATE INDEX IF NOT EXISTS audit_events_application_cursor ON audit_events(application_id,id DESC)')
-                    db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS slot_proposal jsonb')
-                    db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS offer_details text')
-                    db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS checkpoint_version integer NOT NULL DEFAULT 0')
-                    db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS adaptive_plan jsonb')
-                    db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS adaptive_plan_source text')
-                    # Additive and idempotent for schemas created by earlier demo versions.
-                    db.execute('''CREATE TABLE IF NOT EXISTS screening_history (
-                        audit_event_id bigint PRIMARY KEY REFERENCES audit_events(id), score_json text NOT NULL)''')
-                    for statement in RESUME_MASK_DDL:
-                        db.execute(statement)
-                    for statement in ADMIN_USER_DDL:
-                        db.execute(statement)
-                if not exists and on_schema_created is not None:
-                    on_schema_created(db.execute('SELECT oid FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone()['oid'])
-                db.execute(sql.SQL('SET search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
-                PostgresSaver(db).setup()
-            finally:
-                db.execute('SELECT pg_advisory_unlock(hashtext(%s))', (schema,))
-        yield
+                        db.execute(SUBMISSION_NOTICE_DDL)
+                        db.execute(RUBRIC_DDL)
+                        db.execute(HISTORY_DDL)
+                        db.execute(HISTORY_INDEX)
+                        db.execute(FEEDBACK_DDL)
+                        db.execute(KNOWLEDGE_DDL)
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')
+                        db.execute(KNOWLEDGE_AUDIT_DDL)
+                        for statement in CONVERSATION_DDL:
+                            db.execute(statement)
+                        db.execute(JOB_AUDIT_DDL)
+                        db.execute(GRAPH_DRAFT_DDL)
+                        # Existing demo schemas used the automatically named check.
+                        # Widen it once under the schema startup lock; retain all
+                        # previous values and reject unknown workflow intents.
+                        intent_check = db.execute('''SELECT pg_get_constraintdef(oid) AS definition
+                            FROM pg_constraint WHERE conrelid='graph_review_drafts'::regclass
+                            AND conname='graph_review_drafts_intent_check' ''').fetchone()
+                        if not intent_check:
+                            raise RuntimeError('Missing review intent constraint')
+                        if 'present_offer' not in intent_check['definition']:
+                            db.execute('ALTER TABLE graph_review_drafts DROP CONSTRAINT graph_review_drafts_intent_check')
+                            db.execute("ALTER TABLE graph_review_drafts ADD CONSTRAINT graph_review_drafts_intent_check CHECK (intent IN ('review','advance','reserve_slot','present_offer'))")
+                        db.execute('CREATE INDEX IF NOT EXISTS audit_events_application_cursor ON audit_events(application_id,id DESC)')
+                        db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS slot_proposal jsonb')
+                        db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS offer_details text')
+                        db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS checkpoint_version integer NOT NULL DEFAULT 0')
+                        db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS adaptive_plan jsonb')
+                        db.execute('ALTER TABLE graph_review_drafts ADD COLUMN IF NOT EXISTS adaptive_plan_source text')
+                        # Additive and idempotent for schemas created by earlier demo versions.
+                        db.execute('''CREATE TABLE IF NOT EXISTS screening_history (
+                            audit_event_id bigint PRIMARY KEY REFERENCES audit_events(id), score_json text NOT NULL)''')
+                        for statement in RESUME_MASK_DDL:
+                            db.execute(statement)
+                        for statement in ADMIN_USER_DDL:
+                            db.execute(statement)
+                    if not exists and on_schema_created is not None:
+                        on_schema_created(db.execute('SELECT oid FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone()['oid'])
+                    db.execute(sql.SQL('SET search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+                    PostgresSaver(db).setup()
+                finally:
+                    db.execute('SELECT pg_advisory_unlock(hashtext(%s))', (schema,))
+
+            yield
+        finally:
+            pool.close()
 
     app = FastAPI(title='TawzeefAI experimental PostgreSQL recruitment API', lifespan=lifespan)
     if os.environ.get('TAWZEEF_ENABLE_GOOGLE') == '1':
@@ -260,6 +275,10 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     @app.get('/postgres-demo.js', include_in_schema=False)
     def demo_script():
         return FileResponse(frontend / 'app.js', headers={'Cache-Control': 'no-store'})
+
+    @app.get('/postgres-demo-i18n.js', include_in_schema=False)
+    def demo_i18n_script():
+        return FileResponse(frontend.parent / 'i18n.js', headers={'Cache-Control': 'no-store'})
 
     @app.get('/postgres-demo.css', include_in_schema=False)
     def demo_style():
@@ -555,6 +574,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     install_evaluation_routes(app, connect, authenticate, authorize_locked)
     install_rubric_routes(app, connect, authenticate, authorize_locked)
     install_resume_mask_routes(app, connect, authenticate, authorize_locked)
+    install_resume_structure_routes(app, connect, authenticate, authorize_locked)
     install_audit_routes(app, connect, authenticate, authorize_locked)
     install_job_routes(app, connect, authenticate, authorize_locked)
     install_feedback_routes(app, connect, authenticate, authorize_locked)

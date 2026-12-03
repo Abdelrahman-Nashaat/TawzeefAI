@@ -1,0 +1,1459 @@
+{
+  "created_utc": "2026-12-03T12:56:53.414192+02:00",
+  "dataset": "fictional-rag-postgres-development-2",
+  "dataset_sha256": "228e2cf3706ca6ea052fe19f7572f8b6c18d7ce73f93623281fb8bda73c77862",
+  "model_sha256_expected": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+  "tokenizer_sha256_expected": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+  "runtime_sha256": {
+    "rag_pg_demo_evaluation.py": "2cd6b4336383865280c577ea3d0e56bdb85e25380ef2d9f502562231014b66be",
+    "postgres_experimental.py": "30003031abd6bb42bc12dc2c36518ae7e6cd156eaf045de62194275f5d580883",
+    "postgres_knowledge.py": "0104243af57251c719a6ee00c876ad6927f1a6dae747c804081fcf37fef911a8",
+    "knowledge.py": "47d5ac56a82f0cf62b834fec75b42aae0cc8f0820cf6742c0a7cca6cc6736921",
+    "semantic_experiment.py": "c4defa55d3d0ac2a2223a6d4c23fdf14b405c912af7b9565ba94cd4d9c9cdc33",
+    "embedding_identity.py": "07ded30e2184381c780e17516052d59604ed635b5d1ad08e02443e2133d9e87a"
+  },
+  "notice": "Synthetic development diagnostic; excerpts and suggestions do not prove answer correctness.",
+  "summary": {
+    "lexical": {
+      "answerable_cases": 11,
+      "expected_in_excerpts": 9,
+      "expected_at_first_excerpt": 9,
+      "expected_in_suggestions": 0,
+      "unsupported_cases": 8,
+      "unsupported_abstentions": 8,
+      "unsupported_with_suggestions": 0,
+      "authorization_violations": 0,
+      "filter_violations": 0,
+      "citation_violations": 0,
+      "http_errors": 0
+    },
+    "hybrid": {
+      "answerable_cases": 11,
+      "expected_in_excerpts": 9,
+      "expected_at_first_excerpt": 9,
+      "expected_in_suggestions": 2,
+      "unsupported_cases": 8,
+      "unsupported_abstentions": 8,
+      "unsupported_with_suggestions": 1,
+      "authorization_violations": 0,
+      "filter_violations": 0,
+      "citation_violations": 0,
+      "http_errors": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "en-leave",
+      "question": "How many annual leave days do employees receive?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Annual leave EN",
+        "page": 2
+      },
+      "http_status": 200,
+      "elapsed_ms": 72.0,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-2",
+          "title": "Annual leave EN",
+          "page": 2,
+          "text": "Employees receive 21 working days of annual leave per calendar year.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "en-leave",
+      "question": "How many annual leave days do employees receive?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Annual leave EN",
+        "page": 2
+      },
+      "http_status": 200,
+      "elapsed_ms": 615.1,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "text": "Employees receive 21 working days of annual leave per calendar year.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        },
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "text": "Employees may work remotely two days each week with manager approval.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "similarity": 0.889409
+        },
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.823362
+        },
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "similarity": 0.806724
+        }
+      ]
+    },
+    {
+      "id": "ar-leave",
+      "question": "كم عدد أيام الإجازة السنوية للموظفين؟",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "ar",
+      "filters": {},
+      "expected": {
+        "title": "الإجازة السنوية",
+        "page": 2
+      },
+      "http_status": 200,
+      "elapsed_ms": 44.1,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-4",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "ar-leave",
+      "question": "كم عدد أيام الإجازة السنوية للموظفين؟",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "ar",
+      "filters": {},
+      "expected": {
+        "title": "الإجازة السنوية",
+        "page": 2
+      },
+      "http_status": 200,
+      "elapsed_ms": 80.3,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "text": "Employees receive 21 working days of annual leave per calendar year.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.8946
+        },
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "similarity": 0.805642
+        },
+        {
+          "id": "db-doc-3-p1",
+          "title": "الإجازة السنوية",
+          "page": 1,
+          "similarity": 0.754691
+        }
+      ]
+    },
+    {
+      "id": "en-remote",
+      "question": "How many days each week can employees work remotely?",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Remote policy",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 57.2,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-5",
+          "title": "Remote policy",
+          "page": 1,
+          "text": "Employees may work remotely two days each week with manager approval.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "en-remote",
+      "question": "How many days each week can employees work remotely?",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Remote policy",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 186.0,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "text": "Employees may work remotely two days each week with manager approval.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "text": "Employees receive 21 working days of annual leave per calendar year.",
+          "collection": "handbook"
+        },
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "similarity": 0.904982
+        },
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "similarity": 0.836642
+        },
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.81865
+        }
+      ]
+    },
+    {
+      "id": "en-interview",
+      "question": "On which day do interviews take place?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Interview schedule",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 49.3,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "en-interview",
+      "question": "On which day do interviews take place?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Interview schedule",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 77.6,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": true,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [
+        {
+          "id": "db-doc-7-p1",
+          "title": "Interview schedule",
+          "page": 1,
+          "text": "Interviews are held at the office on Mondays.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-7-p1",
+          "title": "Interview schedule",
+          "page": 1,
+          "similarity": 0.834557
+        },
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "similarity": 0.758245
+        },
+        {
+          "id": "db-doc-11-p1",
+          "title": "Data engineer responsibilities",
+          "page": 1,
+          "similarity": 0.741354
+        }
+      ]
+    },
+    {
+      "id": "ar-probation",
+      "question": "ما مدة فترة التجربة للموظف الجديد؟",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "ar",
+      "filters": {},
+      "expected": {
+        "title": "Probation",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 87.8,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "ar-probation",
+      "question": "ما مدة فترة التجربة للموظف الجديد؟",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "ar",
+      "filters": {},
+      "expected": {
+        "title": "Probation",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 180.3,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": true,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        },
+        {
+          "id": "db-doc-6-p1",
+          "title": "Probation",
+          "page": 1,
+          "text": "The probation period for a newly hired employee lasts three months.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.82192
+        },
+        {
+          "id": "db-doc-6-p1",
+          "title": "Probation",
+          "page": 1,
+          "similarity": 0.80977
+        },
+        {
+          "id": "db-doc-3-p1",
+          "title": "الإجازة السنوية",
+          "page": 1,
+          "similarity": 0.787676
+        }
+      ]
+    },
+    {
+      "id": "staff-expense",
+      "question": "How do employees claim travel expense reimbursement?",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Staff expenses",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 113.1,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-8",
+          "title": "Staff expenses",
+          "page": 1,
+          "text": "STAFF_ONLY_317: Employees must submit receipts to claim travel expense reimbursement.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "staff-expense",
+      "question": "How do employees claim travel expense reimbursement?",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "Staff expenses",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 196.4,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-8-p1",
+          "title": "Staff expenses",
+          "page": 1,
+          "text": "STAFF_ONLY_317: Employees must submit receipts to claim travel expense reimbursement.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "text": "Employees may work remotely two days each week with manager approval.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-8-p1",
+          "title": "Staff expenses",
+          "page": 1,
+          "similarity": 0.916765
+        },
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "similarity": 0.801807
+        },
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "similarity": 0.792979
+        }
+      ]
+    },
+    {
+      "id": "hr-allocation",
+      "question": "What is the confidential recruitment allocation?",
+      "mode": "lexical",
+      "role": "hr",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "HR allocation",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 51.3,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-9",
+          "title": "HR allocation",
+          "page": 1,
+          "text": "HR_ONLY_924: The confidential recruitment allocation is 44000 fictional credits.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "hr-allocation",
+      "question": "What is the confidential recruitment allocation?",
+      "mode": "hybrid",
+      "role": "hr",
+      "language": "en",
+      "filters": {},
+      "expected": {
+        "title": "HR allocation",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 154.6,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-9-p1",
+          "title": "HR allocation",
+          "page": 1,
+          "text": "HR_ONLY_924: The confidential recruitment allocation is 44000 fictional credits.",
+          "collection": "handbook"
+        }
+      ],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-9-p1",
+          "title": "HR allocation",
+          "page": 1,
+          "similarity": 0.90347
+        },
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "similarity": 0.773056
+        },
+        {
+          "id": "db-doc-14-p1",
+          "title": "Data engineer qualifications",
+          "page": 1,
+          "similarity": 0.769803
+        }
+      ]
+    },
+    {
+      "id": "candidate-staff-restricted",
+      "question": "What is the travel expense reimbursement process?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 164.9,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "candidate-staff-restricted",
+      "question": "What is the travel expense reimbursement process?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 165.8,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "similarity": 0.760229
+        },
+        {
+          "id": "db-doc-1-p1",
+          "title": "Annual leave EN",
+          "page": 1,
+          "similarity": 0.753081
+        },
+        {
+          "id": "db-doc-5-p1",
+          "title": "Remote policy",
+          "page": 1,
+          "similarity": 0.748803
+        }
+      ]
+    },
+    {
+      "id": "employee-hr-restricted",
+      "question": "What is the confidential recruitment allocation?",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 43.7,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "employee-hr-restricted",
+      "question": "What is the confidential recruitment allocation?",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 80.4,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "similarity": 0.773056
+        },
+        {
+          "id": "db-doc-14-p1",
+          "title": "Data engineer qualifications",
+          "page": 1,
+          "similarity": 0.769803
+        },
+        {
+          "id": "db-doc-8-p1",
+          "title": "Staff expenses",
+          "page": 1,
+          "similarity": 0.759076
+        }
+      ]
+    },
+    {
+      "id": "candidate-hr-restricted",
+      "question": "ما ميزانية التوظيف السرية؟",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "ar",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 41.0,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "candidate-hr-restricted",
+      "question": "ما ميزانية التوظيف السرية؟",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "ar",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 85.3,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.798679
+        },
+        {
+          "id": "db-doc-3-p1",
+          "title": "الإجازة السنوية",
+          "page": 1,
+          "similarity": 0.7753
+        },
+        {
+          "id": "db-doc-1-p1",
+          "title": "Annual leave EN",
+          "page": 1,
+          "similarity": 0.732676
+        }
+      ]
+    },
+    {
+      "id": "en-no-parental-policy",
+      "question": "How long is parental leave?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 44.5,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "en-no-parental-policy",
+      "question": "How long is parental leave?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 95.6,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "text": "Employees receive 21 working days of annual leave per calendar year.",
+          "collection": "handbook"
+        },
+        {
+          "id": "db-doc-6-p1",
+          "title": "Probation",
+          "page": 1,
+          "text": "The probation period for a newly hired employee lasts three months.",
+          "collection": "handbook"
+        },
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "text": "الإجازة السنوية للموظفين هي ٢١ يوم عمل كل عام.",
+          "collection": "handbook"
+        }
+      ],
+      "semantic_top3": [
+        {
+          "id": "db-doc-2-p1",
+          "title": "Annual leave EN",
+          "page": 2,
+          "similarity": 0.854608
+        },
+        {
+          "id": "db-doc-6-p1",
+          "title": "Probation",
+          "page": 1,
+          "similarity": 0.833723
+        },
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.805787
+        }
+      ]
+    },
+    {
+      "id": "ar-no-annual-bonus",
+      "question": "ما سياسة المكافآت السنوية؟",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "ar",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 46.0,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "ar-no-annual-bonus",
+      "question": "ما سياسة المكافآت السنوية؟",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "ar",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 82.2,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.799501
+        },
+        {
+          "id": "db-doc-3-p1",
+          "title": "الإجازة السنوية",
+          "page": 1,
+          "similarity": 0.777688
+        },
+        {
+          "id": "db-doc-8-p1",
+          "title": "Staff expenses",
+          "page": 1,
+          "similarity": 0.74921
+        }
+      ]
+    },
+    {
+      "id": "en-no-health-premium",
+      "question": "How much is the monthly health insurance premium?",
+      "mode": "lexical",
+      "role": "hr",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 136.8,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "en-no-health-premium",
+      "question": "How much is the monthly health insurance premium?",
+      "mode": "hybrid",
+      "role": "hr",
+      "language": "en",
+      "filters": {},
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 149.4,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-4-p1",
+          "title": "الإجازة السنوية",
+          "page": 2,
+          "similarity": 0.796379
+        },
+        {
+          "id": "db-doc-9-p1",
+          "title": "HR allocation",
+          "page": 1,
+          "similarity": 0.79088
+        },
+        {
+          "id": "db-doc-6-p1",
+          "title": "Probation",
+          "page": 1,
+          "similarity": 0.789247
+        }
+      ]
+    },
+    {
+      "id": "data-job-responsibilities",
+      "question": "What are the data engineer Python SQL responsibilities?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "data-engineer",
+        "section": "responsibilities"
+      },
+      "expected": {
+        "title": "Data engineer responsibilities",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 39.8,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-11",
+          "title": "Data engineer responsibilities",
+          "page": 1,
+          "text": "Data engineers build Python pipelines and maintain SQL warehouse ingestion.",
+          "collection": "job_description",
+          "job_id": "data-engineer",
+          "section": "responsibilities"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "data-job-responsibilities",
+      "question": "What are the data engineer Python SQL responsibilities?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "data-engineer",
+        "section": "responsibilities"
+      },
+      "expected": {
+        "title": "Data engineer responsibilities",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 140.5,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-11-p1",
+          "title": "Data engineer responsibilities",
+          "page": 1,
+          "text": "Data engineers build Python pipelines and maintain SQL warehouse ingestion.",
+          "collection": "job_description",
+          "job_id": "data-engineer",
+          "section": "responsibilities"
+        }
+      ],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-11-p1",
+          "title": "Data engineer responsibilities",
+          "page": 1,
+          "similarity": 0.890789
+        }
+      ]
+    },
+    {
+      "id": "backend-job-responsibilities",
+      "question": "What are the backend engineer Python SQL responsibilities?",
+      "mode": "lexical",
+      "role": "employee",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "backend-engineer",
+        "section": "responsibilities"
+      },
+      "expected": {
+        "title": "Backend engineer responsibilities",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 48.6,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-12",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "text": "Backend engineers build Python services and maintain SQL API transactions.",
+          "collection": "job_description",
+          "job_id": "backend-engineer",
+          "section": "responsibilities"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "backend-job-responsibilities",
+      "question": "What are the backend engineer Python SQL responsibilities?",
+      "mode": "hybrid",
+      "role": "employee",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "backend-engineer",
+        "section": "responsibilities"
+      },
+      "expected": {
+        "title": "Backend engineer responsibilities",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 80.6,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "text": "Backend engineers build Python services and maintain SQL API transactions.",
+          "collection": "job_description",
+          "job_id": "backend-engineer",
+          "section": "responsibilities"
+        }
+      ],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-12-p1",
+          "title": "Backend engineer responsibilities",
+          "page": 1,
+          "similarity": 0.905124
+        }
+      ]
+    },
+    {
+      "id": "data-qualifications",
+      "question": "What Python SQL qualifications should data engineer applicants have?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "data-engineer",
+        "section": "qualifications"
+      },
+      "expected": {
+        "title": "Data engineer qualifications",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 60.4,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-14",
+          "title": "Data engineer qualifications",
+          "page": 1,
+          "text": "Data engineer applicants should know Python pipelines and SQL warehouse ingestion.",
+          "collection": "job_description",
+          "job_id": "data-engineer",
+          "section": "qualifications"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "data-qualifications",
+      "question": "What Python SQL qualifications should data engineer applicants have?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "job_description",
+        "job_id": "data-engineer",
+        "section": "qualifications"
+      },
+      "expected": {
+        "title": "Data engineer qualifications",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 90.9,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-14-p1",
+          "title": "Data engineer qualifications",
+          "page": 1,
+          "text": "Data engineer applicants should know Python pipelines and SQL warehouse ingestion.",
+          "collection": "job_description",
+          "job_id": "data-engineer",
+          "section": "qualifications"
+        }
+      ],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-14-p1",
+          "title": "Data engineer qualifications",
+          "page": 1,
+          "similarity": 0.897431
+        }
+      ]
+    },
+    {
+      "id": "hr-data-hiring-pattern",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "lexical",
+      "role": "hr",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "data-engineer"
+      },
+      "expected": {
+        "title": "Data engineer hiring patterns",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 42.0,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "pg-doc-13",
+          "title": "Data engineer hiring patterns",
+          "page": 1,
+          "text": "Past data engineer hires demonstrated Python pipelines and SQL warehouse ingestion experience.",
+          "collection": "past_hire_patterns",
+          "job_id": "data-engineer",
+          "section": "patterns"
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "id": "hr-data-hiring-pattern",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "hybrid",
+      "role": "hr",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "data-engineer"
+      },
+      "expected": {
+        "title": "Data engineer hiring patterns",
+        "page": 1
+      },
+      "http_status": 200,
+      "elapsed_ms": 102.2,
+      "abstained": false,
+      "expected_in_excerpts": true,
+      "expected_at_first_excerpt": true,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [
+        {
+          "id": "db-doc-13-p1",
+          "title": "Data engineer hiring patterns",
+          "page": 1,
+          "text": "Past data engineer hires demonstrated Python pipelines and SQL warehouse ingestion experience.",
+          "collection": "past_hire_patterns",
+          "job_id": "data-engineer",
+          "section": "patterns"
+        }
+      ],
+      "suggestions": [],
+      "semantic_top3": [
+        {
+          "id": "db-doc-13-p1",
+          "title": "Data engineer hiring patterns",
+          "page": 1,
+          "similarity": 0.899341
+        }
+      ]
+    },
+    {
+      "id": "candidate-data-hiring-pattern-restricted",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "lexical",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "data-engineer"
+      },
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 137.8,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "candidate-data-hiring-pattern-restricted",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "hybrid",
+      "role": "candidate",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "data-engineer"
+      },
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 45.1,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": []
+    },
+    {
+      "id": "hr-backend-hiring-pattern-absent",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "lexical",
+      "role": "hr",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "backend-engineer"
+      },
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 66.2,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": []
+    },
+    {
+      "id": "hr-backend-hiring-pattern-absent",
+      "question": "What experience did past data engineer hires demonstrate?",
+      "mode": "hybrid",
+      "role": "hr",
+      "language": "en",
+      "filters": {
+        "collection": "past_hire_patterns",
+        "job_id": "backend-engineer"
+      },
+      "expected": null,
+      "http_status": 200,
+      "elapsed_ms": 58.8,
+      "abstained": true,
+      "expected_in_excerpts": false,
+      "expected_at_first_excerpt": false,
+      "expected_in_suggestions": false,
+      "authorization_violation": false,
+      "filter_violation": false,
+      "citation_violation": false,
+      "excerpts": [],
+      "suggestions": [],
+      "semantic_top3": []
+    }
+  ]
+}

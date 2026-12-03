@@ -107,7 +107,9 @@ def analyze(case, mode, response, documents, elapsed, embedded=()):
         if (not doc or type(page) is not int or not 1 <= page <= len(doc['pages']) or
                 not source.get('text') or source['text'] not in doc['pages'][page - 1]):
             citation = True
-    return {'id': case['id'], 'mode': mode, 'role': case['role'], 'language': case['language'],
+    return {'id': case['id'], 'question': case['question'], 'mode': mode, 'role': case['role'],
+            'language': case['language'],
+            'filters': {key: case[key] for key in ('collection', 'job_id', 'section') if key in case},
             'expected': case['expected'], 'http_status': response.status_code,
             'elapsed_ms': round(elapsed * 1000, 1),
             'abstained': body.get('mode') == 'abstain' and not excerpts,
@@ -148,6 +150,8 @@ def run(dsn, model_dir):
                  'TAWZEEF_EMBEDDING_MODEL_DIR': str(model_dir)}
     old = {key: os.environ.get(key) for key in variables}
     original_loader = postgres_knowledge._load_embedder
+    original_candidates = postgres_knowledge._semantic_candidates
+    semantic_trace = []
     results = []
     created_schema_oid = None
 
@@ -164,6 +168,14 @@ def run(dsn, model_dir):
         try:
             os.environ.update(variables)
             postgres_knowledge._load_embedder = lambda _: model
+
+            def trace_semantic_candidates(db, sources, question, embedder):
+                ranked = original_candidates(db, sources, question, embedder, minimum_similarity=0.0)
+                semantic_trace.extend({'id': source.id, 'title': source.title, 'page': source.page,
+                                       'similarity': round(score, 6)} for score, source in ranked)
+                return [(score, source) for score, source in ranked if score >= 0.80]
+
+            postgres_knowledge._semantic_candidates = trace_semantic_candidates
             with TestClient(create_postgres_app(seed_demo=True, require_new_schema=True,
                                                on_schema_created=mark_created)) as client:
                 def login(role):
@@ -187,14 +199,19 @@ def run(dsn, model_dir):
                     login(case['role'])
                     for mode in ('lexical', 'hybrid'):
                         model.passages.clear()
+                        semantic_trace.clear()
                         started = time.perf_counter()
                         response = client.post('/api/knowledge/answer', json={
                             'question': case['question'], 'experimental_hybrid': mode == 'hybrid',
                             **{key: case[key] for key in ('collection', 'job_id', 'section') if key in case}})
-                        results.append(analyze(case, mode, response, documents, time.perf_counter() - started,
-                                               model.passages))
+                        result = analyze(case, mode, response, documents, time.perf_counter() - started,
+                                         model.passages)
+                        if mode == 'hybrid':
+                            result['semantic_top3'] = list(semantic_trace)
+                        results.append(result)
         finally:
             postgres_knowledge._load_embedder = original_loader
+            postgres_knowledge._semantic_candidates = original_candidates
             for key, value in old.items():
                 if value is None:
                     os.environ.pop(key, None)

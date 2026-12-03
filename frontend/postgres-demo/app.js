@@ -17,7 +17,68 @@ function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
+  if (tag === "pre") node.dataset.i18nSkip = "true";
   return node;
+}
+
+function rawElement(tag, text, className) {
+  const node = element(tag, text, className);
+  node.dataset.i18nSkip = "true";
+  return node;
+}
+
+function setupScreeningHistory(target, applicationId) {
+  const heading = element("h4", "Screening history");
+  const notice = element("p", "Historical keyword screening results may contain partially redacted résumé excerpts. They are not verified qualifications or hiring decisions.");
+  const list = element("div");
+  const load = element("button", "Load screening history");
+  const refresh = element("button", "Refresh history");
+  let cursor = null;
+  refresh.type = "button";
+  refresh.addEventListener("click", () => {
+    cursor = null;
+    list.replaceChildren();
+    load.hidden = false;
+    load.disabled = false;
+    load.click();
+  });
+  load.type = "button";
+  load.addEventListener("click", async () => {
+    load.disabled = true;
+    refresh.disabled = true;
+    try {
+      const generation = sessionGeneration;
+      const query = cursor === null ? "" : `?before=${encodeURIComponent(cursor)}`;
+      const page = await api(`/api/applications/${encodeURIComponent(applicationId)}/screening-history${query}`);
+      ensureCurrent(generation);
+      for (const entry of page.entries || []) {
+        const record = element("section");
+        record.append(element("p", `Screening #${entry.audit_event_id} · ${entry.created_at} · reviewer #${entry.actor_id}`));
+        if (entry.status === "available" && entry.result) {
+          record.append(element("p", `Required skill mentions: ${entry.result.score}%`));
+          record.append(element("p", `Evidence status: ${entry.result.evidence_status || "unknown"}`));
+          const details = element("details");
+          details.append(element("summary", "Show retained screening result"), rawElement("pre", JSON.stringify(entry.result, null, 2)));
+          record.append(details);
+        } else {
+          record.append(element("p", entry.status === "integrity_error"
+            ? "The retained result could not be verified."
+            : "No historical result was retained for this screening."));
+        }
+        list.append(record);
+      }
+      if (!page.entries?.length && cursor === null) list.append(element("p", "No screening history is available."));
+      cursor = page.next_before;
+      if (cursor === null) load.hidden = true;
+      else { load.textContent = "Load older screenings"; load.disabled = false; }
+    } catch (error) {
+      if (!(error instanceof StaleSession)) list.append(element("p", "Unable to load screening history."));
+      load.disabled = false;
+    } finally {
+      refresh.disabled = false;
+    }
+  });
+  target.replaceChildren(heading, notice, load, refresh, list);
 }
 
 function message(text) { $("message").textContent = text; }
@@ -187,6 +248,7 @@ async function showResumeMask(application, container) {
     if (!spans.length) spanList.append(element("p", "No additional spans selected."));
     spans.forEach((span, index) => {
       const line = element("p", Array.from(review.source).slice(span.start, span.end).join(""));
+      line.dataset.i18nSkip = "true";
       line.append(button("Remove", async () => { spans.splice(index, 1); renderSpans(); }));
       spanList.append(line);
     });
@@ -269,7 +331,7 @@ async function showRubric(application, container) {
     for (const criterion of result.criteria) {
       rows.push(element("p", `${criterion.category}: ${criterion.label}`));
       if (!criterion.candidates.length) rows.push(element("p", "No suggestion; this does not prove absence."));
-      for (const item of criterion.candidates) rows.push(element("p", `${item.retrieval_method}: ${item.excerpt}`));
+      for (const item of criterion.candidates) rows.push(rawElement("p", `${item.retrieval_method}: ${item.excerpt}`));
     }
     semanticResults.replaceChildren(...rows);
   }), semanticResults);
@@ -437,7 +499,7 @@ function renderApplications(applications, jobs) {
         ensureCurrent(generation);
         if (result.status !== "current") { feedback.replaceChildren(element("p", "No current feedback has been shared.")); return; }
         feedback.replaceChildren(element("p", `HR assessment range: ${result.lower} - ${result.upper}`),
-          element("p", result.explanation), element("p", result.notice));
+          rawElement("p", result.explanation), element("p", result.notice));
       }), feedback);
     }
     const offers = element("div");
@@ -819,6 +881,40 @@ function renderApplications(applications, jobs) {
       details.append(element("h4", "Extracted CV"), element("pre", application.resume_text));
       details.append(element("h4", "Provisional screening"), element("pre", application.score ? JSON.stringify(application.score, null, 2) : "Not screened"));
       card.append(details);
+      const structuredResume = element("div");
+      const history = element("div");
+      setupScreeningHistory(history, application.id);
+      card.append(history);
+      card.append(button("View structured CV sections", async () => {
+        const generation = sessionGeneration;
+        const result = await api(`/api/applications/${application.id}/resume/structured`);
+        ensureCurrent(generation);
+        const content = [element("p", result.notice),
+          element("p", `Mask review: ${result.mask_review_status}; source revision ${result.source_revision}, mask revision ${result.mask_revision}. Reload after any source or mask change.`),
+          element("p", "Identity masking is partial. Review the source manually; extracted text may omit or misorder content.")];
+        const skills = result.skill_candidates;
+        if (skills && Array.isArray(skills.items)) {
+          const group = element("section");
+          group.append(element("h4", "Individual skills-section mentions"),
+            element("p", "These are unverified mentions from the current partially masked source, not proof of skill. Review the CV and select supporting evidence in the rubric."));
+          for (const item of skills.items) group.append(rawElement("p", `${item.text} — source characters ${item.start}–${item.end}`));
+          if (!skills.items.length) group.append(element("p", "No unambiguous skills mentions were extracted; inspect the CV manually."));
+          if (skills.truncated || skills.skipped_lines_or_fragments) group.append(element("p", "Some content was skipped or omitted as ambiguous or over the extraction limit; inspect the source manually."));
+          content.push(group);
+        }
+        const labels = {skills: "Skills", experience: "Experience", education: "Education", projects: "Projects", languages: "Languages"};
+        for (const [key, label] of Object.entries(labels)) {
+          const section = result.sections?.[key];
+          content.push(element("h4", label));
+          if (!section?.items?.length) {
+            content.push(element("p", "Unknown from the recognized headings and extracted text."));
+            continue;
+          }
+          for (const item of section.items) content.push(rawElement("p", `${item.text} — source characters ${item.start}–${item.end}`));
+          if (section.truncated) content.push(element("p", "Some section content was shortened or omitted by the extraction limit."));
+        }
+        structuredResume.replaceChildren(...content);
+      }), structuredResume);
       const guide = element("div");
       card.append(button("Show suggested interview questions", async () => {
         const generation = sessionGeneration;
@@ -1181,7 +1277,7 @@ async function refresh() {
   const [jobs, applications, interviews] = await Promise.all([api("/api/jobs"), api("/api/applications"), api("/api/interviews")]);
   ensureCurrent(generation);
   const select = $("job"); select.replaceChildren();
-  for (const job of jobs) { const option = element("option", job.title); option.value = job.id; select.append(option); }
+  for (const job of jobs) { const option = rawElement("option", job.title); option.value = job.id; select.append(option); }
   renderApplications(applications, jobs); renderInterviews(interviews); await loadNotices();
 }
 
@@ -1191,7 +1287,7 @@ async function loadAdminUsers() {
   const rows = [];
   for (const account of users) {
     const card = element('article');
-    card.append(element('h3', account.display_name + ' (' + account.username + ')'));
+    card.append(rawElement('h3', account.display_name + ' (' + account.username + ')'));
     const role = element('select');
     for (const value of ['candidate', 'employee', 'hr']) {
       const option = element('option', value); option.value = value; option.selected = account.role === value; role.append(option);

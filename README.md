@@ -22,7 +22,11 @@ With Docker Desktop running, start this separate PostgreSQL demo using
 `& .\start-docker-demo.ps1 -Postgres`, then open <http://127.0.0.1:18001/>.
 It uses its own Docker project and persistent database volume, with no database
 port exposed to the host. This localhost-only synthetic demo uses public demo
-credentials and lexical knowledge search. See [SETUP](SETUP.md) for details.
+credentials and lexical knowledge search by default. After preparing the local
+embedding model, run `& .\start-docker-demo.ps1 -Postgres -Hybrid` to enable its
+experimental PostgreSQL/pgvector hybrid retrieval. The model is mounted
+read-only; use synthetic data and inspect the cited sources. See [SETUP](SETUP.md)
+for details.
 The PostgreSQL interface includes separate account-administrator access; its
 public demo accounts are not administrators. This experimental database does
 not replace the SQLite primary app.

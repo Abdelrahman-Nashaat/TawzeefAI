@@ -44,9 +44,13 @@ PostgreSQL volume; it does not migrate either SQLite database. Its database is
 accessible only to the Compose network, and the app port binds to localhost.
 The demo trusts its configured Docker bridge gateway as a local peer. Do not
 attach untrusted containers to its network or publish the app on another interface.
-It uses the same local password file and synthetic demo credentials. The
-`-Hybrid` and `-Postgres` switches cannot be combined; the PostgreSQL demo's
-container uses lexical search. To stop it while keeping its data:
+It uses the same local password file and synthetic demo credentials. It uses
+lexical knowledge search by default. To enable its experimental pgvector hybrid
+retrieval, prepare the local model as described in
+[local semantic experiment](docs/local-semantic-experiment.md), then run
+`& .\start-docker-demo.ps1 -Postgres -Hybrid`. The model is mounted read-only;
+hybrid ranking is an unverified aid, so inspect cited sources and use synthetic
+data. To stop it while keeping its data:
 
 ```powershell
 docker compose --env-file .tooling/docker-postgres.env --project-name tawzeefai-postgres-local -f docker/compose.postgres-demo.yaml down

@@ -5,6 +5,7 @@ services:
         INSTALL_HYBRID: "1"
     environment:
       TAWZEEF_ENABLE_HYBRID: "1"
+      TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID: "1"
       TAWZEEF_EMBEDDING_MODEL_DIR: /model
       PGHOST: postgres
       PGPORT: "5432"

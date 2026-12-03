@@ -1,0 +1,13 @@
+services:
+  app:
+    build:
+      args:
+        INSTALL_HYBRID: "1"
+    environment:
+      TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID: "1"
+      TAWZEEF_EMBEDDING_MODEL_DIR: /model
+    volumes:
+      - ../.tooling/multilingual-e5-small:/model:ro
+    depends_on:
+      postgres:
+        condition: service_healthy

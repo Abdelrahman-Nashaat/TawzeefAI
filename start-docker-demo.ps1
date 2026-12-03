@@ -1,7 +1,6 @@
 # Local demonstration only. Docker Desktop must already be running.
 param([switch]$Hybrid, [switch]$Postgres)
 $ErrorActionPreference = 'Stop'
-if ($Hybrid -and $Postgres) { throw 'Choose either -Hybrid or -Postgres; the PostgreSQL demo uses lexical search.' }
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
 if ($dockerCommand) {
@@ -36,7 +35,11 @@ try {
             -not (Test-Path -LiteralPath (Join-Path $modelDir 'tokenizer.json'))) {
             throw 'The local embedding model is missing; see docs/local-semantic-experiment.md.'
         }
-        $composeArgs += @('-f', 'docker/compose.hybrid.yaml')
+        if ($Postgres) {
+            $composeArgs += @('-f', 'docker/compose.postgres-hybrid.yaml')
+        } else {
+            $composeArgs += @('-f', 'docker/compose.hybrid.yaml')
+        }
     }
     & $dockerExe @composeArgs build app
     if ($LASTEXITCODE -ne 0) { throw 'Docker image build failed; check the output above.' }
@@ -48,7 +51,9 @@ try {
     }
     & $dockerExe @composeArgs up -d
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose failed; check the output above.' }
-    if ($Postgres) {
+    if ($Postgres -and $Hybrid) {
+        Write-Host 'Local PostgreSQL demo with experimental hybrid retrieval: http://127.0.0.1:18001/ (synthetic data only).'
+    } elseif ($Postgres) {
         Write-Host 'Local PostgreSQL demo: http://127.0.0.1:18001/ (synthetic data only).'
     } elseif ($Hybrid) {
         Write-Host 'Local demo: http://127.0.0.1:18000/  (experimental PostgreSQL hybrid search enabled.)'
