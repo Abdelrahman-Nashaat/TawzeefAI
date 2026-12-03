@@ -79,7 +79,7 @@ Keep a dated result table with the scenario, dataset/rubric version, command or 
 
 | Scenario | Procedure | Observed | Status and limits |
 | --- | --- | --- | --- |
-| GitHub Actions on the current documentation and report commit | Inspected push run 46998382251 for commit 399a695. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,552 passed, 13 skipped, and one non-blocking Pydantic warning in 414.12 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks; the commit changed documentation and report artifacts only. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
+| GitHub Actions on the current rollback commit | Inspected push run 47007158737 for commit f2ba5c0. | Ruff passed; the all-extras backend suite with disposable PostgreSQL/pgvector reported 1,552 passed, 13 skipped, no pytest warnings, in 426.66 seconds; Docker hardening smoke passed. | This validates the committed code under the configured automated checks. Automated synthetic tests do not replace independent hiring-quality, policy-answer, fairness, timing, browser-flow, or release validation. |
 
 ### 2026-12-01 synthetic capstone evaluation rerun
 
