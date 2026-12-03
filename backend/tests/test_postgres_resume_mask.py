@@ -40,6 +40,18 @@ def test_reviewed_mask_drives_postgres_screening_and_invalidates_prior_review(mo
         assert source['source'].startswith('Python Smith')
 
         before = hr.post(base + '/screen')
+        assert before.status_code == 409, before.text
+
+        initial_review = hr.put(mask_url, json={
+            'source_sha256': source['source_sha256'],
+            'expected_source_revision': source['source_revision'],
+            'expected_revision': source['revision'],
+            'spans': [],
+        })
+        assert initial_review.status_code == 200, initial_review.text
+        assert initial_review.json()['status'] == 'reviewed'
+
+        before = hr.post(base + '/screen')
         assert before.status_code == 200, before.text
         assert before.json()['required'][0]['mentioned'] is True
 
@@ -53,12 +65,12 @@ def test_reviewed_mask_drives_postgres_screening_and_invalidates_prior_review(mo
 
         stale = {'source_sha256': source['source_sha256'],
                  'expected_source_revision': source['source_revision'],
-                 'expected_revision': source['revision'] + 1,
+                 'expected_revision': source['revision'] + 2,
                  'spans': [{'start': 0, 'end': 12}]}
         assert hr.put(mask_url, json=stale).status_code == 409
         invalid = {'source_sha256': source['source_sha256'],
                    'expected_source_revision': source['source_revision'],
-                   'expected_revision': source['revision'],
+                   'expected_revision': source['revision'] + 1,
                    'spans': [{'start': 0, 'end': 12}, {'start': 5, 'end': 14}]}
         assert hr.put(mask_url, json=invalid).status_code == 422
         assert candidate.put(mask_url, json=invalid).status_code == 403
@@ -66,12 +78,12 @@ def test_reviewed_mask_drives_postgres_screening_and_invalidates_prior_review(mo
         saved = hr.put(mask_url, json={
             'source_sha256': source['source_sha256'],
             'expected_source_revision': source['source_revision'],
-            'expected_revision': source['revision'],
+            'expected_revision': source['revision'] + 1,
             'spans': [{'start': 0, 'end': 12}],
         })
         assert saved.status_code == 200, saved.text
         assert saved.json()['status'] == 'reviewed'
-        assert saved.json()['mask_revision'] == 1
+        assert saved.json()['mask_revision'] == 2
         assert hr.get(base + '/rubric-assessment').status_code == 409
         assert hr.get(base + '/rubric-history').json()['items'][0]['is_stale'] is True
         archived_response = hr.get(mask_url + '/prior-scores')
@@ -91,7 +103,7 @@ def test_reviewed_mask_drives_postgres_screening_and_invalidates_prior_review(mo
         assert 'Python Smith' not in json.dumps(after.json())
         with db_for(mode) as db:
             assert db.execute('SELECT score_json FROM applications WHERE id=%s', (application_id,)).fetchone()['score_json'] is not None
-            archived = db.execute('SELECT score_json FROM resume_mask_prior_scores WHERE application_id=%s',
+            archived = db.execute('SELECT score_json FROM resume_mask_prior_scores WHERE application_id=%s AND mask_revision=2',
                                   (application_id,)).fetchone()
             assert archived is not None
             assert json.loads(archived['score_json'])['required'][0]['mentioned'] is True
