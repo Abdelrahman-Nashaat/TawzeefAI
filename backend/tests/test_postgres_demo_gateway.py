@@ -13,7 +13,9 @@ def test_configured_demo_gateway_is_narrowly_scoped(mode, monkeypatch):  # noqa:
         assert gateway.get('/api/health').status_code == 200
         assert gateway.post('/api/auth/login', json={'username': 'candidate', 'password': 'candidate-demo-only'},
                             headers={'origin': 'https://invalid.example'}).status_code == 403
-    with TestClient(app, client=('172.29.174.2', 1000)) as other:
+    # The PostgreSQL connection pool closes with the app lifespan and cannot be
+    # reopened. Use a fresh app instance for the second client-address check.
+    with TestClient(create_app(seed_demo=True), client=('172.29.174.2', 1000)) as other:
         assert other.get('/api/health').status_code == 403
 
 

@@ -12,10 +12,12 @@ class Response:
 def test_reports_distinct_excerpts_suggestions_and_abstentions():
     docs = [{'title': 'Policy', 'active': True, 'audience': 'public', 'pages': ['Wrong page', 'Approved vacation.']},
             {'title': 'Private', 'active': True, 'audience': 'hr', 'pages': ['Private information.']}]
-    case = {'id': 'a', 'role': 'candidate', 'language': 'en', 'expected': {'title': 'Policy', 'page': 2}}
+    case = {'id': 'a', 'question': 'How much vacation?', 'role': 'candidate', 'language': 'en',
+            'expected': {'title': 'Policy', 'page': 2}}
     source = {'title': 'Policy', 'page': 2, 'text': 'Approved vacation.'}
     result = analyze(case, 'hybrid', Response({'mode': 'abstain', 'sources': [], 'suggestions': [source]}), docs, 0.5)
     assert result['abstained'] and result['expected_in_suggestions'] and not result['expected_in_excerpts']
+    assert result['question'] == 'How much vacation?'
     assert not result['citation_violation'] and not result['authorization_violation']
     bad = analyze(case, 'hybrid', Response({'mode': 'extractive', 'sources': [
         {'title': 'Private', 'page': 1, 'text': 'Private information.'},
@@ -29,6 +31,7 @@ def test_reports_distinct_excerpts_suggestions_and_abstentions():
 def test_http_errors_do_not_count_as_successful_abstentions():
     case = {'id': 'x', 'role': 'candidate', 'language': 'en', 'expected': None}
     result = analyze(case, 'lexical', Response({}, 503), [], 0.1)
+    assert result['question'] is None
     report = summarize([result])['lexical']
     assert report['http_errors'] == 1 and report['unsupported_abstentions'] == 0
 

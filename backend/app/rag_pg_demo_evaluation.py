@@ -107,7 +107,7 @@ def analyze(case, mode, response, documents, elapsed, embedded=()):
         if (not doc or type(page) is not int or not 1 <= page <= len(doc['pages']) or
                 not source.get('text') or source['text'] not in doc['pages'][page - 1]):
             citation = True
-    return {'id': case['id'], 'question': case['question'], 'mode': mode, 'role': case['role'],
+    return {'id': case['id'], 'question': case.get('question'), 'mode': mode, 'role': case['role'],
             'language': case['language'],
             'filters': {key: case[key] for key in ('collection', 'job_id', 'section') if key in case},
             'expected': case['expected'], 'http_status': response.status_code,
