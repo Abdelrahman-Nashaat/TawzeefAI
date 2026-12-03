@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from app.auth import User, require_roles
 from app.db import connect
 from app.recruitment import _require_current_role, get_application, score_masked_resume
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.rubric_admin import require_job
 
 router = APIRouter(prefix='/api')
@@ -176,6 +176,7 @@ def refresh(application_id: int, payload: RefreshRequest, request: Request, user
         job_id = application['job_id']
         job = _bounded_job(db, job_id)
         source = masked_source(db, application_id)
+        require_reviewed_mask(source)
         source_revisions = _source_revisions(db, application_id)
         job_revision = _job_revision(db, job_id)
         assignment_revision = _assignment_revision(db, application_id)
@@ -241,6 +242,8 @@ def provisional_application_state(db, application_id: int) -> dict:
     if latest and latest['snapshot_kind'] == 'pending':
         automatic = db.execute('SELECT * FROM auto_provisional_jobs WHERE snapshot_id=?', (latest['id'],)).fetchone()
         auto_state = automatic['state'] if automatic else None
+        if automatic and auto_state in {'done', 'manual', 'failed', 'superseded'}:
+            origin = 'system_worker'
         if automatic and auto_state == 'done':
             latest = dict(automatic) | {'id': snapshot_id, 'snapshot_kind': 'scored'}
             origin = 'system_worker'
@@ -252,6 +255,8 @@ def provisional_application_state(db, application_id: int) -> dict:
         recommendation = 'finalized'
     elif not latest:
         recommendation = 'not_screened'
+    elif latest['snapshot_kind'] == 'pending' and auto_state == 'manual':
+        recommendation = 'mask_review_required'
     elif latest['snapshot_kind'] == 'pending':
         recommendation = 'pending'
     elif not current:

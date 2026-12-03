@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -34,6 +35,7 @@ def scenario(tmp_path, monkeypatch):
         assert client.post('/api/jobs/job-backend-python/rubric/criteria', json={
             'category': 'mandatory', 'label': 'Python',
         }).status_code == 201
+        review_resume_mask(client, app_id)
         yield client, path, app_id
 
 
@@ -63,6 +65,7 @@ def test_exact_phrase_graph_review_reconstructs_match_without_storing_text(scena
     client, path, application = scenario
     with connect(path) as db:
         db.execute("UPDATE applications SET resume_text='Skills\nNo Python experience' WHERE id=?", (application,))
+    review_resume_mask(client, application)
     response = client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'semantic_review'})
     assert response.status_code == 201, response.text
     review = response.json()
@@ -111,8 +114,11 @@ def test_changed_inputs_hide_suggestions_and_block_confirmation(scenario, change
             db.execute('UPDATE applications SET candidate_id=? WHERE id=?', (other, application))
             db.execute('UPDATE applications SET candidate_id=? WHERE id=?', (original, application))
     response = client.get(f"/api/graph-reviews/{data['id']}")
-    assert response.status_code == 200
-    assert response.json()['state']['semantic_suggestions']['status'] == 'stale'
+    if change == 'resume':
+        assert response.status_code == 409
+    else:
+        assert response.status_code == 200
+        assert response.json()['state']['semantic_suggestions']['status'] == 'stale'
     assert 'UniquePythonEvidenceForReview' not in response.text
     assert client.post(f"/api/graph-reviews/{data['id']}/resume", json={'reviewed': True}).status_code == 409
 
@@ -120,6 +126,7 @@ def test_changed_inputs_hide_suggestions_and_block_confirmation(scenario, change
 def test_missing_model_fails_explicitly(scenario, monkeypatch):
     client, _, application = scenario
     monkeypatch.delenv('TAWZEEF_ENABLE_SEMANTIC_SCREENING')
+    review_resume_mask(client, application)
     response = client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'semantic_review'})
     assert response.status_code == 503
     assert 'not configured' in response.text

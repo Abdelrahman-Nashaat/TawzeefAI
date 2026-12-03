@@ -2,6 +2,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -17,11 +18,19 @@ def scenario(tmp_path):
         with connect(app.state.database_path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','cv.pdf','Python SQL','submitted')", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
-        evidence = client.post(f'/api/applications/{application}/rubric/evidence', json={'start': 0, 'end': 6}).json()['evidence_ref']
-        response = client.post(f'/api/applications/{application}/rubric/assessment', json={'judgments': [
-            {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
-        ]})
+        source = client.get(f'/api/applications/{application}/rubric/source').json()
+        evidence_response = client.post(f'/api/applications/{application}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_context': source['source_context'],
+        })
+        assert evidence_response.status_code == 201, evidence_response.text
+        evidence = evidence_response.json()['evidence_ref']
+        response = client.post(f'/api/applications/{application}/rubric/assessment', json={
+            'expected_source_context': source['source_context'], 'judgments': [
+                {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
+            ],
+        })
         assert response.status_code == 201
         start = datetime.now(UTC) + timedelta(days=7)
         slot = {'start_at': start.isoformat(), 'end_at': (start + timedelta(minutes=30)).isoformat(), 'interviewer': 'Synthetic Reviewer'}

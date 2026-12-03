@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -29,11 +30,13 @@ def test_history_retains_both_direct_and_workflow_results_and_denies_other_roles
     endpoint = f'/api/applications/{app_id}/screening-history'
     assert client.get(endpoint).status_code == 401
     login(client, 'hr')
+    review_resume_mask(client, app_id)
     response = client.post(f'/api/workflows/{app_id}/run')
     assert response.status_code == 200
     first = client.get(f'/api/applications/{app_id}').json()['score']
     with connect(path) as db:
         db.execute("UPDATE applications SET resume_text='Used SQL and Docker.' WHERE id=?", (app_id,))
+    review_resume_mask(client, app_id, [])
     response = client.post(f'/api/applications/{app_id}/screen')
     assert response.status_code == 200
     second = response.json()
@@ -54,6 +57,7 @@ def test_history_retains_both_direct_and_workflow_results_and_denies_other_roles
 def test_history_marks_legacy_and_corrupt_snapshots_without_revealing_tampering(setup):
     client, path, app_id = setup
     login(client, 'hr')
+    review_resume_mask(client, app_id)
     assert client.post(f'/api/applications/{app_id}/screen').status_code == 200
     with connect(path) as db:
         actor = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
@@ -68,6 +72,7 @@ def test_history_marks_legacy_and_corrupt_snapshots_without_revealing_tampering(
 def test_write_failure_rolls_back_screen_and_audit(setup):
     client, path, app_id = setup
     login(client, 'hr')
+    review_resume_mask(client, app_id)
     with connect(path) as db:
         db.execute("CREATE TRIGGER fail_history BEFORE INSERT ON screening_history BEGIN SELECT RAISE(ABORT, 'failure'); END")
     with pytest.raises(sqlite3.IntegrityError):
@@ -99,6 +104,7 @@ def test_revoked_session_before_history_response_is_rejected(setup, monkeypatch)
 def test_workflow_failure_rolls_back_screen_and_checkpoint(setup):
     client, path, app_id = setup
     login(client, 'hr')
+    review_resume_mask(client, app_id)
     with connect(path) as db:
         db.execute("CREATE TRIGGER fail_history BEFORE INSERT ON screening_history BEGIN SELECT RAISE(ABORT, 'failure'); END")
     with pytest.raises(sqlite3.IntegrityError):

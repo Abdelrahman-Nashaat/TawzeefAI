@@ -1,5 +1,6 @@
 from io import BytesIO
 
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -27,6 +28,7 @@ def test_workflow_screens_once_then_waits_for_hr_and_scheduling(tmp_path, accept
 
         login('hr')
         assert client.get(path).json()['next_step'] == 'screen'
+        review_resume_mask(client, application['id'])
         screened = client.post(path + '/run')
         assert screened.status_code == 200
         assert screened.json()['last_step'] == 'screen'

@@ -4,6 +4,8 @@ import hashlib
 import json
 
 import pytest
+from conftest import review_resume_mask
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.blind import redact_resume
@@ -33,14 +35,17 @@ def _legacy_matching_digest(db, application_id):
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 
-def test_unreviewed_score_keeps_previous_checkpoint_shape(tmp_path):
+def test_unreviewed_resume_is_blocked_before_scoring(tmp_path):
     app = create_app(tmp_path / 'screen-score.sqlite3', seed_demo=True)
     with TestClient(app), connect(app.state.database_path) as db:
         candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
         application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
             VALUES (?,'job-backend-python','synthetic.pdf','Python SQL')""", (candidate,)).lastrowid
         job = job_data(db.execute("SELECT * FROM jobs WHERE id='job-backend-python'").fetchone())
-        assert score_masked_resume(job, masked_source(db, application)) == score_resume(job, 'Python SQL')
+        with pytest.raises(HTTPException) as exc:
+            score_masked_resume(job, masked_source(db, application))
+        assert exc.value.status_code == 409
+        assert score_resume(job, 'Python SQL')['score'] > 0
 
 
 @pytest.mark.parametrize('change', ['none', 'mask', 'source'])
@@ -58,22 +63,27 @@ def test_legacy_advance_checkpoint_checks_mask_revisions(tmp_path, monkeypatch, 
                 VALUES (?,'job-backend-python','synthetic.pdf','Python SQL','submitted')""", (candidate,)).lastrowid
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria',
                                 json={'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
-        evidence = client.post(f'/api/applications/{application}/rubric/evidence',
-                               json={'start': 0, 'end': 6}).json()['evidence_ref']
-        response = client.post(f'/api/applications/{application}/rubric/assessment', json={'judgments': [
-            {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
-        ]})
+        review_resume_mask(client, application)
+        source = client.get(f'/api/applications/{application}/rubric/source').json()
+        evidence_response = client.post(f'/api/applications/{application}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_context': source['source_context'],
+        })
+        assert evidence_response.status_code == 201, evidence_response.text
+        evidence = evidence_response.json()['evidence_ref']
+        response = client.post(f'/api/applications/{application}/rubric/assessment', json={
+            'expected_source_context': source['source_context'], 'judgments': [
+                {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
+            ],
+        })
         assert response.status_code == 201
         if has_field_review:
             fields = client.get(f'/api/applications/{application}/resume/field-review').json()
             assert client.put(f'/api/applications/{application}/resume/field-review', json={
-                'source_sha256': fields['source_sha256'], 'expected_version': 0, 'fields': [],
+                'source_sha256': fields['source_sha256'], 'expected_source_context': fields['source_context'],
+                'expected_version': 0, 'fields': [],
             }).status_code == 200
         with connect(path) as db:
-            # Rows migrated from the old schema have no source_context value.
-            db.execute('UPDATE rubric_evidence SET source_context=NULL WHERE application_id=?', (application,))
-            db.execute('UPDATE rubric_assessments SET source_context=NULL WHERE application_id=?', (application,))
-            db.execute('UPDATE resume_field_reviews SET source_context=NULL WHERE application_id=?', (application,))
+            # Simulate the old matching digest while keeping source records current.
             legacy_digest = _legacy_matching_digest(db, application)
         current = graph_orchestrator.matching_snapshot
 
@@ -89,7 +99,6 @@ def test_legacy_advance_checkpoint_checks_mask_revisions(tmp_path, monkeypatch, 
         assert review['state']['matching_specialist']['status'] == 'current'
         with connect(path) as db:
             assert _legacy_matching_digest(db, application) == legacy_digest
-        monkeypatch.setattr(graph_orchestrator, 'matching_snapshot', current)
         if change == 'mask':
             endpoint = f'/api/applications/{application}/resume/mask'
             for spans in ([{'start': 0, 'end': 6}], []):

@@ -1,5 +1,6 @@
 """Negative or future-learning statements are not evidence of an existing skill."""
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.blind import BlindText
@@ -52,6 +53,7 @@ def test_api_screening_does_not_score_a_negative_contraction(tmp_path, path):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?,'job-backend-python','synthetic.pdf',?,'submitted')""", (candidate, 'I don\u02bct know Python.')).lastrowid
+        review_resume_mask(client, application)
         if path == 'direct':
             response = client.post(f'/api/applications/{application}/screen')
             assert response.status_code == 200

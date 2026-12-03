@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import recruitment
@@ -29,6 +30,7 @@ def test_screen_rechecks_changes_without_holding_writer_lock(tmp_path, monkeypat
             assert db.execute('PRAGMA journal_mode=WAL').fetchone()[0].lower() == 'wal'
             appid=application(db)
             original_job=db.execute("SELECT required_skills FROM jobs WHERE id='job-backend-python'").fetchone()[0]
+        review_resume_mask(client, appid)
         started=Event(); release=Event(); original=recruitment.score_masked_resume
         def delayed(job,source):
             started.set()
@@ -84,6 +86,7 @@ def test_max_supported_source_and_100_skills_are_not_truncated(tmp_path):
             source=('x\n'*99997)+'Python'
             assert len(source)<=200000
             appid=application(db,source)
+        review_resume_mask(client, appid)
         response=client.post(f'/api/applications/{appid}/screen')
         assert response.status_code == 200, response.text
         assert len(response.json()['required']) == 50 and len(response.json()['preferred']) == 50
@@ -93,10 +96,11 @@ def test_expanded_redaction_over_work_budget_returns_no_score(tmp_path):
     path=tmp_path/'budget.sqlite3'
     with TestClient(create_app(path,seed_demo=True)) as client:
         login(client,'hr')
-        skills=[f'keyword{i}' for i in range(100)]
+        skills=[f'keyword{i}' for i in range(160)]
         with connect(path) as db:
-            db.execute("UPDATE jobs SET required_skills=?, preferred_skills=? WHERE id='job-backend-python'",(json.dumps(skills[:50]),json.dumps(skills[50:])))
-            appid=application(db,'Name: x\n'*25000)
+            db.execute("UPDATE jobs SET required_skills=?, preferred_skills=? WHERE id='job-backend-python'",(json.dumps(skills[:80]),json.dumps(skills[80:])))
+            appid=application(db,'Name: x\n'*7000)
+        review_resume_mask(client, appid)
         response=client.post(f'/api/applications/{appid}/screen')
         assert response.status_code == 422 and 'work limit' in response.text
         with connect(path) as db:
@@ -110,6 +114,7 @@ def test_competing_screen_cannot_overwrite_newer_history(tmp_path, monkeypatch):
         login(first,'hr'); login(second,'hr')
         with connect(path) as db:
             appid=application(db)
+        review_resume_mask(first, appid)
         started=Event(); release=Event(); original=recruitment.score_masked_resume
         calls=0
         def delayed_once(job,source):

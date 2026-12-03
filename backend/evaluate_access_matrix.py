@@ -90,6 +90,14 @@ def evaluate():
             other = _must(client.post('/api/applications', params={'job_id': 'job-data-engineer', 'filename': 'synthetic.docx'},
                                       content=_document()), 201)['id']
             login('hr')
+            mask_path = f'/api/applications/{own}/resume/mask'
+            mask = _must(client.get(mask_path), 200)
+            _must(client.put(mask_path, json={
+                'source_sha256': mask['source_sha256'],
+                'expected_source_revision': mask['source_revision'],
+                'expected_revision': mask['revision'],
+                'spans': [],
+            }), 200)
             _must(client.post(f'/api/applications/{own}/screen'), 200)
             _must(client.post('/api/knowledge/documents/text', json={'title': 'Quasar leave policy',
                 'text': f'Quasar leave policy marker {POLICY_MARKER} governs fictional internal procedures.',

@@ -1,6 +1,7 @@
 from io import BytesIO
 
 import pytest
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -35,6 +36,7 @@ def setup(tmp_path, monkeypatch):
             assert client.post('/api/jobs/job-backend-python/rubric/criteria', json={
                 'category': 'mandatory', 'label': label,
             }).status_code == 201
+        review_resume_mask(client, application_id)
         yield client, path, application_id, login
 
 
@@ -80,6 +82,7 @@ def test_hr_suggestions_offsets_and_manual_evidence(setup, monkeypatch):
     expected = {key: python[key] for key in ('criterion_ref', 'category', 'label')}
     saved = client.post(target + '/evidence', json={
         'start': selected['start'], 'end': selected['end'], 'expected_source_sha256': result['source_sha256'],
+        'expected_source_context': result['source_context'],
         'expected_criterion': expected,
     })
     assert saved.status_code == 201 and saved.json()['excerpt'] == selected['excerpt']
@@ -89,12 +92,14 @@ def test_hr_suggestions_offsets_and_manual_evidence(setup, monkeypatch):
         db.execute('UPDATE rubric_criteria SET label=? WHERE id=?', ('Changed', int(expected['criterion_ref'][2:])))
     assert client.post(target + '/evidence', json={
         'start': selected['start'], 'end': selected['end'], 'expected_source_sha256': result['source_sha256'],
+        'expected_source_context': result['source_context'],
         'expected_criterion': expected,
     }).status_code == 409
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text = ? WHERE id = ?', ('Skills\nNew source', application_id))
     assert client.post(target + '/evidence', json={
         'start': selected['start'], 'end': selected['end'], 'expected_source_sha256': result['source_sha256'],
+        'expected_source_context': result['source_context'],
     }).status_code == 409
     login('candidate')
     assert client.post(target + '/suggestions').status_code == 403
@@ -158,6 +163,7 @@ def test_unrecognized_sections_are_explicit(setup, monkeypatch):
     client, path, application_id, _ = setup
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('I have Python experience.', application_id))
+    review_resume_mask(client, application_id, [])
     monkeypatch.setattr(semantic_screening, '_model', lambda directory: FakeLocalModel())
     response = client.post(f'/api/applications/{application_id}/rubric/suggestions')
     assert response.status_code == 200

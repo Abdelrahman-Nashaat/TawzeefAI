@@ -20,7 +20,7 @@ from app.auth import User, require_roles
 from app.db import connect
 from app.evidence_cautions import evidence_cautions
 from app.recruitment import _require_current_role
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.rubric_evidence_bundle import _snapshot
 
 router = APIRouter(prefix='/api')
@@ -104,6 +104,7 @@ def _request_proposal(items: list[dict]) -> str:
 def _selected(db, application_id: int, payload: RequestProposal) -> list[dict]:
     digest, _, source, criteria = _snapshot(db, application_id)
     blind = masked_source(db, application_id)
+    require_reviewed_mask(blind)
     if not secrets.compare_digest(digest, payload.snapshot):
         raise HTTPException(status_code=409, detail='Source or criteria changed; review again')
     by_ref = {item['criterion_ref']: item for item in criteria}

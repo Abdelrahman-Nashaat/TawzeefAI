@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -40,17 +41,23 @@ def test_reviewed_application_to_hire(tmp_path, monkeypatch):
         assert client.post(f'/api/applications/{application_id}/screen').status_code == 403
 
         login('hr')
+        review_resume_mask(client, application_id)
         assert client.post(f'/api/applications/{application_id}/screen').status_code == 200
         criterion_response = client.post('/api/jobs/job-backend-python/rubric/criteria',
                                          json={'category': 'mandatory', 'label': 'Python'})
         assert criterion_response.status_code == 201, criterion_response.text
         criterion = criterion_response.json()['criterion_ref']
-        evidence_response = client.post(f'/api/applications/{application_id}/rubric/evidence', json={'start': 0, 'end': 6})
+        source = client.get(f'/api/applications/{application_id}/rubric/source').json()
+        evidence_response = client.post(f'/api/applications/{application_id}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_context': source['source_context'],
+        })
         assert evidence_response.status_code == 201, evidence_response.text
         evidence = evidence_response.json()['evidence_ref']
-        response = client.post(f'/api/applications/{application_id}/rubric/assessment', json={'judgments': [
-            {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
-        ]})
+        response = client.post(f'/api/applications/{application_id}/rubric/assessment', json={
+            'expected_source_context': source['source_context'], 'judgments': [
+                {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
+            ],
+        })
         assert response.status_code == 201, response.text
         response = client.post('/api/graph-reviews', json={'application_id': application_id, 'intent': 'advance_application'})
         assert response.status_code == 201, response.text

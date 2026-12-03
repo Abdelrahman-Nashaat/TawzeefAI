@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -36,6 +37,7 @@ def test_graph_status_tracks_real_lifecycle_without_inferencing_completion(tmp_p
         with connect(path) as db:
             for row in db.execute('SELECT checkpoint FROM checkpoints'):
                 assert b'candidate_progress' not in bytes(row[0])
+        review_resume_mask(client, app)
         assert client.post(f'/api/applications/{app}/screen').status_code == 200
         assert stage() == 'screened'
         assert client.post(f'/api/applications/{app}/decision', json={'decision': 'advance'}).status_code == 200

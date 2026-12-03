@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import pytest
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -109,6 +110,7 @@ def test_dashboard_zero_and_known_hire_duration(client, accepted_offer):
     login(client, "candidate")
     app_id = create_application(client)
     login(client, "hr")
+    review_resume_mask(client, app_id)
     assert client.post(f"/api/applications/{app_id}/screen").status_code == 200
     assert client.post(f"/api/applications/{app_id}/screen").status_code == 200
     assert client.post(f"/api/applications/{app_id}/decision", json={"decision": "advance"}).status_code == 200

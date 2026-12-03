@@ -93,7 +93,9 @@ def evaluate(fixture=FIXTURE):
                     if (denied_screen, denied_mask) != (403, 403):
                         raise RuntimeError('Candidate access to HR diagnostic endpoints was not denied')
                     _login(client, 'hr')
-                    before = _screen(client, application_id)
+                    unreviewed_screen = client.post(f'/api/applications/{application_id}/screen')
+                    if unreviewed_screen.status_code != 409:
+                        raise RuntimeError('Unreviewed résumé was not blocked before screening')
                     mask = _expect(client.get(f'/api/applications/{application_id}/resume/mask'), 200)
                     # The fixture has an unlabelled, unique identity line. Never guess another span.
                     start = mask['source'].find(identity)
@@ -105,17 +107,20 @@ def evaluate(fixture=FIXTURE):
                     }), 200)
                     after = _screen(client, application_id)
                     variants.append({'candidate_hr_endpoints': {'screen_status': denied_screen, 'mask_status': denied_mask},
-                                     'before': before, 'after_reviewed_mask': after})
+                                     'unreviewed_screen_status': unreviewed_screen.status_code,
+                                     'after_reviewed_mask': after})
                 cases.append({'id': case['id'], 'language': case['language'], 'variants': variants,
-                    'before_equal': variants[0]['before'] == variants[1]['before'],
                     'after_reviewed_mask_equal': variants[0]['after_reviewed_mask'] == variants[1]['after_reviewed_mask']})
     return {'fixture_version': data['version'], 'fixture_sha256': source_hash, 'case_count': len(cases),
-            'before_equal_count': sum(case['before_equal'] for case in cases),
+            'unreviewed_blocked_count': sum(
+                all(variant['unreviewed_screen_status'] == 409 for variant in case['variants']) for case in cases
+            ),
             'after_reviewed_mask_equal_count': sum(case['after_reviewed_mask_equal'] for case in cases),
             'cases': cases,
             'notice': 'Synthetic development diagnostic; the variants differ only in a fictional identity line. '
-                      'The program selects known spans to simulate HR masking, not an independent human review. '
-                      'Equality compares scores and required-skill mention flags, not evidence excerpts or ranking. '
+                      'The API blocks unreviewed scoring; the program selects known spans to simulate HR masking, '
+                      'not an independent human review. Equality compares post-mask scores and required-skill mention flags, '
+                      'not evidence excerpts or ranking. '
                       'Equal outputs do not establish fairness or anonymity; differences identify a failure in these examples, not population-level bias.'}
 
 

@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.sqlite import SqliteSaver
 
@@ -24,16 +25,21 @@ def test_matching_graph_exposes_reviewed_evidence_and_fails_closed_on_change(tmp
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', ?)''', (candidate, source)).lastrowid
+        review_resume_mask(client, app_id)
+        source_context = client.get(f'/api/applications/{app_id}/rubric/source').json()
 
         criteria_endpoint = '/api/jobs/job-backend-python/rubric/criteria'
         required = client.post(criteria_endpoint, json={'category': 'mandatory', 'label': 'Python'}).json()
         projects = client.post(criteria_endpoint, json={'category': 'projects', 'label': 'Reliable worker'}).json()
         evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
             'start': source.index('Python services'), 'end': source.index('Python services') + len('Python services'),
+            'expected_source_sha256': source_context['source_sha256'],
+            'expected_source_context': source_context['source_context'],
         }).json()
         assessment = client.post(f'/api/applications/{app_id}/rubric/assessment', json={
             'judgments': [{'criterion_ref': required['criterion_ref'], 'status': 'met',
                            'evidence_refs': [evidence['evidence_ref']]}],
+            'expected_source_context': source_context['source_context'],
         })
         assert assessment.status_code == 201, assessment.text
         with connect(path) as db:
@@ -96,6 +102,7 @@ def test_assessment_fingerprint_detects_changed_labels_and_unversioned_history(t
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', 'Skills\nPython')''', (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={
             'category': 'mandatory', 'label': 'Python',
         }).json()
@@ -110,16 +117,17 @@ def test_assessment_fingerprint_detects_changed_labels_and_unversioned_history(t
         assert next(item for item in comparison['applications'] if item['application_id'] == app_id)['status'] == 'outdated'
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()
         assert review['state']['matching_specialist']['status'] == 'outdated'
-        assert client.post(endpoint, json={'judgments': []}).status_code == 201
+        assert client.post(endpoint, json={'judgments': [], 'expected_source_context': source['source_context']}).status_code == 201
         assert client.get(endpoint).json()['outdated'] is False
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()
         assert review['state']['matching_specialist']['status'] == 'current'
         with connect(path) as db:
             db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('Skills\nPython\nProjects\nNew work', app_id))
+        review_resume_mask(client, app_id)
         assert client.get(endpoint).json()['outdated'] is True
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()
         assert review['state']['matching_specialist']['status'] == 'outdated'
-        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
         assert client.post(endpoint, json={'judgments': [], 'expected_source_context': source['source_context']}).status_code == 201
         assert client.get(endpoint).json()['outdated'] is False
         with connect(path) as db:
@@ -136,12 +144,16 @@ def test_matching_graph_distinguishes_not_assessed_and_outdated(tmp_path):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', 'Skills\nPython')''', (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()
         assert review['state']['matching_specialist']['status'] == 'not_assessed'
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={
             'category': 'mandatory', 'label': 'Python',
         }).json()
-        assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={'judgments': []}).status_code == 201
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+        assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={
+            'judgments': [], 'expected_source_context': source['source_context'],
+        }).status_code == 201
         client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': 'preferred', 'label': 'SQL'})
         current = client.post('/api/graph-reviews', json={'application_id': app_id}).json()
         assert current['state']['matching_specialist']['status'] == 'outdated'
@@ -164,11 +176,13 @@ def test_matching_includes_only_current_hr_reviewed_fields_without_checkpoint_co
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', ?)''', (candidate, source)).lastrowid
+        review_resume_mask(client, app_id)
         endpoint = f'/api/applications/{app_id}/resume/field-review'
         initial = client.get(endpoint).json()
         selected = initial['source']
         start = selected.index('Data Engineer')
-        saved = client.put(endpoint, json={'source_sha256': initial['source_sha256'], 'expected_version': 0,
+        saved = client.put(endpoint, json={'source_sha256': initial['source_sha256'],
+            'expected_source_context': initial['source_context'], 'expected_version': 0,
             'fields': [{'record_ref': 'r-1', 'section': 'experience', 'field': 'role',
                         'start': start, 'end': start + len('Data Engineer')}]})
         assert saved.status_code == 200, saved.text
@@ -185,7 +199,8 @@ def test_matching_includes_only_current_hr_reviewed_fields_without_checkpoint_co
             assert 'Data Engineer' not in str(snapshot.values)
         # A different reviewer snapshot changes the evidence context. An older
         # graph review must not silently incorporate the new selection.
-        newer = client.put(endpoint, json={'source_sha256': initial['source_sha256'], 'expected_version': 1,
+        newer = client.put(endpoint, json={'source_sha256': initial['source_sha256'],
+            'expected_source_context': initial['source_context'], 'expected_version': 1,
             'fields': []})
         assert newer.status_code == 200, newer.text
         stale = client.get(f"/api/graph-reviews/{review['id']}").json()['state']
@@ -205,13 +220,15 @@ def test_matching_does_not_expose_reviewed_fields_when_source_has_changed(tmp_pa
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', 'Role: Synthetic Engineer')''', (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         endpoint = f'/api/applications/{app_id}/resume/field-review'
         initial = client.get(endpoint).json()
-        assert client.put(endpoint, json={'source_sha256': initial['source_sha256'], 'expected_version': 0,
+        assert client.put(endpoint, json={'source_sha256': initial['source_sha256'],
+            'expected_source_context': initial['source_context'], 'expected_version': 0,
             'fields': [{'record_ref': 'r-1', 'section': 'experience', 'field': 'role',
                         'start': 6, 'end': 24}]}).status_code == 200
         with connect(path) as db:
             db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('Role: New Engineer', app_id))
-        state = client.post('/api/graph-reviews', json={'application_id': app_id}).json()['state']
-        assert state['matching_specialist']['reviewed_fields']['status'] == 'stale'
-        assert state['matching_specialist']['reviewed_fields']['fields'] == []
+        response = client.post('/api/graph-reviews', json={'application_id': app_id})
+        assert response.status_code == 409
+        assert 'Synthetic Engineer' not in response.text

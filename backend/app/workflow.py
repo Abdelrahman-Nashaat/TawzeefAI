@@ -19,7 +19,7 @@ from app.recruitment import (
     score_masked_resume,
     store_screening,
 )
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 
 router = APIRouter(prefix="/api/workflows")
 HR = Annotated[User, Depends(require_roles("hr"))]
@@ -151,7 +151,9 @@ def run_workflow(application_id: int, request: Request, user: HR):
             job_row = db.execute("SELECT * FROM jobs WHERE id = ?", (application["job_id"],)).fetchone()
             if job_row is None:
                 raise HTTPException(status_code=404, detail="Job not found")
-            score = score_masked_resume(job_data(job_row), masked_source(db, application_id))
+            source = masked_source(db, application_id)
+            require_reviewed_mask(source)
+            score = score_masked_resume(job_data(job_row), source)
             store_screening(db, application_id, user.id, score)
         db.execute(
             """INSERT INTO recruitment_workflows (application_id, last_step) VALUES (?, ?)

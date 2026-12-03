@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_
 
 from app.auth import COOKIE_NAME, User, token_digest
 from app.postgres_resume_mask import masked_source
+from app.resume_mask import require_reviewed_mask
 
 WEIGHTS = {'mandatory_skills': 40, 'preferred_skills': 15, 'experience': 20, 'projects': 15, 'education': 10}
 DDL = '''CREATE TABLE IF NOT EXISTS hr_rubric_assessments (
@@ -70,6 +71,7 @@ def _source(db, application_id):
     if len(row['resume_text']) > 12000:
         raise HTTPException(status_code=422, detail='Resume exceeds experimental review limit')
     source = masked_source(db, application_id)
+    require_reviewed_mask(source)
     masked = source['text']
     if len(masked) > 16000:
         raise HTTPException(status_code=422, detail='Resume exceeds experimental review limit')

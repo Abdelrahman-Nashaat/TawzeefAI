@@ -4,6 +4,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import adaptive_planner, semantic_screening
@@ -31,6 +32,7 @@ def case(tmp_path, monkeypatch):
                 VALUES (?,'job-backend-python','synthetic.txt','Skills\nSyntheticPythonEvidence','submitted')""", (owner,)).lastrowid
         assert client.post('/api/jobs/job-backend-python/rubric/criteria', json={
             'category': 'mandatory', 'label': 'Python'}).status_code == 201
+        review_resume_mask(client, application)
         yield client, path, application
 
 

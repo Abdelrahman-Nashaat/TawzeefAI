@@ -1,5 +1,6 @@
 """Graph responses must not reveal content invalidated during rendering."""
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import graph_orchestrator, policy_agent
@@ -25,6 +26,7 @@ def test_full_view_rejects_fresh_source_mask_or_evidence_change(tmp_path, monkey
             assert db.execute('PRAGMA journal_mode=WAL').fetchone()[0].lower() == 'wal'
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             appid = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,'job-backend-python','fictional.pdf',?)", (candidate, SOURCE)).lastrowid
+        review_resume_mask(client, appid)
         result = client.post('/api/graph-reviews', json={'application_id': appid, 'intent': 'full'})
         assert result.status_code == 201 and MARKER in result.text
         review_id = result.json()['id']

@@ -75,7 +75,7 @@ def compare_in_snapshot(db, job_id: str) -> dict:
                 current = {ref: criterion['category'] for ref, criterion in criteria.items()}
                 blind = masked_source(db, row['application_id'])
                 source = blind['text']
-                outdated = (not criteria or assessed != current or result_requires_absence_review(row['result_json'])
+                outdated = (blind['status'] != 'reviewed' or not criteria or assessed != current or result_requires_absence_review(row['result_json'])
                             or not row['criteria_fingerprint']
                             or row['criteria_fingerprint'] != criteria_digest or not row['source_fingerprint']
                             or row['source_fingerprint'] != blind['source_sha256']

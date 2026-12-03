@@ -1,4 +1,5 @@
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import adaptive_planner, graph_orchestrator
@@ -20,6 +21,9 @@ def setup(tmp_path, monkeypatch):
                     (candidate, status, score)).lastrowid
             unscreened = insert('submitted', None)
             advanced = insert('advanced', '{}')
+        review_resume_mask(client, unscreened)
+        review_resume_mask(client, advanced)
+        assert client.post(f'/api/applications/{advanced}/screen').status_code == 200
         yield path, client, unscreened, advanced
 
 
@@ -46,7 +50,10 @@ def test_dynamic_plan_checkpoint_resume_and_stale_guard(setup):
     assert client.post(f"/api/graph-reviews/{a['id']}/resume", json={'reviewed': True}).status_code == 409
     with connect(path) as db:
         db.execute("UPDATE applications SET resume_text='Changed' WHERE id=?", (advanced,))
-    assert client.get(f"/api/graph-reviews/{b['id']}").json()['state']['plan_stale']
+    review_resume_mask(client, advanced, [])
+    changed_review = client.get(f"/api/graph-reviews/{b['id']}")
+    assert changed_review.status_code == 200, changed_review.text
+    assert changed_review.json()['state']['plan_stale']
     assert client.post(f"/api/graph-reviews/{b['id']}/resume", json={'reviewed': True}).status_code == 409
     assert client.get(f"/api/graph-reviews/{b['id']}").json()['awaiting_review']
     with connect(path) as db:

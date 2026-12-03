@@ -4,6 +4,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -29,11 +30,16 @@ def case(tmp_path, monkeypatch):
         with connect(app.state.database_path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','cv.pdf','Python SQL','submitted')", (candidate,)).lastrowid
+        review_resume_mask(client, application)
+        source = client.get(f'/api/applications/{application}/rubric/source').json()
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
-        evidence = client.post(f'/api/applications/{application}/rubric/evidence', json={'start': 0, 'end': 6}).json()['evidence_ref']
+        evidence = client.post(f'/api/applications/{application}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_sha256': source['source_sha256'],
+            'expected_source_context': source['source_context'],
+        }).json()['evidence_ref']
         assert client.post(f'/api/applications/{application}/rubric/assessment', json={'judgments': [
             {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
-        ]}).status_code == 201
+        ], 'expected_source_context': source['source_context']}).status_code == 201
         start = datetime.now(UTC) + timedelta(days=7)
         slot = {'start_at': start.isoformat(), 'end_at': (start + timedelta(minutes=30)).isoformat(), 'interviewer': 'Synthetic Reviewer'}
         yield client, app.state.database_path, application, candidate, slot
@@ -85,7 +91,11 @@ def test_stale_semantic_approval_never_advances(case, change):
             other = db.execute("SELECT id FROM users WHERE username='employee'").fetchone()[0]
             db.execute('UPDATE applications SET candidate_id=? WHERE id=?', (other, application))
             db.execute('UPDATE applications SET candidate_id=? WHERE id=?', (candidate, application))
-    assert client.get(f'/api/graph-reviews/{review}').json()['state']['semantic_suggestions']['status'] == 'stale'
+    graph_view = client.get(f'/api/graph-reviews/{review}')
+    if change == 'resume':
+        assert graph_view.status_code == 409
+    else:
+        assert graph_view.json()['state']['semantic_suggestions']['status'] == 'stale'
     assert client.post(f'/api/graph-reviews/{review}/resume', json={'reviewed': True, 'approval_fingerprint': fingerprint}).status_code == 409
     with connect(path) as db:
         assert db.execute('SELECT status FROM applications WHERE id=?', (application,)).fetchone()[0] == 'submitted'

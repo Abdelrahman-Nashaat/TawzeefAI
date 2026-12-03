@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import adaptive_planner, graph_orchestrator
@@ -21,6 +22,8 @@ def setup(tmp_path, monkeypatch):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application_id = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?, 'job-backend-python', 'x.docx', 'synthetic', 'advanced')""", (candidate,)).lastrowid
+        review_resume_mask(client, application_id)
+        assert client.post(f'/api/applications/{application_id}/screen').status_code == 200
         yield path, client, application_id
 
 
@@ -55,7 +58,7 @@ def test_adaptive_schedule_reviews_explicit_action_and_replay_is_safe(setup):
     path, client, application_id = setup
     review = start(client, application_id)
     state = review['state']
-    assert state['plan'] == ['parser', 'matching', 'status', 'scheduler', 'prepare_slot', 'human_review', 'execute_slot']
+    assert state['plan'] == ['status', 'scheduler', 'prepare_slot', 'human_review', 'execute_slot']
     assert state['action_proposal']['availability_scope'] == 'all_eligible_candidates'
     assert 'context_digest' not in state and counts(path) == (0, 0, 0)
     reopened = client.get(f"/api/graph-reviews/{review['id']}").json()
@@ -90,7 +93,7 @@ def test_model_cannot_choose_action_or_receive_slot_details(setup, monkeypatch):
         return {'steps': ['status', 'execute_slot'], 'candidate_id': 999}
     monkeypatch.setattr(adaptive_planner, '_request_model', fake_model)
     review = start(client, application_id)
-    assert captured == [{'status': 'advanced', 'has_screening': False}]
+    assert captured == [{'status': 'advanced', 'has_screening': True}]
     assert review['state']['plan_source'] == 'deterministic_fallback'
     assert review['state']['plan'][-3:] == ['prepare_slot', 'human_review', 'execute_slot']
     assert counts(path) == (0, 0, 0)

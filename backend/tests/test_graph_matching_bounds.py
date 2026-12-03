@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app import graph_orchestrator
@@ -19,6 +20,7 @@ def graph_app(tmp_path):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'synthetic.docx', 'Built Python applications.')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         yield client, path, application
 
 
@@ -30,6 +32,7 @@ def test_graph_rejects_large_resume_or_job_without_scoring(graph_app, monkeypatc
     for source in ('x' * 12001, '\x00' + 'x' * 20000):
         with connect(path) as db:
             db.execute('UPDATE applications SET resume_text=? WHERE id=?', (source, application))
+        review_resume_mask(client, application, [])
         response = client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'screen_application'})
         assert response.status_code == 422
         assert response.json()['detail']['code'] == 'graph_matching_work_limit'
@@ -37,6 +40,7 @@ def test_graph_rejects_large_resume_or_job_without_scoring(graph_app, monkeypatc
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('Python', application))
         db.execute('UPDATE jobs SET required_skills=?,preferred_skills=? WHERE id=?',
                    (json.dumps([f'skill{i}' for i in range(21)]), '[]', 'job-backend-python'))
+    review_resume_mask(client, application, [])
     assert client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'screen_application'}).status_code == 422
     with connect(path) as db:
         assert db.execute('SELECT count(*) FROM graph_review_owners').fetchone()[0] == 0
@@ -73,6 +77,7 @@ def test_graph_scores_exact_limits_without_truncation(graph_app):
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('x' * 11993 + ' Python', application))
         db.execute('UPDATE jobs SET required_skills=?,preferred_skills=? WHERE id=?',
                    (json.dumps(['Python'] + [f'skill{i}' for i in range(19)]), '[]', 'job-backend-python'))
+    review_resume_mask(client, application, [])
     response = client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'screen_application'})
     assert response.status_code == 201
     matching = response.json()['state']['matching']
@@ -87,6 +92,7 @@ def test_graph_screens_long_resume_after_approval_without_checkpointing_text(gra
     assert 4000 < len(source) < graph_orchestrator.MAX_GRAPH_SOURCE_CHARS
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', (source, application))
+    review_resume_mask(client, application, [])
     response = client.post('/api/graph-reviews', json={'application_id': application, 'intent': 'screen_application'})
     assert response.status_code == 201, response.text
     review = response.json()
@@ -108,6 +114,7 @@ def test_graph_rejects_normalization_expansion_before_scoring(graph_app, monkeyp
     client, path, application = graph_app
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('\ufb03' * 6000, application))
+    review_resume_mask(client, application, [])
     def unexpected(*args):
         raise AssertionError('expanded input must not be scored')
     monkeypatch.setattr(graph_orchestrator, 'score_masked_resume', unexpected)
@@ -120,6 +127,7 @@ def test_full_review_survives_work_limit_without_scoring_and_resume(graph_app, m
     client, path, application = graph_app
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('x' * 12001, application))
+    review_resume_mask(client, application, [])
     def unexpected(*args):
         raise AssertionError('oversized inputs must not be scored')
     monkeypatch.setattr(graph_orchestrator, 'score_masked_resume', unexpected)
@@ -145,6 +153,7 @@ def test_unavailable_marker_becomes_stale_after_change_and_revert(graph_app, cha
     client, path, application = graph_app
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', ('x' * 12001, application))
+    review_resume_mask(client, application, [])
     created = client.post('/api/graph-reviews', json={'application_id': application})
     assert created.status_code == 201, created.text
     review_id = created.json()['id']
@@ -157,6 +166,9 @@ def test_unavailable_marker_becomes_stale_after_change_and_revert(graph_app, cha
             db.execute("UPDATE jobs SET title='temporary' WHERE id='job-backend-python'")
             db.execute("UPDATE jobs SET title=? WHERE id='job-backend-python'", (job,))
     result = client.get(f'/api/graph-reviews/{review_id}')
-    assert result.status_code == 200
-    assert result.json()['state']['matching_unavailable']['status'] == 'stale'
-    assert 'matching' not in result.json()['state']
+    if change == 'source':
+        assert result.status_code == 409
+    else:
+        assert result.status_code == 200
+        assert result.json()['state']['matching_unavailable']['status'] == 'stale'
+        assert 'matching' not in result.json()['state']

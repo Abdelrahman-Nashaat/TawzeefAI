@@ -8,6 +8,7 @@ from queue import Queue
 from types import SimpleNamespace
 
 import pytest
+from conftest import review_resume_mask
 from docx import Document
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -49,6 +50,7 @@ def test_graph_uses_bounded_model_tools_and_saves_only_trace(tmp_path, monkeypat
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'PRIVATE RESUME')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         response = client.post('/api/graph-reviews', json={'application_id': application})
         assert response.status_code == 201
         result = response.json()
@@ -71,6 +73,7 @@ def test_graph_removes_partial_state_if_session_revoked_during_model_call(tmp_pa
             hr = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'synthetic')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
 
         def revoke(messages, key):
             with connect(path) as db:
@@ -145,6 +148,7 @@ def test_failed_start_removes_owner_and_partial_checkpoints(tmp_path, monkeypatc
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()['id']
             application = db.execute("""INSERT INTO applications (candidate_id, job_id, filename, resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'Python')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         def fail(*args, **kwargs):
             raise RuntimeError('injected policy failure')
         monkeypatch.setattr(orchestrator, 'run_policy_agent', fail)
@@ -167,6 +171,7 @@ def test_graph_policy_rechecks_source_before_first_response(tmp_path, monkeypatc
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'synthetic')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         doc = client.post('/api/knowledge/documents/text', json={
             'title': 'Quasar leave', 'audience': 'hr', 'collection': 'handbook', 'text': 'Quasar leave is eleven days. private-marker',
         }).json()
@@ -196,6 +201,7 @@ def test_graph_policy_remains_available_after_restart_and_is_hidden_on_change(tm
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'synthetic')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         doc = client.post('/api/knowledge/documents/text', json={
             'title': 'Quasar leave', 'audience': 'hr', 'collection': 'handbook', 'text': 'Quasar leave is eleven days. private-marker',
         }).json()
@@ -226,6 +232,7 @@ def test_concurrent_resume_has_exactly_one_winner(tmp_path, monkeypatch):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()['id']
             application = db.execute("""INSERT INTO applications (candidate_id, job_id, filename, resume_text)
                 VALUES (?, 'job-backend-python', 'resume.docx', 'Python')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         created = client.post('/api/graph-reviews', json={'application_id': application})
         assert created.status_code == 201
         endpoint = f"/api/graph-reviews/{created.json()['id']}/resume"
@@ -292,6 +299,8 @@ def test_scheduler_respects_cancellations_conflicts_and_application_status(tmp_p
             available = slot(5, 'Eve')
             withdrawn = slot(6, 'Frank')
 
+        review_resume_mask(client, target)
+
         assert client.post(f'/api/slots/{withdrawn}/withdraw').status_code == 200
 
         def schedule():
@@ -343,6 +352,7 @@ def test_graph_review_persists_and_requires_owner_hr(tmp_path):
         assert client.post('/api/graph-reviews', json=request).status_code == 403
 
         login(client, 'hr')
+        review_resume_mask(client, application['id'])
         document = client.post('/api/knowledge/documents/text', json={
             'title': 'Quasar policy', 'audience': 'hr', 'collection': 'handbook',
             'text': 'Quasar sabbatical is eleven days. confidential-policy-marker',

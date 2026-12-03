@@ -1,6 +1,7 @@
 """An interview guide suggests questions; it does not assess candidates."""
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -21,6 +22,7 @@ def test_guide_rechecks_access_and_source_after_build(tmp_path, monkeypatch, cha
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?,'job-backend-python','synthetic.pdf','Python','submitted')""", (owner,)).lastrowid
         assert client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'}).status_code == 200
+        review_resume_mask(client, application)
         original = guide_module.guide_from_matching
 
         def concurrent_change(snapshot):
@@ -78,15 +80,19 @@ def test_hr_endpoint_uses_current_assessment_and_rejects_candidate(tmp_path, mon
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?,'job-backend-python','synthetic.pdf','Python SQL','submitted')""", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         endpoint = f'/api/applications/{application}/interview-guide'
         assert client.get(endpoint).json()['status'] == 'not_assessed'
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria',
                                 json={'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
-        evidence = client.post(f'/api/applications/{application}/rubric/evidence',
-                               json={'start': 0, 'end': 6}).json()['evidence_ref']
+        source = client.get(f'/api/applications/{application}/rubric/source').json()
+        evidence = client.post(f'/api/applications/{application}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_sha256': source['source_sha256'],
+            'expected_source_context': source['source_context'],
+        }).json()['evidence_ref']
         saved = client.post(f'/api/applications/{application}/rubric/assessment', json={'judgments': [
             {'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]},
-        ]})
+        ], 'expected_source_context': source['source_context']})
         assert saved.status_code == 201
         response = client.get(endpoint)
         assert response.status_code == 200 and response.json()['questions'][0]['evidence_refs'] == [evidence]
@@ -97,7 +103,8 @@ def test_hr_endpoint_uses_current_assessment_and_rejects_candidate(tmp_path, mon
         review_id = review.json()['id']
         with connect(path) as db:
             db.execute("UPDATE applications SET resume_text='Changed source' WHERE id=?", (application,))
-        assert client.get(endpoint).json()['status'] == 'outdated'
-        assert client.get(f'/api/graph-reviews/{review_id}').json()['state']['interview_guide']['questions'] == []
+        assert client.get(endpoint).status_code == 409
+        graph_view = client.get(f'/api/graph-reviews/{review_id}')
+        assert graph_view.status_code == 409
         assert client.post('/api/auth/login', json={'username': 'candidate', 'password': 'candidate-demo-only'}).status_code == 200
         assert client.get(endpoint).status_code == 403

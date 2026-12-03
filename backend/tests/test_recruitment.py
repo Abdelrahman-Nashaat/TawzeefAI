@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import BytesIO
 
 import pytest
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -53,6 +54,8 @@ def test_submission_screening_decision_and_audit_are_real_and_persistent(client)
     assert client.post(f"/api/applications/{app_id}/screen").status_code == 403
 
     login(client, "hr")
+    assert client.post(f"/api/applications/{app_id}/screen").status_code == 409
+    review_resume_mask(client, app_id)
     score = client.post(f"/api/applications/{app_id}/screen")
     assert score.status_code == 200
     assert score.json()["score"] == 100
@@ -61,7 +64,9 @@ def test_submission_screening_decision_and_audit_are_real_and_persistent(client)
     assert decision.json()["status"] == "advanced"
     assert client.get(f"/api/applications/{app_id}").json()["score"]["score"] == 100
     audit = client.get("/api/audit").json()
-    assert {event["action"] for event in audit} == {"submitted", "screened", "decision"}
+    assert {event["action"] for event in audit} == {
+        "submitted", "resume_mask_reviewed", "screened", "decision",
+    }
     assert all(event["application_id"] == app_id for event in audit)
 
     login(client, "candidate")
@@ -206,6 +211,7 @@ def test_identity_lines_and_email_cannot_count_as_skills_or_leak_to_audit(client
     app_id = apply(client, "Name: Python SQL\nEmail: python.sql@example.com\nNo relevant experience.").json()["id"]
     assert client.post(f"/api/applications/{app_id}/screen").status_code == 403
     login(client, "hr")
+    review_resume_mask(client, app_id)
     direct = client.post(f"/api/applications/{app_id}/screen")
     assert direct.status_code == 200
     assert direct.json()["score"] == 0
@@ -218,6 +224,7 @@ def test_workflow_uses_same_redacted_screening(client):
     login(client, "candidate")
     app_id = apply(client, "Name: Python SQL\nEmail: python.sql@example.com\nNo relevant experience.").json()["id"]
     login(client, "hr")
+    review_resume_mask(client, app_id)
     assert client.post(f"/api/workflows/{app_id}/run").status_code == 200
     score = client.get(f"/api/applications/{app_id}").json()["score"]
     assert score["score"] == 0
@@ -230,6 +237,7 @@ def test_screen_audit_keeps_summary_without_resume_snippets(client, method):
     login(client, 'candidate')
     app_id = apply(client, 'Built Python APIs for SecretSyntheticClient.').json()['id']
     login(client, 'hr')
+    review_resume_mask(client, app_id)
     endpoint = (f'/api/applications/{app_id}/screen' if method == 'direct'
                 else f'/api/workflows/{app_id}/run')
     assert client.post(endpoint).status_code == 200

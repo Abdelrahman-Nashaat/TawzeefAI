@@ -1,3 +1,4 @@
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -42,6 +43,7 @@ def test_fields_hr_graph_rechecks_source_and_checkpoint_contains_no_text(tmp_pat
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?, 'job-backend-python', 'example.docx', ?)""", (candidate, source)).lastrowid
+        review_resume_mask(client, application)
         endpoint = f'/api/applications/{application}/resume/fields'
         fields = client.get(endpoint)
         assert fields.status_code == 200
@@ -59,10 +61,8 @@ def test_fields_hr_graph_rechecks_source_and_checkpoint_contains_no_text(tmp_pat
             assert all(b'Synthetic Field Analyst' not in bytes(row[0]) for row in checkpoints + writes if row[0] is not None)
             db.execute('UPDATE applications SET resume_text=? WHERE id=?', (source + 'Projects\nProject: New\n', application))
         refreshed = client.get(f"/api/graph-reviews/{data['id']}")
-        assert refreshed.status_code == 200
-        assert refreshed.json()['state']['resume_fields']['status'] == 'stale'
-        assert 'Synthetic Field Analyst' not in str(refreshed.json()['state'].get('resume_fields'))
-        assert 'parsed' not in refreshed.json()['state']
+        assert refreshed.status_code == 409
+        assert 'Synthetic Field Analyst' not in refreshed.text
         login(client, 'candidate')
         assert client.get(endpoint).status_code == 403
         assert client.get(f"/api/graph-reviews/{data['id']}").status_code == 403

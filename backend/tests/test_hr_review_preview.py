@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -17,6 +18,7 @@ def context(tmp_path):
         with connect(path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,'job-backend-python','synthetic.pdf','Julia Smith\nPython SQL')", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         yield client, path, application
 
 
@@ -61,7 +63,11 @@ def test_change_and_revert_or_review_change_rejects_stale_reference(context, cha
             'source_sha256': view['source_sha256'], 'expected_source_revision': view['source_revision'],
             'expected_revision': view['revision'], 'spans': []}).status_code == 200
     elif change == 'evidence':
-        assert client.post(f'/api/applications/{app_id}/rubric/evidence', json={'start': 0, 'end': 5}).status_code == 201
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+        assert client.post(f'/api/applications/{app_id}/rubric/evidence', json={
+            'start': 0, 'end': 5, 'expected_source_sha256': source['source_sha256'],
+            'expected_source_context': source['source_context'],
+        }).status_code == 201
     elif change == 'criterion':
         assert client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': 'mandatory', 'label': 'Python'}).status_code == 201
     else:

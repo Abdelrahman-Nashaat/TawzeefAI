@@ -92,6 +92,7 @@ def test_refresh_conflicts_and_finalized_applications(tmp_path):
         login(client, 'candidate')
         app_id = submit(client)
         login(client, 'hr')
+        review_mask(client, app_id, [])
         latest = client.get(QUEUE).json()['items'][0]['snapshot_id']
         refresh = f'/api/applications/{app_id}/provisional-screening'
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -165,6 +166,7 @@ def test_scoring_rechecks_source_change_and_revert_without_holding_write_lock(tm
         login(client, 'candidate')
         app_id = submit(client, 'Python SQL')
         login(client, 'hr')
+        review_mask(client, app_id, [])
         item = client.get(QUEUE).json()['items'][0]
         original = queue_module.score_masked_resume
         def change_and_revert(job, source):
@@ -187,6 +189,7 @@ def test_scoring_rechecks_authorization_after_computation(tmp_path, monkeypatch)
         login(client, 'candidate')
         app_id = submit(client, 'Python SQL')
         login(client, 'hr')
+        review_mask(client, app_id, [])
         item = client.get(QUEUE).json()['items'][0]
         original = queue_module.score_masked_resume
         def revoke_during_scoring(job, source):
@@ -201,19 +204,29 @@ def test_scoring_rechecks_authorization_after_computation(tmp_path, monkeypatch)
             assert db.execute('SELECT count(*) FROM provisional_snapshots WHERE application_id=?', (app_id,)).fetchone()[0] == 1
 
 
-def test_no_redaction_and_keyset_pagination(tmp_path, monkeypatch):
+def test_unreviewed_mask_blocks_scores_and_keyset_pagination(tmp_path, monkeypatch):
     app = create_app(tmp_path / 'pages.sqlite3', seed_demo=True)
     with TestClient(app) as client:
         login(client, 'candidate')
         first = submit(client, 'Python SQL')
         login(client, 'hr')
         pending = client.get(QUEUE).json()['items'][0]
+        blocked = client.post(f'/api/applications/{first}/provisional-screening',
+                              json={'expected_snapshot_id': pending['snapshot_id']})
+        assert blocked.status_code == 409
+        assert 'mask' in blocked.json()['detail'].lower()
+        item = client.get(QUEUE).json()['items'][0]
+        assert item['automatic_masked'] is None
+        assert item['source_review_status'] == 'unreviewed'
+        assert item['recommendation'] == 'pending'
+        assert item['score'] is None
+        review_mask(client, first, [])
+        pending = client.get(QUEUE).json()['items'][0]
         assert client.post(f'/api/applications/{first}/provisional-screening',
                            json={'expected_snapshot_id': pending['snapshot_id']}).status_code == 201
         item = client.get(QUEUE).json()['items'][0]
-        assert item['automatic_masked'] is False
-        assert item['source_review_status'] == 'unreviewed'
-        assert item['recommendation'] == 'mask_review_required'
+        assert item['source_review_status'] == 'reviewed'
+        assert item['score'] is not None
         with connect(app.state.database_path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             for _ in range(54):
@@ -243,6 +256,7 @@ def test_exact_work_limits_include_the_complete_resume_and_all_skills(tmp_path):
         with connect(app.state.database_path) as db:
             db.execute('UPDATE jobs SET required_skills=?, preferred_skills=? WHERE id=?',
                        (json.dumps(['Python'] + [f'skill {i}' for i in range(19)]), '[]', JOB))
+        review_mask(client, app_id, [])
         item = client.get(QUEUE).json()['items'][0]
         result = client.post(f'/api/applications/{app_id}/provisional-screening',
                              json={'expected_snapshot_id': item['snapshot_id']})

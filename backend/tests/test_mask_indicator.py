@@ -24,9 +24,8 @@ def test_review_and_actual_mask_are_distinct(tmp_path, source, spans, expected):
                 VALUES (?, 'job-backend-python', 'synthetic.pdf', ?)''', (candidate, source)).lastrowid
         base = f'/api/applications/{application}'
         before = client.post(base + '/screen')
-        assert before.status_code == 200
-        assert before.json()['blind_screening']['masked'] == source.startswith('Name:')
-        assert 'review_status' not in before.json()['blind_screening']
+        assert before.status_code == 409
+        assert 'score' not in before.json()
         review = client.get(base + '/resume/mask').json()
         result = client.put(base + '/resume/mask', json={
             'source_sha256': review['source_sha256'], 'expected_source_revision': review['source_revision'],

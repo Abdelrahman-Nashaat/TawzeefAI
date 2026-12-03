@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from app.auth import User, require_roles
 from app.db import connect
 from app.recruitment import _require_current_role, get_application
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.rubric_admin import public_criterion, public_evidence
 
 router = APIRouter(prefix='/api')
@@ -53,6 +53,7 @@ class EvidenceBundle(BaseModel):
 def _snapshot(db, application_id: int):
     application = get_application(db, application_id)
     blind = masked_source(db, application_id)
+    require_reviewed_mask(blind)
     source = blind['text']
     criteria = [public_criterion(row) for row in db.execute(
         'SELECT * FROM rubric_criteria WHERE job_id=? ORDER BY id', (application['job_id'],))]

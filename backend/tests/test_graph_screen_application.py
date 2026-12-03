@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -17,6 +18,7 @@ def case(tmp_path):
         with connect(app.state.database_path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','synthetic.pdf','Python private-marker-xqz123','submitted')", (candidate,)).lastrowid
+        review_resume_mask(client, application)
         yield client, app.state.database_path, application
 
 
@@ -124,8 +126,12 @@ def test_changed_inputs_invalidate_review(case, mutation):
             if mutation == 'restored_screened':
                 db.execute('UPDATE applications SET score_json=NULL WHERE id=?', (application,))
     response = client.get(f"/api/graph-reviews/{data['id']}")
-    assert response.status_code == 200
-    assert response.json()['state']['screening_preview']['status'] == 'stale'
+    if mutation in ('resume', 'restored_resume'):
+        assert response.status_code == 409
+        assert 'Python private-marker-xqz123' not in response.text
+    else:
+        assert response.status_code == 200
+        assert response.json()['state']['screening_preview']['status'] == 'stale'
     response = client.post(f"/api/graph-reviews/{data['id']}/resume", json={
         'reviewed': True, 'approval_fingerprint': data['state']['action_proposal']['approval_fingerprint']})
     assert response.status_code == 409, response.text

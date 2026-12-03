@@ -23,6 +23,15 @@ NOTICE = ('Additional masking is selected by HR and may miss identifying informa
           'Review the source; this is not anonymization or proof of fairness.')
 
 
+def require_reviewed_mask(source: dict) -> None:
+    """Prevent matching until HR has explicitly reviewed the blind source."""
+    if source.get('status') != 'reviewed':
+        raise HTTPException(
+            status_code=409,
+            detail='HR must review and save the résumé identity mask before screening or matching.',
+        )
+
+
 def initialize_resume_masks(path: str | Path) -> None:
     """Install idempotent mask storage and a monotonic raw-source revision."""
     with connect(path) as db:

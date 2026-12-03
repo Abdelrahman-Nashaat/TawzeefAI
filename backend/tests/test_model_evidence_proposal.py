@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -20,8 +21,13 @@ def case(tmp_path, monkeypatch):
         with connect(app.state.database_path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','synthetic.pdf','No Python experience','submitted')", (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
-        evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={'start': 0, 'end': 20}).json()['evidence_ref']
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+        evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
+            'start': 0, 'end': 20, 'expected_source_sha256': source['source_sha256'],
+            'expected_source_context': source['source_context'],
+        }).json()['evidence_ref']
         context = client.get(f'/api/applications/{app_id}/rubric/evidence-bundle/context').json()
         payload = {'snapshot': context['snapshot'], 'confirmed': True,
                    'selections': [{'criterion_ref': criterion, 'evidence_refs': [evidence]}]}
@@ -79,6 +85,7 @@ def test_cue_in_unrelated_clause_does_not_override_model_proposal(case, monkeypa
     source = 'I used Python, but never used Java.'
     with connect(path) as db:
         db.execute('UPDATE applications SET resume_text=? WHERE id=?', (source, app_id))
+    review_resume_mask(client, app_id)
     current = client.get(f'/api/applications/{app_id}/rubric/source').json()
     evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
         'start': 0, 'end': len(source), 'expected_source_sha256': current['source_sha256'],

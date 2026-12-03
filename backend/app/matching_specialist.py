@@ -30,6 +30,18 @@ def matching_snapshot(db, application_id: int) -> tuple[str, dict]:
     """Return a digest for checkpointing and a report for authorized display."""
     application = get_application(db, application_id)
     blind = masked_source(db, application_id)
+    if blind['status'] != 'reviewed':
+        digest = hashlib.sha256(
+            b'tawzeef-mask-review-required\0' + str(application_id).encode('ascii') + b'\0'
+            + str(blind.get('source_revision', 0)).encode('ascii') + b'\0'
+            + str(blind.get('mask_revision', 0)).encode('ascii') + b'\0'
+            + str(blind.get('source_sha256', '')).encode('ascii')
+        ).hexdigest()
+        return digest, {
+            'status': 'mask_review_required',
+            'notice': 'HR must review and save the résumé identity mask before matching or publishing a score.',
+            'reviewed_fields': {'status': 'blocked', 'fields': []},
+        }
     source = blind['text']
     job = db.execute('SELECT * FROM jobs WHERE id=?', (application['job_id'],)).fetchone()
     if job is None:

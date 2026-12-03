@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -28,6 +29,7 @@ def test_hr_workflow_tracks_interview_and_offer_lifecycle(tmp_path, monkeypatch)
         endpoint = f'/api/workflows/{application}'
         assert client.get(endpoint).status_code == 403
         login('hr')
+        review_resume_mask(client, application)
         assert client.get(endpoint).json()['next_step'] == 'screen'
         assert client.post(endpoint + '/run').status_code == 200
         assert client.get(endpoint).json()['next_step'] == 'human_review'

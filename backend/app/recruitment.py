@@ -36,7 +36,7 @@ from app.document_text import (
     require_ocr_enabled,
 )
 from app.google_outbox import cancellation_block_reason
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.resume_structure import extract_skill_candidates, structure_resume
 from app.scheduling import record_hr_cancellation_notice, utc_text
 
@@ -161,6 +161,7 @@ def score_resume(job: dict, text: str) -> dict:
 
 def score_masked_resume(job: dict, source: dict) -> dict:
     """Score the selected source without applying redaction a second time."""
+    require_reviewed_mask(source)
     blind = BlindText(text=source['text'], masked=source['automatic_masked'] or source['additional_masked'])
     result = _score_blind(job, blind)
     if source['source_revision'] or source['mask_revision']:
@@ -558,6 +559,7 @@ def screen(application_id: int, request: Request, user: HR):
             job_id, owner, status = row['job_id'], row['candidate_id'], row['status']
             job = _direct_screen_job(db, job_id)
             source = masked_source(db, application_id)
+            require_reviewed_mask(source)
             revisions = _screen_input_revision(db, application_id)
         # Bound whole normalized source times distinct search alternatives. Masking
         # may expand a source, so raw file length alone is not a safe work bound.

@@ -3,6 +3,7 @@
 import json
 from io import BytesIO
 
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -79,6 +80,7 @@ def test_real_cancelled_interview_and_rejection_remain_in_history(tmp_path):
         assert application.status_code == 201
         app_id = application.json()['id']
         assert login(client, 'hr').status_code == 200
+        review_resume_mask(client, app_id)
         assert client.post(f'/api/applications/{app_id}/screen').status_code == 200
         assert client.post(f'/api/applications/{app_id}/screen').status_code == 200
         interview = client.post('/api/interviews', json={'application_id': app_id,

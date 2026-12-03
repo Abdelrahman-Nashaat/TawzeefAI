@@ -1691,11 +1691,12 @@ function renderApplicationDetail(target, application, role) {
     const screen = element("button", "outline-button", "فحص المهارات المذكورة"); screen.type = "button";
     screen.addEventListener("click", async () => {
       screen.disabled = true;
-      try { renderScore(result, await api(`/api/applications/${encodeURIComponent(application.id)}/screen`, { method: "POST" }, { errorMessages: { 422: "Screening exceeds its work limit or the job requirements are invalid. Review this application manually." } })); announce("تم تسجيل الفحص."); await loadWorkflow(workflowPanel, application.id, target, role); await loadOperations(role); }
+      try { renderScore(result, await api(`/api/applications/${encodeURIComponent(application.id)}/screen`, { method: "POST" }, { errorMessages: { 409: "راجع واحفظ قناع الهوية للسيرة الذاتية قبل الفحص. افتح مراجعة قناع الهوية أعلاه.", 422: "Screening exceeds its work limit or the job requirements are invalid. Review this application manually." } })); announce("تم تسجيل الفحص."); await loadWorkflow(workflowPanel, application.id, target, role); await loadOperations(role); }
       catch (error) { if (!isStale(error)) announce(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
       finally { screen.disabled = false; }
     });
     panel.append(screen);
+    panel.append(element("p", "subtle-note", "يجب على الموارد البشرية مراجعة قناع الهوية وحفظه قبل تسجيل أي فحص أو مقارنة.") );
     const form = element("form", "decision-form");
     const label = element("label", "", "قرار المراجع البشري");
     const select = element("select");
@@ -2101,7 +2102,7 @@ function renderWorkflow(target, state, applicationId, detailTarget, role) {
     run.addEventListener("click", async () => {
       run.disabled = true;
       try {
-        await api(`/api/workflows/${encodeURIComponent(applicationId)}/run`, { method: "POST" });
+        await api(`/api/workflows/${encodeURIComponent(applicationId)}/run`, { method: "POST" }, { errorMessages: { 409: "راجع واحفظ قناع الهوية للسيرة الذاتية قبل الفحص. افتح مراجعة قناع الهوية في تفاصيل الطلب." } });
         const updated = await api(`/api/applications/${encodeURIComponent(applicationId)}`);
         if (detailTarget.isConnected) renderApplicationDetail(detailTarget, updated, role);
         announce("تم تنفيذ الفحص وتحديث خطة الطلب.");

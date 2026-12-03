@@ -1,6 +1,7 @@
 """Reviewed evidence is saved atomically without changing assessment judgments."""
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ def case(tmp_path):
             user_id = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application_id = db.execute("""INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?,'job-backend-python','sample.txt','Python SQL','submitted')""", (user_id,)).lastrowid
+        review_resume_mask(client, application_id)
         criteria = []
         for label in ('Python', 'SQL'):
             response = client.post('/api/jobs/job-backend-python/rubric/criteria',

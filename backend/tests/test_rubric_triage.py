@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -26,6 +27,8 @@ def test_triage_is_human_review_only_and_marks_stale(tmp_path):
             ids = [db.execute('INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,?,?,?)',
                               (candidate, 'job-backend-python', 'synthetic.pdf', 'Python SQL')).lastrowid
                    for _ in range(4)]
+        for app_id in ids:
+            review_resume_mask(client, app_id)
         criteria = []
         for category in ('mandatory', 'preferred', 'experience', 'projects', 'education'):
             response = client.post('/api/jobs/job-backend-python/rubric/criteria', json={
@@ -33,11 +36,17 @@ def test_triage_is_human_review_only_and_marks_stale(tmp_path):
             assert response.status_code == 201
             criteria.append(response.json()['criterion_ref'])
         for app_id, status in zip(ids[:3], ('met', 'missing', 'unknown'), strict=True):
-            evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={'start': 0, 'end': 6}).json()['evidence_ref']
+            source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+            evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
+                'start': 0, 'end': 6, 'expected_source_sha256': source['source_sha256'],
+                'expected_source_context': source['source_context'],
+            }).json()['evidence_ref']
             judgments = [{'criterion_ref': ref, 'status': status,
                           **({'evidence_refs': [evidence]} if status != 'unknown' else {}),
                           **({'absence_review_attested': True} if status == 'missing' else {})} for ref in criteria]
-            assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={'judgments': judgments}).status_code == 201
+            assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={
+                'judgments': judgments, 'expected_source_context': source['source_context'],
+            }).status_code == 201
         result = client.get(path).json()
         assert [item['recommendation'] for item in result['items']] == [
             'threshold_not_configured', 'threshold_not_configured', 'threshold_not_configured', 'unknown']

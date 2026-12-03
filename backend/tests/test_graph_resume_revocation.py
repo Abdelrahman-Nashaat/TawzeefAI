@@ -1,3 +1,4 @@
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -16,6 +17,7 @@ def test_revocation_serializes_after_resume_transaction(tmp_path, monkeypatch):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             hr = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES(?, 'job-backend-python', 'x.docx', 'synthetic')", (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()['id']
         started, finished = threading.Event(), threading.Event()
         original = graph_orchestrator._authorize_resume
@@ -61,6 +63,7 @@ def test_session_expiry_before_resume_commit_rolls_back(tmp_path, monkeypatch):
         with connect(path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES(?, 'job-backend-python', 'x.docx', 'synthetic')", (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()['id']
         times = iter([time.time(), time.time() + 60 * 60 * 24 * 365])
         with monkeypatch.context() as patch:
@@ -81,6 +84,7 @@ def test_failed_resume_does_not_persist_partial_checkpoint_writes(tmp_path, monk
         with connect(path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES(?, 'job-backend-python', 'x.docx', 'synthetic')", (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         review = client.post('/api/graph-reviews', json={'application_id': app_id}).json()['id']
         original = SqliteSaver.put_writes
 
@@ -109,6 +113,7 @@ def test_revoked_session_does_not_resume_review(tmp_path, monkeypatch):
         with connect(path) as db:
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES(?, 'job-backend-python', 'synthetic.docx', 'synthetic')", (candidate,)).lastrowid
+        review_resume_mask(client, app_id)
         created = client.post('/api/graph-reviews', json={'application_id': app_id})
         assert created.status_code == 201
         thread_id = created.json()['id']

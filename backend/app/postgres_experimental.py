@@ -72,6 +72,7 @@ from app.recruitment import (
     score_masked_resume,
     screening_audit_details,
 )
+from app.resume_mask import require_reviewed_mask
 
 _SCHEMA = re.compile(r'^tawzeef_exp_[a-z0-9]{8,32}$')
 _SCHEMA_VERSION = 1
@@ -80,6 +81,7 @@ _SCREEN_WORKERS = BoundedSemaphore(2)
 
 def score_resume(job: dict, source: dict) -> dict:
     """Score the current masked résumé through a patchable test seam."""
+    require_reviewed_mask(source)
     return score_masked_resume(job, source)
 
 

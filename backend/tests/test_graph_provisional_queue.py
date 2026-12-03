@@ -1,5 +1,6 @@
 """Full graph reviews expose current provisional facts, never checkpointed CV text."""
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.auto_provisional import run_one
@@ -20,6 +21,7 @@ def test_full_graph_reconstructs_live_provisional_facts_and_revokes_access(tmp_p
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,'job-backend-python','synthetic.docx','Skills: Python, SQL; PRIVATE MARKER')", (candidate,)).lastrowid
             create_pending_snapshot(db, app_id, 'job-backend-python', candidate)
+        review_resume_mask(client, app_id)
         response = client.post('/api/graph-reviews', json={'application_id': app_id})
         assert response.status_code == 201, response.text
         review_id = response.json()['id']
@@ -29,12 +31,12 @@ def test_full_graph_reconstructs_live_provisional_facts_and_revokes_access(tmp_p
         assert run_one(path)
         current = client.get(f'/api/graph-reviews/{review_id}').json()['state']['provisional_screening']
         assert current['origin'] == 'system_worker' and current['current']
-        assert current['recommendation'] == 'mask_review_required'
+        assert current['recommendation'] == 'threshold_not_configured'
         assert isinstance(current['score'], int)
         assert client.put('/api/jobs/job-backend-python/provisional-threshold', json={'threshold': 99, 'expected_version': 0}).status_code == 200
         changed_threshold = client.get(f'/api/graph-reviews/{review_id}').json()['state']['provisional_screening']
         assert changed_threshold['threshold'] == 99 and changed_threshold['threshold_version'] == 1
-        assert changed_threshold['recommendation'] == 'mask_review_required'
+        assert changed_threshold['recommendation'] == 'needs_review'
         mask = client.get(f'/api/applications/{app_id}/resume/mask').json()
         assert client.put(f'/api/applications/{app_id}/resume/mask', json={'source_sha256': mask['source_sha256'], 'expected_source_revision': mask['source_revision'], 'expected_revision': mask['revision'], 'spans': []}).status_code == 200
         stale = client.get(f'/api/graph-reviews/{review_id}').json()['state']['provisional_screening']

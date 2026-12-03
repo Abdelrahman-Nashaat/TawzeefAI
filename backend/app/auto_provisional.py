@@ -114,6 +114,8 @@ def process_claim(path: str | Path, snapshot_id: int, token: str):
             if outcome is None:
                 job = _bounded_job(db, row['job_id'])
                 source = masked_source(db, application_id)
+                if source['status'] != 'reviewed':
+                    outcome = 'manual'
                 source_revisions = _source_revisions(db, application_id)
                 job_revision = _job_revision(db, row['job_id'])
                 assignment_revision = _assignment_revision(db, application_id)

@@ -69,7 +69,7 @@ from app.recruitment import (
     validate_offer_eligibility,
 )
 from app.resume_fields import resume_fields_for_display
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.resume_structure import structure_resume
 from app.scheduling import record_interview_completion, utc_text, validate_interview_completion
 from app.slot_reservations import private_slot_conflict
@@ -192,6 +192,7 @@ def _bounded_matching_inputs(db, application_id: int):
     if (len(source['text']) > MAX_GRAPH_MASKED_CHARS or
             len(normalize(source['text'])) > MAX_GRAPH_MASKED_CHARS):
         raise HTTPException(status_code=422, detail=too_large)
+    require_reviewed_mask(source)
     return row['job_id'], job, source
 
 

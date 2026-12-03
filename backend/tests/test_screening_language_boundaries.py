@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.blind import BlindText
@@ -43,6 +44,8 @@ def test_direct_and_graph_screen_distinguish_c_and_cpp(tmp_path):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             db.execute("UPDATE jobs SET required_skills=?, preferred_skills='[]' WHERE id='job-backend-python'", (json.dumps(['C']),))
             app_ids = [db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','fictional.pdf',?,'submitted')", (candidate, text)).lastrowid for text in ('Developed C++ services.', 'Developed C++ services.')]
+        for app_id in app_ids:
+            review_resume_mask(client, app_id)
         direct = client.post(f'/api/applications/{app_ids[0]}/screen')
         assert direct.status_code == 200, direct.text
         assert direct.json()['required'][0]['mentioned'] is False

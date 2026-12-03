@@ -22,6 +22,7 @@ from app.postgres_feedback import current_review
 from app.postgres_offers import present_offer, validate_offer
 from app.postgres_rubric import _source
 from app.recruitment import normalize, score_masked_resume
+from app.resume_mask import require_reviewed_mask
 from app.resume_structure import structure_resume
 from app.slots import SlotCreate
 
@@ -397,6 +398,7 @@ def _specialist_nodes(db, application_id, question, *, all_collections=False, ke
         result = {'status': 'current' if bounds else 'unavailable',
                   'range': list(bounds) if bounds else None}
         if keyword_preview:
+            require_reviewed_mask(selected_source)
             try:
                 job = {key: json.loads(row[key]) for key in ('required_skills', 'preferred_skills')}
                 if any(not isinstance(values, list) or len(values) > 20 or

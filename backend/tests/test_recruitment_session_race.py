@@ -1,6 +1,7 @@
 from io import BytesIO
 
 import pytest
+from conftest import review_resume_mask
 from docx import Document
 from fastapi.testclient import TestClient
 
@@ -49,6 +50,7 @@ def test_screen_rechecks_hr_in_write_transaction(tmp_path, monkeypatch, change):
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             application = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text,status)
                 VALUES (?, 'job-backend-python', 'test.docx', 'Synthetic Python', 'submitted')''', (candidate,)).lastrowid
+        review_resume_mask(client, application)
         original = recruitment.connect
         changed = False
 
@@ -64,8 +66,10 @@ def test_screen_rechecks_hr_in_write_transaction(tmp_path, monkeypatch, change):
             return original(database)
 
         monkeypatch.setattr(recruitment, 'connect', revoke_before_write)
+        with connect(path) as db:
+            audit_count_before = db.execute('SELECT count(*) FROM audit_events WHERE application_id=?', (application,)).fetchone()[0]
         response = client.post(f'/api/applications/{application}/screen')
         assert changed and response.status_code == (401 if change == 'revoke' else 403)
         with connect(path) as db:
             assert db.execute('SELECT score_json FROM applications WHERE id=?', (application,)).fetchone()[0] is None
-            assert db.execute('SELECT count(*) FROM audit_events WHERE application_id=?', (application,)).fetchone()[0] == 0
+            assert db.execute('SELECT count(*) FROM audit_events WHERE application_id=?', (application,)).fetchone()[0] == audit_count_before

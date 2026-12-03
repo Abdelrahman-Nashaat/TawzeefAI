@@ -6,6 +6,30 @@ from app.db import connect
 from app.scheduling import utc_text
 
 
+def review_resume_mask(client, application_id, spans=None):
+    """Perform an explicit HR mask review in API tests, then restore the caller."""
+    identity_response = client.get('/api/auth/me')
+    previous = identity_response.json() if identity_response.status_code == 200 else None
+    hr_login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+    assert hr_login.status_code == 200
+    path = f'/api/applications/{application_id}/resume/mask'
+    view = client.get(path)
+    assert view.status_code == 200, view.text
+    saved = client.put(path, json={
+        'source_sha256': view.json()['source_sha256'],
+        'expected_source_revision': view.json()['source_revision'],
+        'expected_revision': view.json()['revision'],
+        'spans': spans or [],
+    })
+    assert saved.status_code == 200, saved.text
+    if previous and previous.get('username') != 'hr' and previous.get('username') in {'candidate', 'employee'}:
+        restored = client.post('/api/auth/login', json={
+            'username': previous['username'], 'password': f"{previous['username']}-demo-only",
+        })
+        assert restored.status_code == 200
+    return saved.json()
+
+
 @pytest.fixture
 def accepted_offer():
     def prepare(client, application_id):

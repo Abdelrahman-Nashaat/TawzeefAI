@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.blind import BlindText
@@ -59,6 +60,8 @@ def test_direct_and_graph_screen_use_the_same_go_context(tmp_path):
             db.execute("UPDATE jobs SET required_skills=?, preferred_skills='[]' WHERE id='job-backend-python'", (json.dumps(['Go']),))
             ids = [db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text,status) VALUES (?,'job-backend-python','fictional.pdf',?,'submitted')", (candidate, text)).lastrowid
                    for text in ('I go to meetings.', 'Built services using Go.')]
+        for application_id in ids:
+            review_resume_mask(client, application_id)
         for application_id, expected in zip(ids, (False, True), strict=True):
             direct = client.post(f'/api/applications/{application_id}/screen')
             assert direct.status_code == 200, direct.text

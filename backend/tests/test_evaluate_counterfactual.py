@@ -41,10 +41,8 @@ def test_diagnostic_reports_a_collision_before_and_equal_after_simulated_mask(tm
     result = evaluate(fixture(tmp_path, [example()]))
     case = result['cases'][0]
     assert result['case_count'] == 1
-    assert not case['before_equal']
     assert case['after_reviewed_mask_equal']
-    assert case['variants'][0]['before']['score'] == 100
-    assert case['variants'][1]['before']['score'] == 0
+    assert all(variant['unreviewed_screen_status'] == 409 for variant in case['variants'])
     assert all(variant['after_reviewed_mask']['score'] == 0 for variant in case['variants'])
     assert all(variant['candidate_hr_endpoints'] == {'screen_status': 403, 'mask_status': 403}
                for variant in case['variants'])

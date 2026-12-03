@@ -16,7 +16,7 @@ from app.auth import COOKIE_NAME, User, require_roles, token_digest
 from app.blind import redact_resume
 from app.db import connect
 from app.recruitment import get_application
-from app.resume_mask import masked_source
+from app.resume_mask import masked_source, require_reviewed_mask
 from app.rubric import (
     WEIGHTS,
     Assessment,
@@ -314,6 +314,7 @@ def semantic_suggestions(application_id: int, request: Request, user: HR):
         application = get_application(db, application_id)
         job_id = application['job_id']
         blind = masked_source(db, application_id)
+        require_reviewed_mask(blind)
         source = blind['text']
         criteria = [public_criterion(row) for row in db.execute(
             'SELECT * FROM rubric_criteria WHERE job_id = ? ORDER BY id', (job_id,))]
@@ -367,6 +368,7 @@ def create_evidence(application_id: int, payload: EvidenceCreate, request: Reque
         db.execute('BEGIN IMMEDIATE')
         application = get_application(db, application_id)
         blind = masked_source(db, application_id)
+        require_reviewed_mask(blind)
         if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
             raise HTTPException(status_code=409, detail='Source changed; request fresh suggestions')
         if payload.expected_source_sha256 is not None:
@@ -440,7 +442,7 @@ def latest_assessment(application_id: int, request: Request, user: HR):
         except (TypeError, ValueError):
             evidence_changed = True
         return {'id': row['id'], 'actor_id': row['actor_id'], 'created_at': row['created_at'],
-                'result': result, 'outdated': legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed,
+                'result': result, 'outdated': blind['status'] != 'reviewed' or legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed,
                 'requires_absence_review': legacy_missing}
 
 
@@ -477,6 +479,7 @@ def assess(application_id: int, payload: AssessmentCreate, request: Request, use
                 'absence_review_attested': judgment.absence_review_attested if judgment else False})
         assessment = Assessment.model_validate(grouped)
         blind = masked_source(db, application_id)
+        require_reviewed_mask(blind)
         if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
             raise HTTPException(status_code=409, detail='Source changed; review again')
         evidence = db.execute('SELECT * FROM rubric_evidence WHERE application_id=?', (application_id,)).fetchall()

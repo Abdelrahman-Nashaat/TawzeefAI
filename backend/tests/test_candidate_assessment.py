@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -30,11 +31,19 @@ def scenario(tmp_path):
             response = client.post('/api/jobs/job-backend-python/rubric/criteria', json={'category': category, 'label': label})
             assert response.status_code == 201
             criteria.append(response.json()['criterion_ref'])
-        evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={'start': 0, 'end': 6}).json()['evidence_ref']
-        result = client.post(f'/api/applications/{app_id}/rubric/assessment', json={'judgments': [
-            {'criterion_ref': criteria[0], 'status': 'met', 'evidence_refs': [evidence]},
-            {'criterion_ref': criteria[1], 'status': 'unknown'},
-        ]})
+        review_resume_mask(client, app_id)
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+        evidence_response = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
+            'start': 0, 'end': 6, 'expected_source_context': source['source_context'],
+        })
+        assert evidence_response.status_code == 201, evidence_response.text
+        evidence = evidence_response.json()['evidence_ref']
+        result = client.post(f'/api/applications/{app_id}/rubric/assessment', json={
+            'expected_source_context': source['source_context'], 'judgments': [
+                {'criterion_ref': criteria[0], 'status': 'met', 'evidence_refs': [evidence]},
+                {'criterion_ref': criteria[1], 'status': 'unknown'},
+            ],
+        })
         assert result.status_code == 201
         yield client, app.state.database_path, app_id, other_id
 
@@ -86,7 +95,10 @@ def test_changes_hide_release_and_reject_old_preview(scenario, mutation):
     client, path, app_id, _ = scenario
     publication_path, _, payload = release(client, app_id)
     if mutation == 'new_assessment':
-        assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={'judgments': []}).status_code == 201
+        source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+        assert client.post(f'/api/applications/{app_id}/rubric/assessment', json={
+            'expected_source_context': source['source_context'], 'judgments': [],
+        }).status_code == 201
     else:
         with connect(path) as db:
             if mutation == 'resume':
@@ -143,11 +155,11 @@ def test_changed_then_reverted_input_requires_a_new_preview(scenario, mutation):
             db.execute('UPDATE rubric_evidence SET excerpt=? WHERE id=?', ('changed', row['id']))
             db.execute('UPDATE rubric_evidence SET excerpt=? WHERE id=?', (row['excerpt'], row['id']))
     assert client.put(publication_path, json=payload).status_code == 409
-    refreshed = client.get(publication_path).json()
+    refreshed_response = client.get(publication_path)
     if mutation == 'resume':
-        assert refreshed['status'] == 'outdated'
-        assert refreshed['snapshot_digest'] is None
+        assert refreshed_response.status_code == 409
     else:
+        refreshed = refreshed_response.json()
         assert refreshed['status'] == 'current'
         assert refreshed['snapshot_digest'] != payload['snapshot_digest']
     login(client, 'candidate')

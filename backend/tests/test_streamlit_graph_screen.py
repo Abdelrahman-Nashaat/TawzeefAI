@@ -56,6 +56,13 @@ def test_graph_screen_review_real_api(tmp_path, scenario):
                     source = 'Built Python' + ' ' * 260 + 'Flask'
                     db.execute("UPDATE jobs SET required_skills=?,preferred_skills='[]' WHERE id='job-backend-python'", (json.dumps([skill]),))
                 app_id = db.execute("INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,'job-backend-python','synthetic.pdf',?)", (candidate, source)).lastrowid
+            mask = hr.request('GET', f'/api/applications/{app_id}/resume/mask')
+            hr.request('PUT', f'/api/applications/{app_id}/resume/mask', json={
+                'source_sha256': mask['source_sha256'],
+                'expected_source_revision': mask['source_revision'],
+                'expected_revision': mask['revision'],
+                'spans': [],
+            })
             ui = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'streamlit_app.py'), default_timeout=60)
             ui.session_state['local_api'] = hr
             ui.session_state['current_user'] = user

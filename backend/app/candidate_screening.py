@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth import User, require_roles
 from app.db import connect
 from app.matching_specialist import matching_snapshot
-from app.recruitment import _require_current_role, score_masked_resume
+from app.recruitment import _require_current_role, score_resume
 from app.resume_mask import masked_source
 
 router = APIRouter(prefix='/api')
@@ -190,7 +190,9 @@ def candidate_screening(application_id: int, request: Request, user: Candidate):
     if not _preview_workers.acquire(blocking=False):
         raise HTTPException(status_code=503, detail='Preview is busy; retry shortly.')
     try:
-        result = score_masked_resume(job, source)
+        # This preview belongs to the applicant who submitted the résumé. It
+        # is not HR screening; HR scoring paths require a reviewed identity mask.
+        result = score_resume(job, source['text'])
     finally:
         _preview_workers.release()
     with connect(request.app.state.database_path) as db:

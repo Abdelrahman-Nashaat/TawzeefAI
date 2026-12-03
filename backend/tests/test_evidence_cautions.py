@@ -1,5 +1,6 @@
 """Cautions identify exact source text and never change human assessments."""
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -30,14 +31,19 @@ def test_reviewed_evidence_cues_do_not_change_score_or_reveal_hr_assessment(tmp_
             candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             app_id = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text)
                 VALUES (?,'job-backend-python','synthetic.docx',?)''', (candidate, source)).lastrowid
+        review_resume_mask(client, app_id)
+        source_context = client.get(f'/api/applications/{app_id}/rubric/source').json()
         criterion = client.post('/api/jobs/job-backend-python/rubric/criteria', json={
             'category': 'mandatory', 'label': 'Python'}).json()['criterion_ref']
         excerpt = 'I have no Python experience.'
         start = source.index(excerpt)
         evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
-            'start': start, 'end': start + len(excerpt)}).json()['evidence_ref']
+            'start': start, 'end': start + len(excerpt),
+            'expected_source_sha256': source_context['source_sha256'],
+            'expected_source_context': source_context['source_context']}).json()['evidence_ref']
         assessment = client.post(f'/api/applications/{app_id}/rubric/assessment', json={
-            'judgments': [{'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]}]})
+            'judgments': [{'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence]}],
+            'expected_source_context': source_context['source_context']})
         assert assessment.status_code == 201
         review = client.post('/api/graph-reviews', json={'application_id': app_id})
         assert review.status_code == 201

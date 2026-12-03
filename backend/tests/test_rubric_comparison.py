@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -75,6 +76,8 @@ def test_comparison_is_authorized_uncertainty_aware_and_ignores_outdated(tmp_pat
             ids = [db.execute('INSERT INTO applications (candidate_id,job_id,filename,resume_text) VALUES (?,?,?,?)',
                               (candidate, 'job-backend-python', 'synthetic.docx', 'Python SQL')).lastrowid
                    for _ in range(4)]
+        for app_id in ids:
+            review_resume_mask(client, app_id)
         login(client, 'employee')
         assert client.get(path).status_code == 403
         login(client, 'hr')
@@ -87,7 +90,11 @@ def test_comparison_is_authorized_uncertainty_aware_and_ignores_outdated(tmp_pat
             assert response.status_code == 201
             criteria.append(response.json()['criterion_ref'])
         for app_id, status in zip(ids[:3], ('met', 'missing', 'unknown'), strict=True):
-            evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={'start': 0, 'end': 6})
+            source = client.get(f'/api/applications/{app_id}/rubric/source').json()
+            evidence = client.post(f'/api/applications/{app_id}/rubric/evidence', json={
+                'start': 0, 'end': 6, 'expected_source_sha256': source['source_sha256'],
+                'expected_source_context': source['source_context'],
+            })
             assert evidence.status_code == 201
             ref = evidence.json()['evidence_ref']
             judgments = []
@@ -98,7 +105,9 @@ def test_comparison_is_authorized_uncertainty_aware_and_ignores_outdated(tmp_pat
                 if status == 'missing':
                     judgment['absence_review_attested'] = True
                 judgments.append(judgment)
-            result = client.post(f'/api/applications/{app_id}/rubric/assessment', json={'judgments': judgments})
+            result = client.post(f'/api/applications/{app_id}/rubric/assessment', json={
+                'judgments': judgments, 'expected_source_context': source['source_context'],
+            })
             assert result.status_code == 201
         response = client.get(path)
         assert response.status_code == 200
