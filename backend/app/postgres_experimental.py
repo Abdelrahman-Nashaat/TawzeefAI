@@ -11,7 +11,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager, contextmanager
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path, PurePath
 from threading import BoundedSemaphore
 from typing import Annotated
@@ -345,6 +345,107 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                 raise HTTPException(status_code=403, detail='Content management access required')
         elif role and actor['role'] != role:
             raise HTTPException(status_code=403, detail='Access denied')
+
+    @app.get('/api/dashboard/screenings/daily')
+    def dashboard_daily_screenings(request: Request, user: Annotated[User, Depends(authenticate)],
+                                   days: int = 30, end_date: date | None = None):
+        """Count retained applications and screening events by UTC calendar day."""
+        if days < 1 or days > 90:
+            raise HTTPException(status_code=422, detail='days must be between 1 and 90')
+        end = end_date or datetime.now(UTC).date()
+        try:
+            start = end - timedelta(days=days - 1)
+        except OverflowError:
+            raise HTTPException(status_code=422, detail='Date range is outside the supported calendar.') from None
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            rows = db.execute("""SELECT substring(e.created_at,1,10) AS day,
+                       COUNT(*) AS events, COUNT(DISTINCT e.application_id) AS applications
+                FROM audit_events e JOIN applications a ON a.id=e.application_id
+                WHERE e.action='screened' AND substring(e.created_at,1,10) BETWEEN %s AND %s
+                GROUP BY substring(e.created_at,1,10) ORDER BY day""",
+                              (start.isoformat(), end.isoformat())).fetchall()
+            authorize_locked(db, request, user, 'hr')
+        counts = {row['day']: (row['events'], row['applications']) for row in rows}
+        result = []
+        for offset in range(days):
+            day = (start + timedelta(days=offset)).isoformat()
+            events, applications = counts.get(day, (0, 0))
+            result.append({'date': day, 'screening_events': events, 'applications_screened': applications})
+        return {'timezone': 'UTC', 'start_date': start.isoformat(), 'end_date': end.isoformat(),
+                'definition': ('Recorded screened audit events for retained applications, by UTC day. '
+                               'Repeated screenings count as separate events, but each application counts once per day. '
+                               'This is screening activity, not a measure of HR decisions or applicant quality.'),
+                'days': result}
+
+    @app.get('/api/dashboard')
+    def dashboard_summary(request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Summarize retained application status, milestones, and time to hire."""
+        actions = ('screened', 'interview_scheduled', 'interview_completed', 'interview_cancelled',
+                   'offer_presented', 'offer_accepted', 'offer_declined', 'offer_withdrawn')
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            apps = db.execute('SELECT id,status,created_at FROM applications').fetchall()
+            screenings = db.execute("SELECT COUNT(*) AS n FROM audit_events WHERE action='screened'").fetchone()['n']
+            decisions = db.execute("SELECT application_id,details,created_at FROM audit_events "
+                                   "WHERE action='decision' ORDER BY id DESC").fetchall()
+            milestone_events = db.execute(
+                "SELECT application_id,action,details FROM audit_events WHERE action = ANY(%s)",
+                (list(actions),)).fetchall()
+            authorize_locked(db, request, user, 'hr')
+
+        retained = {row['id'] for row in apps}
+        milestones = {name: set() for name in (*actions, 'advanced', 'hired', 'rejected')}
+        hire_times = {}
+        for event in decisions:
+            app_id = event['application_id']
+            if app_id not in retained:
+                continue
+            try:
+                detail = json.loads(event['details'])
+                decision = detail.get('decision') if isinstance(detail, dict) else None
+            except (TypeError, ValueError):
+                continue
+            label = {'advance': 'advanced', 'hire': 'hired', 'reject': 'rejected'}.get(decision)
+            if label:
+                milestones[label].add(app_id)
+            if decision == 'hire':
+                hire_times.setdefault(app_id, event['created_at'])
+        for event in milestone_events:
+            if event['application_id'] in retained:
+                milestones[event['action']].add(event['application_id'])
+        by_status = {}
+        elapsed = []
+        for app in apps:
+            by_status[app['status']] = by_status.get(app['status'], 0) + 1
+            if app['status'] == 'hired' and app['id'] in hire_times:
+                try:
+                    days_elapsed = (datetime.fromisoformat(hire_times[app['id']]) -
+                                    datetime.fromisoformat(app['created_at'])).total_seconds() / 86400
+                    if days_elapsed >= 0:
+                        elapsed.append(days_elapsed)
+                except (ValueError, TypeError, OverflowError):
+                    continue
+        return {
+            'applications_total': len(apps),
+            'screening_events': screenings,
+            'pipeline': [{'status': status, 'count': count} for status, count in sorted(by_status.items())],
+            'recorded_milestones': [
+                {'stage': 'received', 'count': len(apps)},
+                *[{'stage': name, 'count': len(milestones[name])} for name in
+                  ('screened', 'advanced', 'interview_scheduled', 'interview_completed', 'offer_presented', 'hired')],
+            ],
+            'recorded_outcomes': [{'outcome': name, 'count': len(milestones[name])} for name in
+                                  ('interview_cancelled', 'offer_accepted', 'offer_declined', 'offer_withdrawn', 'rejected')],
+            'time_to_hire': {
+                'average_days': round(sum(elapsed) / len(elapsed), 2) if elapsed else None,
+                'count': len(elapsed),
+                'definition': 'Days from application submission to latest recorded hire decision for currently hired applications; invalid or negative durations excluded.',
+            },
+            'calendar': 'local-only',
+        }
 
     @app.get('/api/dashboard/jobs')
     def dashboard_jobs(request: Request, user: Annotated[User, Depends(authenticate)]):

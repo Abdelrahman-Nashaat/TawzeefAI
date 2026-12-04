@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 4 December 2026
 
-The current source returns 121 SQLite operations and 103 PostgreSQL-demo
-operations. Fifty-one operation pairs have the same method and path; 70
+The current source returns 121 SQLite operations and 105 PostgreSQL-demo
+operations. Fifty-three operation pairs have the same method and path; 68
 SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -32,7 +32,9 @@ candidate who owns the application. `GET /api/applications/{application_id}/cand
 only current HR-published feedback after verifying the review, source digest,
 and candidate ownership. Category scores and selected résumé excerpts remain
 hidden unless HR separately opts to share them; earlier publications default
-to hidden details. Some remaining differences are
+to hidden details. It also now exposes the HR-only `GET /api/dashboard` summary
+and `GET /api/dashboard/screenings/daily` time series with repeatable-read
+snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
 
