@@ -11,11 +11,15 @@ This runbook follows the seven demo beats on slide 15 of the capstone presentati
 5. For retrieval-only mode, show the retrieved citations as suggestions and label the step accordingly. Never describe that fallback as a generated answer.
 6. Keep external Google delivery disabled for this rehearsal. Local interview booking is sufficient; do not send email or create Calendar events during the timed run.
 
+### Retrieval-only behavior observed in rehearsal
+
+On the synthetic handbook query “How far in advance should an employee request annual leave?”, the PostgreSQL API returned `mode=extractive`, `answer=null`, and lexical source excerpts from pages 1 and 10. With experimental hybrid retrieval enabled, it also returned page 2 (“Sick leave”) as an unverified semantic suggestion. That extra suggestion is not evidence for the annual-leave question. For this query, keep hybrid retrieval off or explicitly label every returned passage as an unverified suggestion; do not present the extra passage as an answer. A generated, cited response requires the separate provider-enabled configuration above.
+
 ## Timed sequence
 
 | Time | Presenter action | Evidence to show |
 | --- | --- | --- |
-| 0:00-0:50 | Sign in as `employee`, ask one question answered by the fictional handbook. | Answer mode is clear; show the source title, excerpt, and page citation. If only retrieval suggestions are available, say so. |
+| 0:00-0:50 | Sign in as `employee` and ask a question grounded in the fictional handbook. | State whether the app generated an answer or returned retrieval suggestions. Show the source title, excerpt, and page citation. |
 | 0:50-1:40 | Sign in as `candidate`, upload `candidate-a.pdf` for the Python Backend Developer role. Repeat with `candidate2` and `candidate-b.pdf`. | Each account sees only its own application. Show that the résumé was accepted and the HR review is still pending. |
 | 1:40-3:20 | Sign in as `hr`. Review the identity mask for each application, save the review, run the provisional screen, then record evidence-based rubric assessments. Share a short explanation with each candidate. | Mask status and provisional evidence are visible to HR. The candidate sees only the published score range and explanation after HR shares them; the private rubric and résumé excerpts are not released. |
 | 3:20-4:05 | Compare the two applications for the same job. Decide whether to advance based on the evidence shown. | Show the comparison and the explicit HR decision. Treat unknown evidence as unknown; do not infer ability or protected traits. |
