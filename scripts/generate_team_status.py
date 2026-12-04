@@ -139,7 +139,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     metrics = [
         ("5-stage", "resumable review graph"),
-        ("30 / 30", "bilingual source and page checks"),
+        ("1,560", "backend tests passed in CI"),
         ("22 / 22", "synthetic access checks"),
         ("6 gates", "open completion items"),
     ]
@@ -159,6 +159,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
         "Scheduling and agent workflow: Local booking and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, dashboards, account admin, and optional Google integrations.",
+        "Account-administrator content access: Administrators can manage jobs and handbook/job-description documents in both app modes. Candidate records and HR-only historical-pattern documents remain restricted.",
         "Bilingual interface: Candidate labels and footer were checked in both languages. New HR translations cover batch scheduling, controls, metrics, inboxes, audit filters, and notices; browser recheck remains open.",
         "Bias mitigation brief: The name-associated gender risk, reviewed-mask control, four-pair synthetic counterfactual result, and limits of that evidence are documented.",
         "Dataset due diligence: The suggested public sources are identified and their host metadata reviewed; unlicensed or privacy-sensitive résumé collections remain excluded in favor of synthetic fixtures.",
@@ -175,11 +176,11 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 47372383958 passed on 333e3b2: Ruff, Docker hardening, and 1,558 backend tests (13 skipped), including PostgreSQL batch-slot safeguards.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Run 47382576141 passed on 6a138b1: Ruff, PostgreSQL-backed full suite (1,560 passed, 13 skipped, 1 warning), and Docker hardening smoke.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
-        ("API access matrix", "22/22 synthetic checks passed. Dashboard returned 200 for HR, 403 for candidate/employee, and 401 anonymously; the targeted suite passed 4/4.", "No finite route sample proves zero leaks."),
+        ("Role and content permissions", "22/22 synthetic access checks passed. The new administrator path creates jobs and manages handbook documents; ordinary employees are denied, candidate records remain forbidden, and HR-only historical documents stay hidden.", "The added account-administrator feature passed in CI; these checks do not prove zero leaks across every route."),
         ("Representative role and counterfactual", "13 fictional profiles were compared with a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Prior smoke: 10/10 draft pair orderings and one identity counterfactual passed.", "Labels are unreviewed; this is not an official employer rubric or independent HR ranking."),
         ("Policy Q&A and local reranker", "Primary SQLite employee API returned an extractive annual-leave passage cited as [pol-leave] and abstained on an unsupported leave-day count. A separate synthetic Groq smoke returned a cited answer; the local reranker ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Two synthetic API questions do not establish overall answer quality. Generated-answer correctness, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
