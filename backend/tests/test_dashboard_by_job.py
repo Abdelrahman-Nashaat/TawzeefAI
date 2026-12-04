@@ -1,4 +1,4 @@
-"""Job-level dashboard metrics use recorded events and enforce HR access."""
+"""Dashboard metrics use recorded events and enforce current HR access."""
 
 import json
 from contextlib import contextmanager
@@ -113,20 +113,21 @@ def test_job_metrics_use_one_database_snapshot(tmp_path, monkeypatch):
             assert db.execute('SELECT count(*) FROM applications').fetchone()[0] == 1
 
 
-def test_job_metrics_recheck_hr_session_before_return(tmp_path, monkeypatch):
+def test_dashboard_metrics_recheck_hr_session_before_return(tmp_path, monkeypatch):
     from app import dashboard as module
 
     with TestClient(create_app(tmp_path / 'revoked.sqlite3', seed_demo=True)) as client:
         login(client, 'hr')
         original = module._require_current_role
-        calls = 0
+        for endpoint in ('/api/dashboard/jobs', '/api/dashboard'):
+            calls = 0
 
-        def check(*args):
-            nonlocal calls
-            calls += 1
-            if calls == 2:
-                raise HTTPException(status_code=401, detail='Session expired')
-            return original(*args)
+            def check(*args):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise HTTPException(status_code=401, detail='Session expired')
+                return original(*args)
 
-        monkeypatch.setattr(module, '_require_current_role', check)
-        assert client.get('/api/dashboard/jobs').status_code == 401
+            monkeypatch.setattr(module, '_require_current_role', check)
+            assert client.get(endpoint).status_code == 401
