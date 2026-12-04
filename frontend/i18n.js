@@ -356,6 +356,7 @@
     "تم سحب ملاحظات المرشح.": "Candidate feedback retracted.",
     "نطاق تقييم الموارد البشرية: ${lower} - ${upper}": "HR assessment range: ${lower} - ${upper}",
     "تقييم راجعته الموارد البشرية؛ الدرجات لا تتحقق من المؤهلات ولا تحدد قرار التوظيف.": "HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.",
+    "هذا ملخص راجعته الموارد البشرية للأدلة المتاحة، وليس تحققًا من القدرة أو قرار توظيف. الدرجات لا تثبت المؤهلات؛ والدرجة غير المعروفة تعني عدم كفاية الأدلة.": "This is an HR-reviewed summary of available evidence, not verified ability or a hiring decision. Scores do not establish qualifications; an unknown score indicates insufficient evidence.",
     "معاينة حالية لذكر الكلمات، وليست فحص الموارد البشرية المحفوظ أو تحققًا من الخبرة أو قرار توظيف. إخفاء النفي والبيانات الشخصية غير كامل. الحدود: 4000 حرف للسيرة و20 مهارة بحد أقصى 80 حرفًا لكل منها.": "Current keyword-mention preview, not the saved HR screening, a verification of experience, or a hiring decision. Negation and personal-data redaction are imperfect. Preview limits: 4,000 resume characters and 20 job skills of up to 80 characters each.",
     "لم تتم مشاركة ملاحظات حالية.": "No current feedback has been shared.",
     "المرحلة الحالية:": "Current stage:",

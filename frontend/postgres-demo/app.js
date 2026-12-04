@@ -397,6 +397,7 @@ async function showRubric(application, container) {
         const feedback = element("textarea"); feedback.required = true; feedback.maxLength = 2000;
         feedbackLabel.append(feedback);
         const detailLabel = element("label", "Also share category scores and selected evidence");
+        detailLabel.className = "inline-checkbox";
         const includeDetails = element("input"); includeDetails.type = "checkbox"; detailLabel.prepend(includeDetails);
         const share = element("button", "Share explanation and score range"); share.type = "submit";
         feedbackForm.append(element("p", "Review your explanation before sharing it with the candidate. Private rubric judgments and CV excerpts stay hidden unless the optional box is checked."), detailLabel, feedbackLabel, share);
@@ -446,6 +447,7 @@ async function manageFeedback(application, container) {
     const form = element("form"); const label = element("label", "Candidate-facing explanation ");
     const explanation = element("textarea"); explanation.required = true; explanation.maxLength = 2000; label.append(explanation);
     const detailLabel = element("label", "Also share category scores and selected evidence");
+    detailLabel.className = "inline-checkbox";
     const includeDetails = element("input"); includeDetails.type = "checkbox"; detailLabel.prepend(includeDetails);
     const submit = element("button", "Share feedback"); submit.type = "submit"; form.append(label, submit);
     form.prepend(detailLabel, element("p", "Private rubric judgments and CV excerpts stay hidden unless the optional box is checked."));
