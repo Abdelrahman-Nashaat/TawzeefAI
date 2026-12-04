@@ -5,6 +5,7 @@ let user = null;
 let noticeCursor = null;
 let submissionCursor = null;
 let withdrawalCursor = null;
+let currentInterviews = [];
 let sessionGeneration = 0;
 let jobRevision = null;
 let conversationId = null;
@@ -98,6 +99,7 @@ function signedOut() {
   withdrawalCursor = null;
   conversationId = null;
   conversationGeneration++;
+  currentInterviews = [];
   $("more-submissions").hidden = true;
   $("workspace").hidden = true;
   $("login-panel").hidden = false;
@@ -158,7 +160,10 @@ function button(text, work) {
   return node;
 }
 
-function date(value) { return new Date(value).toLocaleString(); }
+function date(value) {
+  const locale = window.TawzeefAI18n?.language === "ar" ? "ar-EG" : "en-US";
+  return new Date(value).toLocaleString(locale);
+}
 
 async function showSlots(application, container) {
   const generation = sessionGeneration;
@@ -1222,6 +1227,7 @@ function cancellationEmailControls(interview) {
 }
 
 function renderInterviews(interviews) {
+  currentInterviews = interviews;
   const target = $("interviews"); target.replaceChildren();
   if (!interviews.length) target.append(element("p", "No interviews yet."));
   for (const interview of interviews) {
@@ -1259,6 +1265,10 @@ function renderInterviews(interviews) {
   }
 }
 
+document.addEventListener("tawzeefai-language-changed", () => {
+  if (user) renderInterviews(currentInterviews);
+});
+
 async function loadNotices(append = false) {
   const generation = sessionGeneration;
   const base = user.role === "hr" ? "/api/hr/interview-cancellations" : "/api/candidate/interview-cancellations";
@@ -1293,7 +1303,11 @@ async function loadSubmissionNotices(append = false) {
   if (!append && !data.items.length) target.append(element("p", "No new application notices."));
   for (const item of data.items) {
     const card = element("article");
-    card.append(element("p", `Application ${item.application_id}, job ${item.current_job_id} (${localizedStatus(item.current_status)}): ${item.is_read ? "Read" : "Unread"}`));
+    const summary = element("p");
+    summary.append(element("span", `Application ${item.application_id}, job ${item.current_job_id}`),
+      element("span", " ("), element("span", item.current_status),
+      element("span", "): "), element("span", item.is_read ? "Read" : "Unread"));
+    card.append(summary);
     if (!item.is_read) card.append(button("Mark read", async () => {
       const current = sessionGeneration;
       await api(`/api/hr/notifications/${item.id}/read`, {method: "POST"});

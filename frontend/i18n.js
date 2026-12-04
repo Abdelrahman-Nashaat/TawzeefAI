@@ -65,6 +65,8 @@
     "أدخل معرّف طلب صحيحًا ووقتَي البداية والنهاية في كل صف.": "Enter a valid application ID and start/end times in every row.",
     "تمت الموافقة على الدفعة وإتاحة المواعيد. لم يُرسل بريد إلكتروني أو دعوة تقويم.": "Approved batch released. No email or calendar invitation was sent.",
     "الطلب ${application_id} (المرشح ${candidate_id}): ${start_at} – ${end_at} | ${interviewer}": "Application ${application_id} (candidate ${candidate_id}): ${start_at} – ${end_at} | ${interviewer}",
+    "الطلب ${application_id}، الوظيفة ${job_id}": "Application ${application_id}, job ${job_id}",
+    "المقابلة للطلب ${application_id}: ${start} - ${end} | ${interviewer}": "Application ${application_id}: ${start} - ${end} | ${interviewer}",
     "لوحة التوظيف": "Recruitment dashboard",
     "حالة الطلبات الحالية ونشاط الفحص المسجل ومدة التوظيف.": "Current application status, recorded screening activity, and time to hire.",
     "حالة الطلبات الحالية ونشاط الفحص المسجل ومدة التوظيف. يظهر حجم الفحص اليومي بتوقيت UTC خلال آخر 30 يومًا.": "Current application status, recorded screening activity, and time to hire. Daily screening volume is shown in UTC for the last 30 days.",
@@ -1160,6 +1162,7 @@
     "مساعد أدوات القراءة: ${status}.": "Read-only tools assistant: ${status}.",
     "الأدوات المستخدمة: ${tool_trace}.": "Tools used: ${tool_trace}.",
     "الحالة: ${status}.": "Status: ${status}.",
+    "الحالة: ${status}": "Status: ${status}",
     "الحالة الحالية للطلب: ${status}": "Current application status: ${status}",
     "الحالة: ${claim_status}": "Status: ${claim_status}",
     "الملف: ${document.filename}": "File: ${document.filename}",
@@ -1350,15 +1353,18 @@
     "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها.": "Local testing uses only knowledge documents added by HR; it excludes published jobs and samples. Collection, job, and section filters apply only to hybrid search, not standard answers or conversations. Selecting a job hides documents that are not linked to it. Section filtering requires an exact section name in newly uploaded DOCX files with Word headings; sources without known sections are excluded. Excerpts may not support the question and are not verified answers.",
   };
 
-  const reverseTranslations = new Map(Object.entries(translations).map(([source, target]) => [target, source]));
-  const templateTranslations = Object.entries(translations)
+  const normalizedTranslations = new Map(Object.entries(translations)
+    .map(([source, target]) => [source.trim(), target.trim()]));
+  const reverseTranslations = new Map([...normalizedTranslations]
+    .map(([source, target]) => [target, source]));
+  const templateTranslations = [...normalizedTranslations]
     .filter(([source]) => source.includes("${"))
     .map(([source, target]) => {
       const parts = source.split(/(\$\{[^}]+\})/u);
       const pattern = new RegExp(`^${parts.map((part) => part.startsWith("${") ? "([\\s\\S]*?)" : escapeRegExp(part)).join("")}$`, "u");
       return {pattern, target};
     });
-  const reverseTemplateTranslations = Object.entries(translations)
+  const reverseTemplateTranslations = [...normalizedTranslations]
     .filter(([, target]) => target.includes("${"))
     .map(([source, target]) => {
       const parts = target.split(/(\$\{[^}]+\})/u);
@@ -1389,7 +1395,7 @@
   }
 
   function translateValue(value) {
-    const exact = translations[value.trim()];
+    const exact = normalizedTranslations.get(value.trim());
     if (exact) return exact;
     const requiredSkills = value.trim().match(/^المهارات المطلوبة:\s*(.*)$/u);
     if (requiredSkills) return `Required skills: ${requiredSkills[1].replace(/،\s*/gu, ", ")}`;
@@ -1399,7 +1405,7 @@
       let index = 1;
       return target.replace(/\$\{[^}]+\}/gu, () => {
         const captured = match[index++] || "";
-        const translated = translations[captured.trim()];
+        const translated = normalizedTranslations.get(captured.trim());
         return translated ? preserveWhitespace(captured, translated) : captured;
       });
     }
@@ -1525,6 +1531,7 @@
         updateLanguageMetadata();
         translateTree(document.body);
         updateToggle();
+        document.dispatchEvent(new CustomEvent("tawzeefai-language-changed", {detail: {language}}));
       });
       document.body.append(button);
     }
