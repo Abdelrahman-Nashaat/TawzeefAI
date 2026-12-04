@@ -23,7 +23,7 @@ class Publication(BaseModel):
     explanation: str = Field(min_length=1, max_length=2000)
 
 
-def current_review(db, application_id, event_id, digest):
+def current_review_record(db, application_id, event_id, digest):
     row = db.execute('''SELECT h.review_json,h.source_digest,h.reviewer_id,
         e.details,e.action,e.actor_id,e.application_id AS audit_application
         FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id
@@ -46,9 +46,14 @@ def current_review(db, application_id, event_id, digest):
             return None
         lower = sum(WEIGHTS[i.category] * i.score for i in items if i.score is not None) / 100
         upper = lower + sum(WEIGHTS[i.category] for i in items if i.score is None)
-        return lower, upper
+        return {'lower': lower, 'upper': upper, 'items': items}
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
+
+
+def current_review(db, application_id, event_id, digest):
+    record = current_review_record(db, application_id, event_id, digest)
+    return (record['lower'], record['upper']) if record else None
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
@@ -101,6 +106,51 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 return {'status': 'unavailable'}
             return {'status': 'current', 'lower': bounds[0], 'upper': bounds[1], 'explanation': feedback['explanation'],
                     'notice': 'HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.'}
+
+    @app.get('/api/applications/{application_id}/candidate-assessment')
+    def candidate_assessment(application_id: int, request: Request,
+                             user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'candidate')
+            if not db.execute('SELECT id FROM applications WHERE id=%s AND candidate_id=%s FOR SHARE',
+                              (application_id, user.id)).fetchone():
+                raise HTTPException(status_code=404, detail='Application not found')
+            feedback = db.execute('''SELECT assessment_event_id,source_digest,explanation
+                FROM candidate_rubric_feedback WHERE application_id=%s AND recipient_id=%s FOR SHARE''',
+                (application_id, user.id)).fetchone()
+            if feedback is None:
+                authorize_locked(db, request, user, 'candidate')
+                return {'status': 'unavailable'}
+            try:
+                _, masked, digest, _ = _source(db, application_id)
+            except HTTPException as error:
+                if error.status_code not in (409, 422):
+                    raise
+                authorize_locked(db, request, user, 'candidate')
+                return {'status': 'unavailable'}
+            if feedback['source_digest'] != digest:
+                authorize_locked(db, request, user, 'candidate')
+                return {'status': 'unavailable'}
+            review = current_review_record(db, application_id, feedback['assessment_event_id'], digest)
+            if review is None:
+                authorize_locked(db, request, user, 'candidate')
+                return {'status': 'unavailable'}
+            categories = []
+            for item in review['items']:
+                excerpt = None
+                if item.score is not None:
+                    if item.end > len(masked) or not masked[item.start:item.end].strip():
+                        authorize_locked(db, request, user, 'candidate')
+                        return {'status': 'unavailable'}
+                    excerpt = masked[item.start:item.end]
+                categories.append({'category': item.category, 'weight': WEIGHTS[item.category],
+                                   'reviewer_score': item.score, 'evidence': excerpt})
+            authorize_locked(db, request, user, 'candidate')
+            return {'status': 'current',
+                    'bounds': {'minimum': review['lower'], 'maximum': review['upper']},
+                    'categories': categories, 'explanation': feedback['explanation'],
+                    'notice': 'This is an HR-reviewed summary of available evidence, not verified ability or a hiring decision. '
+                              'Scores do not establish qualifications; an unknown score indicates insufficient evidence.'}
 
     @app.delete('/api/applications/{application_id}/candidate-feedback')
     def retract(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):

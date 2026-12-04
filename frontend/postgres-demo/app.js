@@ -501,14 +501,49 @@ function renderApplications(applications, jobs) {
         progress.textContent = `${window.TawzeefAI18n?.translate("Current stage:") || "Current stage:"} ${localizedStatus(result.stage)}`;
       }), progress);
       const feedback = element("div");
-      card.append(button("View HR feedback", async () => {
+      card.append(button("View published assessment", async () => {
         const generation = sessionGeneration;
-        const result = await api(`/api/applications/${application.id}/candidate-feedback`);
+        const result = await api(`/api/applications/${application.id}/candidate-assessment`);
         ensureCurrent(generation);
         if (result.status !== "current") { feedback.replaceChildren(element("p", window.TawzeefAI18n?.translate("No current feedback has been shared.") || "No current feedback has been shared.")); return; }
-        feedback.replaceChildren(element("p", window.TawzeefAI18n?.translate(`HR assessment range: ${result.lower} - ${result.upper}`) || `HR assessment range: ${result.lower} - ${result.upper}`),
-          rawElement("p", result.explanation), element("p", window.TawzeefAI18n?.translate(result.notice) || result.notice));
+        const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+        const content = [element("p", translate(`HR assessment range: ${result.bounds.minimum} - ${result.bounds.maximum}`)),
+          rawElement("p", result.explanation), element("p", translate(result.notice))];
+        for (const item of result.categories || []) {
+          const category = element("section");
+          const labels = {mandatory_skills: "Required skills", preferred_skills: "Preferred skills",
+            experience: "Experience", projects: "Projects", education: "Education"};
+          category.append(element("h4", `${translate(labels[item.category] || item.category)} (${item.weight}%)`));
+          const reviewerScore = item.reviewer_score === null ? translate("Unknown / not reviewed") : `${item.reviewer_score}/100`;
+          const scoreLine = element("p");
+          scoreLine.append(element("span", translate("Reviewer score:")), document.createTextNode(` ${reviewerScore}`));
+          category.append(scoreLine);
+          if (item.evidence) category.append(element("p", `${translate("Evidence")}:`), rawElement("p", item.evidence));
+          content.push(category);
+        }
+        feedback.replaceChildren(...content);
       }), feedback);
+      const screeningPreview = element("div");
+      card.append(button("Preview keyword match", async () => {
+        const generation = sessionGeneration;
+        const result = await api(`/api/applications/${application.id}/candidate-screening`);
+        ensureCurrent(generation);
+        const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+        const content = [element("p", translate(`Required skills mentioned: ${result.score}%`)),
+          element("p", translate(result.notice))];
+        for (const [label, items] of [["Required skills", result.required], ["Preferred skills", result.preferred]]) {
+          const section = element("section");
+          section.append(element("h4", translate(label)));
+          for (const item of items || []) {
+            const row = element("p");
+            row.append(rawElement("strong", item.skill), element("span", ` — ${translate(item.mentioned ? "Mentioned" : "No mention found")}`));
+            section.append(row);
+            for (const excerpt of item.evidence || []) section.append(rawElement("p", excerpt));
+          }
+          content.push(section);
+        }
+        screeningPreview.replaceChildren(...content);
+      }), screeningPreview);
     }
     const offers = element("div");
     card.append(button("View offers", () => showOffers(application, offers)), offers);

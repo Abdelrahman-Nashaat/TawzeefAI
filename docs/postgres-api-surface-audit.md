@@ -22,17 +22,19 @@ that the two implementations behave the same.
 
 ## Current inventory observed 4 December 2026
 
-The current source returns 121 SQLite operations and 102 PostgreSQL-demo
-operations. Fifty operation pairs have the same method and path; 71 SQLite
-operations and 52 PostgreSQL-demo operations do not overlap exactly. The
+The current source returns 121 SQLite operations and 103 PostgreSQL-demo
+operations. Fifty-one operation pairs have the same method and path; 70
+SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
-candidate who owns the application. Some remaining differences are
+candidate who owns the application. `GET /api/applications/{application_id}/candidate-assessment` returns
+only a current HR-published summary, after verifying the feedback, review,
+source digest, and candidate ownership. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
 
-These numbers are a raw inventory, not a finding that 73 features are absent.
+These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,
 and review data in SQLite.
