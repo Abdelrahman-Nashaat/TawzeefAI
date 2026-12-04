@@ -9,6 +9,7 @@
     "مساحة تجمع رحلة المرشح، أسئلة الموارد البشرية، ومتابعة التوظيف في مكان واحد.": "One workspace for the candidate journey, HR questions, and recruitment tracking.",
     "الإنسان في قلب كل قرار.": "People at the center of every decision.",
     "مشروع تخرج · نسخة محلية": "Capstone project · local demo",
+    "TAWZEEFAI · مساحة توظيف أوضح": "TAWZEEFAI · A clearer recruitment workspace",
     "أهلًا بك": "Welcome",
     "توظيف | تجربة PostgreSQL": "TawzeefAI | PostgreSQL demo",
     "تجربة PostgreSQL": "PostgreSQL demo",
@@ -1266,6 +1267,8 @@
   function translateValue(value) {
     const exact = translations[value.trim()];
     if (exact) return exact;
+    const requiredSkills = value.trim().match(/^المهارات المطلوبة:\s*(.*)$/u);
+    if (requiredSkills) return `Required skills: ${requiredSkills[1].replace(/،\s*/gu, ", ")}`;
     for (const {pattern, target} of templateTranslations) {
       const match = value.trim().match(pattern);
       if (!match) continue;
@@ -1286,6 +1289,8 @@
   function translateEnglishValue(value) {
     const exact = reverseTranslations.get(value.trim());
     if (exact) return exact;
+    const requiredSkills = value.trim().match(/^Required skills:\s*(.*)$/u);
+    if (requiredSkills) return `المهارات المطلوبة: ${requiredSkills[1].replace(/,\s*/gu, "، ")}`;
     for (const {pattern, target} of reverseTemplateTranslations) {
       const match = value.trim().match(pattern);
       if (!match) continue;
