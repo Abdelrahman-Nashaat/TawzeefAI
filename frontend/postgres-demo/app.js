@@ -1645,9 +1645,29 @@ $("load-evaluation").addEventListener("click", () => action($("load-evaluation")
 }));
 $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), async () => {
   const generation = sessionGeneration;
-  const data = await api('/api/dashboard/jobs');
+  const [data, summary, daily] = await Promise.all([
+    api('/api/dashboard/jobs'), api('/api/dashboard'), api('/api/dashboard/screenings/daily?days=30'),
+  ]);
   ensureCurrent(generation);
-  const nodes = [element('p', data.definition)];
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const totalHireTime = summary.time_to_hire.average_days === null
+    ? translate('unavailable (no valid recorded hires)')
+    : translate(`${summary.time_to_hire.average_days} days across ${summary.time_to_hire.count} hires`);
+  const nodes = [
+    element('p', translate(`All jobs: ${summary.applications_total} applications, ${summary.screening_events} screening events, average time to hire ${totalHireTime}.`)),
+    element('p', translate(data.definition)),
+  ];
+  const volume = element('section'); volume.className = 'pipeline-chart';
+  volume.append(element('h3', translate('Daily screening volume (UTC)')));
+  const maxEvents = Math.max(1, ...daily.days.map((item) => item.screening_events));
+  for (const item of daily.days) {
+    const line = element('div'); line.className = 'pipeline-row';
+    const label = translate(`${item.date}: ${item.screening_events} screening events, ${item.applications_screened} applications screened`);
+    const bar = element('progress'); bar.max = maxEvents; bar.value = item.screening_events;
+    bar.setAttribute('aria-label', label);
+    line.append(element('span', label), bar); volume.append(line);
+  }
+  nodes.push(volume);
   for (const job of data.jobs) {
     const row = element('article');
     row.append(element('h3', job.title));
