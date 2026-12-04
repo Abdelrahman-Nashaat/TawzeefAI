@@ -20,6 +20,34 @@ Authenticated = Annotated[User, Depends(get_current_user)]
 Role = Literal['candidate', 'employee', 'hr']
 
 
+def require_content_manager(user: Authenticated, request: Request) -> User:
+    """Allow HR or an account administrator to manage jobs and shared knowledge."""
+    if user.role == 'hr':
+        return user
+    token = request.cookies.get(COOKIE_NAME, '')
+    with connect(request.app.state.database_path) as db:
+        row = db.execute('''SELECT 1 FROM users u JOIN user_admins a ON a.user_id=u.id
+            JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.active=1
+            AND s.token_hash=? AND s.expires_at>?''',
+            (user.id, token_digest(token), int(time.time()))).fetchone()
+    if not row:
+        raise HTTPException(status_code=403, detail='Content management access required')
+    return user
+
+
+def authorize_content_manager(db, request: Request, user: User) -> None:
+    """Recheck the session and content capability inside the write transaction."""
+    token = request.cookies.get(COOKIE_NAME, '')
+    row = db.execute('''SELECT u.role, EXISTS(SELECT 1 FROM user_admins a WHERE a.user_id=u.id) AS is_admin
+        FROM users u JOIN sessions s ON s.user_id=u.id
+        WHERE u.id=? AND u.active=1 AND s.token_hash=? AND s.expires_at>?''',
+        (user.id, token_digest(token), int(time.time()))).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail='Authentication required')
+    if row['role'] != 'hr' and not row['is_admin']:
+        raise HTTPException(status_code=403, detail='Content management access required')
+
+
 def initialize_admin_users(path: str | Path) -> None:
     """Add capability and active flag without rebuilding referenced users."""
     with connect(path) as db:

@@ -1349,16 +1349,22 @@ async function openWorkspace(account) {
   }
   $("login-panel").hidden = true; $("workspace").hidden = false; $("logout").hidden = false;
   const adminAccess = await api('/api/admin/access'); ensureCurrent(generation);
+  const canManageContent = user.role === "hr" || adminAccess.is_admin;
   $("admin-panel").hidden = !adminAccess.is_admin;
   $("candidate-upload").hidden = user.role !== "candidate"; $("hr-slots").hidden = user.role !== "hr";
   $("hr-dashboard").hidden = user.role !== "hr";
   $("hr-evaluation").hidden = user.role !== "hr";
   $("submission-notices-panel").hidden = user.role !== "hr";
   $("withdrawal-notices-panel").hidden = user.role !== "hr";
-  $("hr-jobs").hidden = user.role !== "hr";
-  $("knowledge-add").hidden = user.role !== "hr";
-  $("knowledge-pdf").hidden = user.role !== "hr";
-  $("knowledge-management").hidden = user.role !== "hr";
+  $("hr-jobs").hidden = !canManageContent;
+  $("knowledge-add").hidden = !canManageContent;
+  $("knowledge-pdf").hidden = !canManageContent;
+  $("knowledge-management").hidden = !canManageContent;
+  if (user.role !== "hr") {
+    for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection")]) {
+      for (const option of select.options) if (option.value === "past_hire_patterns") option.disabled = true;
+    }
+  }
   for (const id of ["applications-panel", "interviews-panel", "notices-panel"]) $(id).hidden = user.role === "employee";
   $("welcome").textContent = `Welcome, ${user.display_name}`;
   $("role-description").textContent = user.role === "hr" ? "Review applications and manage interview slots." :

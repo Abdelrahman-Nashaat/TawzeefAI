@@ -63,16 +63,16 @@ def install_routes(app, connect, authenticate, authorize_locked):
     @app.get('/api/hr/jobs')
     def list_hr_jobs(request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             rows = db.execute('SELECT * FROM jobs ORDER BY title,id FOR SHARE').fetchall()
             result = [{**job_data(row), 'revision': revision(row)} for row in rows]
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             return result
 
     @app.post('/api/hr/jobs', status_code=201)
     def create_job(payload: Job, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             row = db.execute('''INSERT INTO jobs(id,title,location,required_skills,preferred_skills,responsibilities)
                 VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING *''',
                 (payload.id, *values(payload))).fetchone()
@@ -81,7 +81,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             digest = revision(row)
             db.execute("INSERT INTO job_audit(job_id,actor_id,action,revision) VALUES (%s,%s,'created',%s)",
                        (payload.id,user.id,digest))
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             return {**job_data(row), 'revision': digest}
 
     @app.put('/api/hr/jobs/{job_id}')
@@ -89,7 +89,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
         if job_id != payload.job.id or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', job_id):
             raise HTTPException(status_code=422, detail='Job ID does not match')
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             row = db.execute('SELECT * FROM jobs WHERE id=%s FOR UPDATE', (job_id,)).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail='Job not found')
@@ -106,5 +106,5 @@ def install_routes(app, connect, authenticate, authorize_locked):
             digest = revision(updated)
             db.execute("INSERT INTO job_audit(job_id,actor_id,action,revision) VALUES (%s,%s,'updated',%s)",
                        (job_id,user.id,digest))
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             return {**job_data(updated), 'revision': digest}

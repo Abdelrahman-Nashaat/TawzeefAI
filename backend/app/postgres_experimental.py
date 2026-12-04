@@ -323,7 +323,16 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             (token_digest(token), int(time.time()))).fetchone() if token else None
         if not actor or actor['id'] != user.id or actor['username'] != user.username:
             raise HTTPException(status_code=401, detail='Authentication required')
-        if actor['role'] != user.role or (role and actor['role'] != role):
+        if actor['role'] != user.role:
+            raise HTTPException(status_code=403, detail='Access denied')
+        if role == 'content_manager':
+            if actor['role'] == 'hr':
+                return
+            admin = db.execute('SELECT user_id FROM user_admins WHERE user_id=%s FOR SHARE',
+                               (user.id,)).fetchone()
+            if not admin:
+                raise HTTPException(status_code=403, detail='Content management access required')
+        elif role and actor['role'] != role:
             raise HTTPException(status_code=403, detail='Access denied')
 
     @app.get('/api/dashboard/jobs')

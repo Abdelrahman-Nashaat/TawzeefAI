@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
+from app.admin_users import authorize_content_manager, require_content_manager
 from app.auth import User, require_roles
 from app.db import connect
 from app.document_text import (
@@ -26,6 +27,7 @@ from app.document_text import (
 
 router = APIRouter(prefix="/api/knowledge")
 HR = Annotated[User, Depends(require_roles("hr"))]
+ContentManager = Annotated[User, Depends(require_content_manager)]
 Audience = Literal["public", "staff", "hr"]
 Collection = Literal["legacy_unclassified", "handbook", "job_description", "past_hire_patterns"]
 
@@ -257,21 +259,28 @@ def fetch_authorized_documents(path: str | Path, role: str) -> list[dict]:
 
 
 @router.get("/documents")
-def list_documents(request: Request, user: HR):
+def list_documents(request: Request, user: ContentManager):
     with connect(request.app.state.database_path) as db:
-        rows = db.execute(
-            "SELECT id,title,audience,collection,job_id,filename,created_at,active,ocr_pages_json FROM knowledge_documents ORDER BY id DESC"
-        )
+        if user.role == 'hr':
+            rows = db.execute(
+                "SELECT id,title,audience,collection,job_id,filename,created_at,active,ocr_pages_json FROM knowledge_documents ORDER BY id DESC"
+            )
+        else:
+            rows = db.execute("""SELECT id,title,audience,collection,job_id,filename,created_at,active,ocr_pages_json
+                FROM knowledge_documents WHERE collection IN ('handbook','job_description') ORDER BY id DESC""")
         return [{**{k: row[k] for k in row.keys() if k != 'ocr_pages_json'}, 'active': bool(row['active']),  # noqa: SIM118
                  'ocr_pages': json.loads(row['ocr_pages_json']) if row['ocr_pages_json'] is not None else None} for row in rows]
 
 
 @router.post('/documents/{document_id}/deactivate')
-def deactivate_document(document_id: int, request: Request, user: HR):
+def deactivate_document(document_id: int, request: Request, user: ContentManager):
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN IMMEDIATE')
+        authorize_content_manager(db, request, user)
         row = db.execute('SELECT * FROM knowledge_documents WHERE id = ?', (document_id,)).fetchone()
         if row is None:
+            raise HTTPException(status_code=404, detail='Document not found')
+        if user.role != 'hr' and row['collection'] not in ('handbook', 'job_description'):
             raise HTTPException(status_code=404, detail='Document not found')
         if not row['active']:
             raise HTTPException(status_code=409, detail='Document is already inactive')
@@ -326,11 +335,9 @@ async def _extract_upload(request: Request, filename: str, ocr: bool, language: 
 
 
 @router.post('/pdf-section-preview')
-async def preview_pdf_sections(request: Request, user: HR, filename: str,
+async def preview_pdf_sections(request: Request, user: ContentManager, filename: str,
                                ocr: bool = False, ocr_language: Literal['eng', 'eng+ara'] = 'eng'):
     """Preview untrusted PDF text for explicit heading selection without storing it."""
-    from app.recruitment import _require_current_role
-
     try:
         filename = clean_filename(filename)
         if not filename.lower().endswith('.pdf'):
@@ -340,7 +347,7 @@ async def preview_pdf_sections(request: Request, user: HR, filename: str,
     content, _, pages, _, ocr_pages = await _extract_upload(request, filename, ocr, ocr_language)
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN')
-        _require_current_role(db, request, user, 'hr')
+        authorize_content_manager(db, request, user)
     display_pages = [{**page, 'lines': page['text'].splitlines()} for page in pages]
     return {'pages': display_pages, 'ocr_pages': ocr_pages,
             'source_sha256': pdf_preview_digest(pages, ocr_pages, content, ocr_language if ocr else None),
@@ -368,19 +375,24 @@ def set_settings(payload: KnowledgeSettings, request: Request, user: HR):
 
 
 @router.post("/documents/text", status_code=201)
-def add_text_document(payload: TextDocument, request: Request, user: HR):
+def add_text_document(payload: TextDocument, request: Request, user: ContentManager):
+    if user.role != 'hr' and payload.collection not in ('handbook', 'job_description'):
+        raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
     return store_document(request.app.state.database_path, user, payload.title, payload.audience, payload.text, None,
-                          collection=payload.collection, job_id=payload.job_id)
+                          collection=payload.collection, job_id=payload.job_id,
+                          authorize=lambda db: authorize_content_manager(db, request, user))
 
 
 @router.post("/documents", status_code=201)
-async def add_document(request: Request, user: HR, title: str, audience: Audience, filename: str,
+async def add_document(request: Request, user: ContentManager, title: str, audience: Audience, filename: str,
                        collection: Collection = 'legacy_unclassified',
                        job_id: Annotated[str | None, Query(min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')] = None,
                        ocr: bool = False, ocr_language: Literal['eng', 'eng+ara'] = 'eng',
                        pdf_markdown_sections: bool = False,
                        pdf_selected_headings: Annotated[str | None, Query(max_length=8000)] = None,
                        pdf_preview_sha256: Annotated[str | None, Query(pattern=r'^[a-f0-9]{64}$')] = None):
+    if user.role != 'hr' and collection not in ('handbook', 'job_description'):
+        raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
     try:
         title = clean_title(title)
         filename = clean_filename(filename)
@@ -409,11 +421,9 @@ async def add_document(request: Request, user: HR, title: str, audience: Audienc
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
     except DocumentTextError as exc:
         raise HTTPException(status_code=422, detail={"code": exc.code, "message": str(exc)}) from exc
-    from app.recruitment import _require_current_role
-
     result = store_document(request.app.state.database_path, user, title, audience, text, filename, pages,
                             collection=collection, job_id=job_id, sections=sections, ocr_pages=ocr_pages,
-                            authorize=lambda db: _require_current_role(db, request, user, 'hr'))
+                            authorize=lambda db: authorize_content_manager(db, request, user))
     if pdf_markdown_sections:
         count = sum(1 for page in pages for line in page['text'].splitlines()
                     if (match := _PDF_MARKDOWN_HEADING.fullmatch(line)) and match.group(1).strip())

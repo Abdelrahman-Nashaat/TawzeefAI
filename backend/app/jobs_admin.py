@@ -7,11 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.auth import User, require_roles
+from app.admin_users import authorize_content_manager, require_content_manager
+from app.auth import User
 from app.db import connect
 
 router = APIRouter(prefix='/api')
-HR = Annotated[User, Depends(require_roles('hr'))]
+ContentManager = Annotated[User, Depends(require_content_manager)]
 
 
 def initialize_jobs_admin(path: str | Path) -> None:
@@ -56,10 +57,11 @@ class JobCreate(BaseModel):
 
 
 @router.post('/jobs', status_code=201)
-def create_job(payload: JobCreate, request: Request, user: HR):
+def create_job(payload: JobCreate, request: Request, user: ContentManager):
     with connect(request.app.state.database_path) as db:
         # Serialize the conflict check with insertion and the audit event.
         db.execute('BEGIN IMMEDIATE')
+        authorize_content_manager(db, request, user)
         if db.execute('SELECT 1 FROM jobs WHERE id = ?', (payload.id,)).fetchone():
             raise HTTPException(status_code=409, detail='Job identifier already exists')
         db.execute(

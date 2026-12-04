@@ -276,12 +276,12 @@ def install_routes(app, connect, authenticate, authorize_locked):
     @app.post('/api/knowledge/documents/pdf-preview')
     async def preview_pdf(request: Request, user: Annotated[User, Depends(authenticate)], filename: str = 'document.pdf'):
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
         pages, digest, _ = await _read_pdf(request, filename)
         if sum(len(page['text'].splitlines()) for page in pages) > 5000:
             raise HTTPException(status_code=422, detail='PDF has too many lines to review')
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
         return {'pages': [dict(page, lines=page['text'].splitlines()) for page in pages], 'digest': digest}
 
     @app.post('/api/knowledge/documents/pdf', status_code=201)
@@ -290,7 +290,9 @@ def install_routes(app, connect, authenticate, authorize_locked):
                          collection: Literal['handbook', 'job_description', 'past_hire_patterns'],
                          digest: str, marks: str = '[]', job_id: str | None = None):
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
+        if user.role != 'hr' and collection not in ('handbook', 'job_description'):
+            raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
         if not title.strip() or len(title) > 200 or len(marks) > 10000:
             raise HTTPException(status_code=422, detail='Invalid title or heading selection')
         if collection == 'past_hire_patterns' and audience != 'hr':
@@ -322,7 +324,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
         if not segments or len(segments) > 100:
             raise HTTPException(status_code=422, detail='PDF must contain 1 to 100 text segments')
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             db.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema()), hashtext('knowledge-documents-v1'))")
             count = db.execute('SELECT count(*) AS n FROM knowledge_documents WHERE active').fetchone()['n']
             if count + len(segments) > 500:
@@ -334,17 +336,18 @@ def install_routes(app, connect, authenticate, authorize_locked):
                     (title.strip(), body, audience, collection, page, job_id, section, user.id, source_hash)).fetchone()
                 ids.append(row['id'])
                 db.execute("INSERT INTO knowledge_audit(document_id,actor_id,action) VALUES (%s,%s,'created')", (row['id'], user.id))
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
         return {'ids': ids, 'segments': len(ids)}
 
     @app.get('/api/knowledge/documents')
     def list_documents(request: Request, user: Annotated[User, Depends(authenticate)]):
-        """List active document metadata for HR without returning document bodies."""
+        """List manageable document metadata without returning document bodies."""
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             rows = db.execute('''SELECT id,title,audience,collection,page,job_id,section FROM knowledge_documents
-                WHERE active ORDER BY id DESC LIMIT 500 FOR SHARE''').fetchall()
-            authorize_locked(db, request, user, 'hr')
+                WHERE active AND (%s='hr' OR collection IN ('handbook','job_description'))
+                ORDER BY id DESC LIMIT 500 FOR SHARE''', (user.role,)).fetchall()
+            authorize_locked(db, request, user, 'content_manager')
             return {'items': [{key: value for key, value in dict(row).items() if key not in ('job_id', 'section') or value is not None} for row in rows]}
 
     @app.post('/api/knowledge/documents/text', status_code=201)
@@ -352,10 +355,12 @@ def install_routes(app, connect, authenticate, authorize_locked):
         title, body = payload.title.strip(), payload.text.strip()
         if not title or not body:
             raise HTTPException(status_code=422, detail='Title and text are required')
+        if user.role != 'hr' and payload.collection not in ('handbook', 'job_description'):
+            raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
         if payload.collection == 'past_hire_patterns' and payload.audience != 'hr':
             raise HTTPException(status_code=422, detail='Past hire patterns must be HR-only')
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             db.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema()), hashtext('knowledge-documents-v1'))")
             if db.execute('SELECT count(*) AS n FROM knowledge_documents WHERE active').fetchone()['n'] >= 500:
                 raise HTTPException(status_code=409, detail='Experimental knowledge capacity reached')
@@ -363,18 +368,20 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,title,audience,collection,page,job_id,section''',
                 (title, body, payload.audience, payload.collection, payload.page, payload.job_id, payload.section, user.id)).fetchone()
             db.execute("INSERT INTO knowledge_audit(document_id,actor_id,action) VALUES (%s,%s,'created')", (row['id'], user.id))
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             return {key: value for key, value in dict(row).items() if key not in ('job_id', 'section') or value is not None}
 
     @app.post('/api/knowledge/documents/{document_id}/deactivate')
     def deactivate(document_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
-            authorize_locked(db, request, user, 'hr')
-            doc = db.execute('UPDATE knowledge_documents SET active=false WHERE id=%s AND active RETURNING id', (document_id,)).fetchone()
+            authorize_locked(db, request, user, 'content_manager')
+            doc = db.execute('''UPDATE knowledge_documents SET active=false WHERE id=%s AND active
+                AND (%s='hr' OR collection IN ('handbook','job_description')) RETURNING id''',
+                (document_id, user.role)).fetchone()
             if not doc:
                 raise HTTPException(status_code=404, detail='Document not found')
             db.execute("INSERT INTO knowledge_audit(document_id,actor_id,action) VALUES (%s,%s,'deactivated')", (document_id, user.id))
-            authorize_locked(db, request, user, 'hr')
+            authorize_locked(db, request, user, 'content_manager')
             return {'id': document_id, 'active': False}
 
     @app.post('/api/knowledge/answer')

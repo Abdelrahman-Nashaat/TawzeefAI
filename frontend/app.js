@@ -224,6 +224,8 @@ function showAdminWorkspace(user) {
   const audit = element("div"); audit.setAttribute("aria-live", "polite");
   panel.append(message, create, element("h3", "", "الحسابات"), list, auditButton, audit);
   sectionNode.append(heading, panel); content.replaceChildren(sectionNode);
+  content.append(createJobForm("admin"));
+  setupKnowledgeDocuments(content, true);
   function report(text, isError = false) { message.textContent = text; message.classList.toggle("error", isError); message.hidden = !text; }
   const validationError = "تحقق من اسم المستخدم والاسم والدور وكلمة المرور.";
   async function refreshUsers() {
@@ -566,6 +568,11 @@ function createJobForm(role) {
   form.setAttribute("aria-label", "إضافة وظيفة");
   form.append(element("h4", "", "إضافة وظيفة"));
   form.append(element("p", "subtle-note", "اكتب كل مهارة أو مسؤولية في سطر مستقل. قد تُرسل مهارات الوظيفة إلى Groq عند تشغيل مساعد المراجعة؛ استخدم بيانات تجريبية فقط في هذه النسخة."));
+  const status = element("p", "inline-message"); status.setAttribute("role", "status"); status.hidden = true;
+  form.append(status);
+  function report(text, isError = false) {
+    status.textContent = text; status.classList.toggle("error", isError); status.hidden = !text;
+  }
 
   function field(name, labelText, multiline = false, required = false, maximum = 2000) {
     const label = element("label", "", labelText);
@@ -589,18 +596,19 @@ function createJobForm(role) {
     const skills = parseList(requiredSkills.value);
     const duties = parseList(responsibilities.value);
     if (!title.value.trim() || !location.value.trim() || !skills.length || !duties.length) {
-      announce("أدخل المسمى ومكان العمل ومهارة مطلوبة ومسؤولية واحدة على الأقل.", true); return;
+      report("أدخل المسمى ومكان العمل ومهارة مطلوبة ومسؤولية واحدة على الأقل.", true); return;
     }
-    if (!globalThis.crypto?.randomUUID) { announce("تعذّر إنشاء معرّف آمن للوظيفة في هذا المتصفح.", true); return; }
+    if (!globalThis.crypto?.randomUUID) { report("تعذّر إنشاء معرّف آمن للوظيفة في هذا المتصفح.", true); return; }
     submit.disabled = true;
     try {
       await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         id: `job-${globalThis.crypto.randomUUID()}`, title: title.value.trim(), location: location.value.trim(),
         required_skills: skills, preferred_skills: parseList(preferredSkills.value), responsibilities: duties,
       }) });
-      if (await loadRecruitment(role)) announce("تم حفظ الوظيفة.");
-      else announce("حُفظت الوظيفة، لكن تعذّر تحديث القائمة. أعد تحميل الصفحة.", true);
-    } catch (error) { if (!isStale(error)) announce(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
+      if (role !== "hr") report("تم حفظ الوظيفة.");
+      else if (await loadRecruitment(role)) report("تم حفظ الوظيفة.");
+      else report("حُفظت الوظيفة، لكن تعذّر تحديث القائمة. أعد تحميل الصفحة.", true);
+    } catch (error) { if (!isStale(error)) report(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
     finally { submit.disabled = false; }
   });
   return form;
@@ -2258,7 +2266,7 @@ function knowledgeJobSelector(id, allLabel) {
   return { label, select };
 }
 
-function setupKnowledgeDocuments() {
+function setupKnowledgeDocuments(target = null, adminOnly = false) {
   const sectionNode = element("section", "knowledge-section");
   sectionNode.setAttribute("aria-labelledby", "document-management-title");
   const heading = element("div", "section-heading");
@@ -2330,7 +2338,12 @@ function setupKnowledgeDocuments() {
     const collectionLabel = element("label", "", "نوع المستند");
     const collection = element("select"); collection.id = `${prefix}-collection`;
     collectionLabel.htmlFor = collection.id;
-    for (const [value, label] of [["legacy_unclassified", "غير مصنّف"], ["handbook", "دليل الموظفين والسياسات"], ["job_description", "وصف وظيفة"], ["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]]) {
+    const collectionOptions = [["handbook", "دليل الموظفين والسياسات"], ["job_description", "وصف وظيفة"]];
+    if (!adminOnly) {
+      collectionOptions.unshift(["legacy_unclassified", "غير مصنّف"]);
+      collectionOptions.push(["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]);
+    }
+    for (const [value, label] of collectionOptions) {
       const option = element("option", "", label); option.value = value; collection.append(option);
     }
     collectionLabel.append(collection);
@@ -2475,7 +2488,8 @@ function setupKnowledgeDocuments() {
 
   panel.append(message, textForm, fileForm, element("h3", "", "المستندات المضافة"), list);
   sectionNode.append(heading, panel);
-  document.getElementById("knowledge-form").closest("section").after(sectionNode);
+  if (target) target.append(sectionNode);
+  else document.getElementById("knowledge-form").closest("section").after(sectionNode);
   refresh().catch((error) => { if (!isStale(error)) report(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); });
 }
 

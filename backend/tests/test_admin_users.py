@@ -87,6 +87,36 @@ def test_admin_access_updates_revocation_and_password_reset(tmp_path):
             assert not db.execute('PRAGMA foreign_key_check').fetchall()
 
 
+def test_account_admin_can_manage_jobs_and_shared_knowledge_without_hr_access(tmp_path):
+    path = tmp_path / 'content-admin.sqlite3'
+    bootstrap_admin(path, 'localadmin', 'Local Admin', ADMIN_PASSWORD)
+    with TestClient(create_app(path, seed_demo=True)) as admin, TestClient(create_app(path, seed_demo=True)) as employee, TestClient(create_app(path, seed_demo=True)) as hr:
+        assert login(admin, 'localadmin', ADMIN_PASSWORD).status_code == 200
+        assert login(employee, 'employee', 'employee-demo-only').status_code == 200
+        assert login(hr, 'hr', 'hr-demo-only').status_code == 200
+        job = {'id': 'admin-created-job', 'title': 'Analyst', 'location': 'Remote',
+               'required_skills': ['Python'], 'preferred_skills': [], 'responsibilities': ['Review data']}
+        assert admin.post('/api/jobs', json=job).status_code == 201
+        assert employee.post('/api/jobs', json={**job, 'id': 'employee-job'}).status_code == 403
+        assert admin.get('/api/applications').status_code == 403
+
+        handbook = {'title': 'Staff handbook', 'audience': 'staff', 'collection': 'handbook',
+                    'text': 'Synthetic handbook text.'}
+        created = admin.post('/api/knowledge/documents/text', json=handbook)
+        assert created.status_code == 201, created.text
+        private = hr.post('/api/knowledge/documents/text', json={
+            'title': 'HR patterns', 'audience': 'hr', 'collection': 'past_hire_patterns',
+            'text': 'Synthetic HR-only patterns.'})
+        assert private.status_code == 201, private.text
+        visible_ids = {item['id'] for item in admin.get('/api/knowledge/documents').json()}
+        assert created.json()['id'] in visible_ids
+        assert private.json()['id'] not in visible_ids
+        assert admin.post(f"/api/knowledge/documents/{private.json()['id']}/deactivate").status_code == 404
+        assert admin.post('/api/knowledge/documents/text', json={
+            'title': 'Unauthorized collection', 'audience': 'hr', 'collection': 'past_hire_patterns',
+            'text': 'Must not be stored.'}).status_code == 403
+
+
 def test_concurrent_admin_removal_cannot_remove_last_active_admin(tmp_path):
     path = tmp_path / 'concurrency.sqlite3'
     admin_one = bootstrap_admin(path, 'firstadmin', 'First Admin', ADMIN_PASSWORD)
