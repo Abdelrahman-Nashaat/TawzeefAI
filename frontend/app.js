@@ -655,7 +655,9 @@ async function loadCandidateBookings(target, before = null) {
     if (!data.items.length) target.append(element("p", "subtle-note", "No booking notices."));
     for (const item of data.items) {
       const line = element("div", "application-detail");
-      line.append(element("p", "", `Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. Current interview status: ${item.interview_status}. ${item.is_read ? "Read" : "Unread"}`));
+      const status = TawzeefAI18n.translate(item.interview_status);
+      const readState = TawzeefAI18n.translate(item.is_read ? "Read" : "Unread");
+      line.append(element("p", "", `Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. Current interview status: ${status}. ${readState}`));
       if (!item.is_read) {
         const read = element("button", "outline-button", "Mark read"); read.type = "button";
         read.addEventListener("click", async () => {
@@ -682,7 +684,8 @@ async function loadCandidateCancellations(target, before = null) {
     if (!data.items.length) target.append(element("p", "subtle-note", "No cancellation notices."));
     for (const item of data.items) {
       const line = element("div", "application-detail");
-      line.append(element("p", "", `Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. ${item.is_read ? "Read" : "Unread"}`));
+      const readState = TawzeefAI18n.translate(item.is_read ? "Read" : "Unread");
+      line.append(element("p", "", `Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. ${readState}`));
       if (!item.is_read) {
         const read = element("button", "outline-button", "Mark read"); read.type = "button";
         read.addEventListener("click", async () => {
@@ -709,7 +712,9 @@ async function loadHrNotifications(target, before = null) {
     if (!data.items.length) target.append(element("p", "subtle-note", "No notifications on this page."));
     for (const item of data.items) {
       const row = element("section", "application-detail");
-      row.append(element("p", "", `Application #${item.application_id} · submitted job ${item.submitted_job_id} · current job ${item.current_job_id} · status ${item.current_status} · ${item.is_read ? "read" : "unread"}`));
+      const status = TawzeefAI18n.translate(item.current_status);
+      const readState = TawzeefAI18n.translate(item.is_read ? "Read" : "Unread");
+      row.append(element("p", "", `Application #${item.application_id} · submitted job ${item.submitted_job_id} · current job ${item.current_job_id} · status ${status} · ${readState}`));
       if (!item.is_read) {
         const read = element("button", "small-button", "Mark read"); read.type = "button";
         read.addEventListener("click", async () => {
