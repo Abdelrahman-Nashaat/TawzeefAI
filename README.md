@@ -2,6 +2,8 @@
 
 A local demonstration of an HR and recruitment assistant. It uses synthetic jobs and applications, helps HR review evidence of skills and schedule interviews, and answers policy questions using sources permitted for each role. **Final decisions are human; this demo is not ready for real candidate data or public deployment.**
 
+For the current implementation status and remaining project gates, see the [team status PDF](output/pdf/TawzeefAI-Team-Status.pdf) (4 December 2026).
+
 ## Run on Windows
 
 Requirements: Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/). From PowerShell in the project directory:

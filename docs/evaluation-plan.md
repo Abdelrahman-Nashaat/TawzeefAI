@@ -174,6 +174,8 @@ The prior failed run above was caused by an incorrectly configured disposable te
 
 On 4 December 2026, GitHub Actions run [47386438379](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47386438379) for commit 0241e63 completed successfully. Ruff passed; the PostgreSQL-backed all-extras suite reported 1,560 passed and 13 skipped in 470.29 seconds; the Docker hardening smoke passed. The run covers administrator job listing and revision-checked editing, stale-revision conflicts, denial for ordinary employees, and blocking edits after candidate submissions. The skips are not passing test cases; this CI result does not complete the PostgreSQL-primary migration, human review, or release gates.
 
+The subsequent GitHub Actions run [47400737806](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47400737806) for commit 0676fd4 also completed successfully on 4 December 2026. Ruff passed; the PostgreSQL-backed all-extras suite reported 1,560 passed and 13 skipped in 712.03 seconds; the Docker hardening smoke passed. This run also includes the bilingual candidate status and feedback changes. Backend CI does not substitute for final browser verification of those frontend labels. The skips are not passing cases, and this run does not complete independent HR review, the manual timing study, PostgreSQL-primary migration, or release readiness.
+
 ### 2026-12-04 full synthetic PostgreSQL browser rehearsal
 
 | Scenario | Data and procedure | Observed | Status and limits |
