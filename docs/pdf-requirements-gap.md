@@ -8,7 +8,9 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (4 December 2026)
 
-**Latest code update:** Commit `37f559a` is pushed to `main`. It extends the primary app's bilingual catalog to HR notification inboxes, audit filters, server-provided safety notices, and interview/application status labels; the English team-status PDF was regenerated and visually reviewed. GitHub Actions run `47357536610` passed Ruff, the full backend suite with PostgreSQL/pgvector, and Docker hardening. The localization has not been rechecked in a browser since these changes: host memory was 0.29 GB free when checked. The main application still runs on SQLite, while the PostgreSQL/pgvector application remains a separate, smaller implementation.
+**Latest code update:** Commit `ada9f4c` is pushed to `main`. It adds PostgreSQL HR batch scheduling with candidate-bound slots, a review-and-approve screen, transaction-serialized conflict and ownership rechecks, and audit records. GitHub Actions run `47363544726` passed Ruff, the full backend suite (1,556 passed, 13 skipped), PostgreSQL/pgvector coverage, and Docker hardening. Focused batch endpoint tests now cover approval, ownership, conflicts, replay, candidate visibility, and audit. The main application still runs on SQLite, while the PostgreSQL/pgvector application remains a separate, smaller implementation.
+
+Commit `37f559a` extended the primary app's bilingual catalog to HR notification inboxes, audit filters, server-provided safety notices, and interview/application status labels; its expanded HR localization has not been rechecked in a browser. At the time of that check, host memory was 0.29 GB free.
 
 The short [name-bias mitigation brief](name-bias-mitigation-brief.md) now turns the slide's named risk into a team-facing explanation of the mask gate, the recorded four-pair synthetic result, and the limits of that evidence. It does not claim fairness or anonymity.
 

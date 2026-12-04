@@ -1680,6 +1680,7 @@ $("slot-form").addEventListener("submit", (event) => {
 function appendBatchSlotRow() {
   const host = $("batch-slot-rows");
   if (host.children.length >= 20) throw new Error("A batch can contain at most 20 slots.");
+  $("batch-slot-preview").replaceChildren();
   const row = element("fieldset");
   row.className = "batch-slot-row";
   const applicationLabel = element("label", "Application ID ");
@@ -1701,6 +1702,7 @@ function appendBatchSlotRow() {
   host.append(row);
 }
 
+$("batch-slot-rows").addEventListener("input", () => $("batch-slot-preview").replaceChildren());
 $("add-batch-slot-row").addEventListener("click", () => {
   try { appendBatchSlotRow(); } catch (error) { message(error.message); }
 });

@@ -158,7 +158,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Recruitment workspace: Candidate, employee, and HR accounts; jobs, applications, resume handling, conversations, and HR review.",
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
-        "Scheduling and agent workflow: Local interview booking, saved/resumable HR review, dashboards, account administration, and optional Google Calendar/Gmail paths.",
+        "Scheduling and agent workflow: Local interview booking, HR-reviewed batch release of candidate-specific slots in the PostgreSQL demo, saved/resumable HR review, dashboards, account administration, and optional Google Calendar/Gmail paths.",
         "Bilingual interface: Candidate skill labels and the footer were checked in both languages; the HR workspace loaded in English. Follow-up code changes now cover HR controls, dashboard metrics, notification inboxes, audit filters, and their safety notices in the translation catalog. Post-change browser verification is still open.",
         "Bias mitigation brief: The name-associated gender risk, reviewed-mask control, four-pair synthetic counterfactual result, and limits of that evidence are documented.",
         "Dataset due diligence: The suggested public sources are identified and their host metadata reviewed; unlicensed or privacy-sensitive résumé collections remain excluded in favor of synthetic fixtures.",
@@ -175,7 +175,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 47357536610 passed on commit 37f559a: Ruff, the full backend suite with PostgreSQL/pgvector, and the Docker hardening smoke.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Run 47363544726 passed on commit ada9f4c: Ruff, the full backend suite (1,556 passed, 13 skipped) with PostgreSQL/pgvector, and the Docker hardening smoke.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "Current local-model run: 19 bilingual cases. Both lexical and hybrid modes returned the expected first excerpt in 9/11 answerable cases; hybrid suggested two more expected pages. All 8 unsupported answers abstained, but one still showed unverified leads. Zero observed access, filter, citation, or HTTP violations.", "Similarities overlap: the unsupported lead scored above two correct suggestions. Retrieval only; not a measure of answer correctness."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),

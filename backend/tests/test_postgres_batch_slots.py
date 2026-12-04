@@ -73,12 +73,12 @@ def test_batch_preview_conflict_and_candidate_change_block_commit(mode):  # noqa
         ]
         rejected = hr.post('/api/slots/batches/preview', json={'items': overlapping})
         assert rejected.status_code == 409
-        with db_for(mode) as db:
-            candidate_b_id = db.execute("SELECT id FROM users WHERE username='candidate2'").fetchone()['id']
-            db.execute('UPDATE applications SET candidate_id=%s WHERE id=%s', (candidate_b_id, first))
         proposal = hr.post('/api/slots/batches/preview', json={'items': [overlapping[0]]})
         assert proposal.status_code == 201, proposal.text
         data = proposal.json()
+        with db_for(mode) as db:
+            candidate_b_id = db.execute("SELECT id FROM users WHERE username='candidate2'").fetchone()['id']
+            db.execute('UPDATE applications SET candidate_id=%s WHERE id=%s', (candidate_b_id, first))
         assert candidate_a.post(f"/api/slots/batches/{data['proposal_id']}/commit",
                                 json={'fingerprint': data['fingerprint']}).status_code == 403
         commit = hr.post(f"/api/slots/batches/{data['proposal_id']}/commit",
