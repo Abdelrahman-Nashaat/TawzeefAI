@@ -23,17 +23,24 @@ def test_submission_inbox_pagination_role_and_reader_isolation(mode):  # noqa: F
         for _ in range(3):
             response = candidate.post('/api/applications', params={'job_id': job, 'filename': 'cv.docx'}, content=resume_bytes())
             assert response.status_code == 201, response.text
-        endpoint = '/api/hr/submission-notices'
+        endpoint = '/api/hr/notifications'
+        legacy_endpoint = '/api/hr/submission-notices'
         assert candidate.get(endpoint).status_code == 403
         assert candidate.post(endpoint + '/1/read').status_code == 403
         first = hr.get(endpoint, params={'limit': 2}).json()
+        legacy = hr.get(legacy_endpoint, params={'limit': 2}).json()
+        assert [item['id'] for item in legacy['items']] == [item['id'] for item in first['items']]
         assert len(first['items']) == 2 and first['next_before'] == first['items'][-1]['id']
         second = hr.get(endpoint, params={'limit': 2, 'before': first['next_before']}).json()
         assert len(second['items']) == 1 and second['next_before'] is None
         ids = [row['id'] for row in first['items'] + second['items']]
         assert ids == sorted(set(ids), reverse=True)
-        assert all(set(item) == {'id', 'application_id', 'submitted_job_id', 'created_at', 'is_read'} for item in first['items'])
-        assert hr.post(f'{endpoint}/{ids[0]}/read').json()['is_read'] is True
+        assert all(set(item) == {'id', 'application_id', 'submitted_job_id', 'created_at',
+                                 'current_job_id', 'current_status', 'is_read'} for item in first['items'])
+        assert first['items'][0]['current_job_id'] == job
+        assert first['items'][0]['current_status'] == 'submitted'
+        assert 'do not indicate a threshold' in first['notice']
+        assert hr.post(f'{legacy_endpoint}/{ids[0]}/read').json()['is_read'] is True
         assert hr.post(f'{endpoint}/{ids[0]}/read').status_code == 200
         assert hr.post(f'{endpoint}/99999/read').status_code == 404
         assert [item['is_read'] for item in hr.get(endpoint).json()['items']] == [True, False, False]

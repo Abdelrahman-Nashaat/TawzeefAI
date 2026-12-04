@@ -23,8 +23,8 @@ that the two implementations behave the same.
 ## Current inventory observed 4 December 2026
 
 The current source returns 121 SQLite operations and 105 PostgreSQL-demo
-operations. Fifty-three operation pairs have the same method and path; 68
-SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly. The
+operations. Fifty-five operation pairs have the same method and path; 66
+SQLite operations and 50 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
@@ -37,6 +37,15 @@ and `GET /api/dashboard/screenings/daily` time series with repeatable-read
 snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
+
+The HR submission inbox now uses the same `GET /api/hr/notifications` and
+`POST /api/hr/notifications/{notification_id}/read` paths in both modes. The
+PostgreSQL app retains its prior `/api/hr/submission-notices` paths as hidden
+compatibility aliases. Its response includes the current job and application
+status, per-HR acknowledgement state, and the same notice that an alert does
+not imply shortlisting. A disposable PostgreSQL integration run passed
+pagination, role denial, per-HR read isolation, persistence, expired-session
+rollback, and role-revocation checks (3 tests).
 
 The PostgreSQL demo HR dashboard now presents the aggregate summary and a
 30-day UTC daily screening-volume chart alongside its existing per-job status

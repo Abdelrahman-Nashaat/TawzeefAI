@@ -1285,17 +1285,18 @@ async function loadNotices(append = false) {
 async function loadSubmissionNotices(append = false) {
   const generation = sessionGeneration;
   const query = append && submissionCursor ? `?before=${submissionCursor}` : "";
-  const data = await api(`/api/hr/submission-notices${query}`);
+  const data = await api(`/api/hr/notifications${query}`);
   ensureCurrent(generation);
   const target = $("submission-notices");
   if (!append) target.replaceChildren();
+  if (!append && data.notice) target.append(element("p", data.notice));
   if (!append && !data.items.length) target.append(element("p", "No new application notices."));
   for (const item of data.items) {
     const card = element("article");
-    card.append(element("p", `Application ${item.application_id}, job ${item.submitted_job_id}: ${item.is_read ? "Read" : "Unread"}`));
+    card.append(element("p", `Application ${item.application_id}, job ${item.current_job_id} (${localizedStatus(item.current_status)}): ${item.is_read ? "Read" : "Unread"}`));
     if (!item.is_read) card.append(button("Mark read", async () => {
       const current = sessionGeneration;
-      await api(`/api/hr/submission-notices/${item.id}/read`, {method: "POST"});
+      await api(`/api/hr/notifications/${item.id}/read`, {method: "POST"});
       ensureCurrent(current); await loadSubmissionNotices(); ensureCurrent(current); message("Notice marked read.");
     }));
     target.append(card);
