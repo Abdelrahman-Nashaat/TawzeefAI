@@ -221,7 +221,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute(RUBRIC_DDL)
                         db.execute(HISTORY_DDL)
                         db.execute(HISTORY_INDEX)
-                        db.execute(FEEDBACK_DDL)
+                        for statement in FEEDBACK_DDL:
+                            db.execute(statement)
                         db.execute(KNOWLEDGE_DDL)
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')

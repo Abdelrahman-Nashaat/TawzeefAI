@@ -29,8 +29,10 @@ PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
 candidate who owns the application. `GET /api/applications/{application_id}/candidate-assessment` returns
-only a current HR-published summary, after verifying the feedback, review,
-source digest, and candidate ownership. Some remaining differences are
+only current HR-published feedback after verifying the review, source digest,
+and candidate ownership. Category scores and selected résumé excerpts remain
+hidden unless HR separately opts to share them; earlier publications default
+to hidden details. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
 

@@ -396,15 +396,18 @@ async function showRubric(application, container) {
         const feedbackLabel = element("label", "Candidate-facing explanation ");
         const feedback = element("textarea"); feedback.required = true; feedback.maxLength = 2000;
         feedbackLabel.append(feedback);
+        const detailLabel = element("label", "Also share category scores and selected evidence");
+        const includeDetails = element("input"); includeDetails.type = "checkbox"; detailLabel.prepend(includeDetails);
         const share = element("button", "Share explanation and score range"); share.type = "submit";
-        feedbackForm.append(element("p", "Review your explanation before sharing it with the candidate. Your private rubric judgments and CV excerpts are not shared automatically."), feedbackLabel, share);
+        feedbackForm.append(element("p", "Review your explanation before sharing it with the candidate. Private rubric judgments and CV excerpts stay hidden unless the optional box is checked."), detailLabel, feedbackLabel, share);
         feedbackForm.addEventListener("submit", (event) => {
           event.preventDefault();
           action(event.submitter, async () => {
             ensureCurrent(generation);
             const explanation = feedback.value.trim();
             if (!explanation) throw new Error("Enter an explanation to share.");
-            await api(`/api/applications/${application.id}/candidate-feedback`, jsonPost({audit_event_id: review.audit_event_id, explanation}));
+            await api(`/api/applications/${application.id}/candidate-feedback`, jsonPost({audit_event_id: review.audit_event_id,
+              explanation, include_details: includeDetails.checked}));
             ensureCurrent(generation); feedback.value = ""; message("Assessment feedback shared with candidate.");
           });
         });
@@ -442,12 +445,16 @@ async function manageFeedback(application, container) {
     panel.append(element("p", `The candidate will see score range ${current.lower} - ${current.upper} and your explanation. Private rubric judgments and CV excerpts are not shared automatically.`));
     const form = element("form"); const label = element("label", "Candidate-facing explanation ");
     const explanation = element("textarea"); explanation.required = true; explanation.maxLength = 2000; label.append(explanation);
+    const detailLabel = element("label", "Also share category scores and selected evidence");
+    const includeDetails = element("input"); includeDetails.type = "checkbox"; detailLabel.prepend(includeDetails);
     const submit = element("button", "Share feedback"); submit.type = "submit"; form.append(label, submit);
+    form.prepend(detailLabel, element("p", "Private rubric judgments and CV excerpts stay hidden unless the optional box is checked."));
     form.addEventListener("submit", (event) => {
       event.preventDefault(); action(event.submitter, async () => {
         ensureCurrent(generation);
         const text = explanation.value.trim(); if (!text) throw new Error("Enter an explanation to share.");
-        await api(`/api/applications/${application.id}/candidate-feedback`, jsonPost({audit_event_id: current.audit_event_id, explanation: text}));
+        await api(`/api/applications/${application.id}/candidate-feedback`, jsonPost({audit_event_id: current.audit_event_id,
+          explanation: text, include_details: includeDetails.checked}));
         ensureCurrent(generation); explanation.value = ""; message("Assessment feedback shared with candidate.");
       });
     });

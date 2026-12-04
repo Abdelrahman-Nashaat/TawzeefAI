@@ -4,23 +4,27 @@ import json
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from app.auth import User
 from app.postgres_rubric import WEIGHTS, AssessmentItem, _source
 
-DDL = '''CREATE TABLE IF NOT EXISTS candidate_rubric_feedback (
+DDL = ('''CREATE TABLE IF NOT EXISTS candidate_rubric_feedback (
     application_id bigint PRIMARY KEY REFERENCES applications(id),
     recipient_id bigint NOT NULL REFERENCES users(id),
     assessment_event_id bigint NOT NULL REFERENCES hr_rubric_history(audit_event_id),
     source_digest text NOT NULL, explanation text NOT NULL,
+    include_details boolean NOT NULL DEFAULT false,
     published_by bigint NOT NULL REFERENCES users(id),
-    published_at timestamptz NOT NULL DEFAULT clock_timestamp())'''
+    published_at timestamptz NOT NULL DEFAULT clock_timestamp())''',
+    'ALTER TABLE candidate_rubric_feedback ADD COLUMN IF NOT EXISTS include_details boolean NOT NULL DEFAULT false',
+)
 
 
 class Publication(BaseModel):
     audit_event_id: StrictInt = Field(gt=0)
     explanation: str = Field(min_length=1, max_length=2000)
+    include_details: StrictBool = False
 
 
 def current_review_record(db, application_id, event_id, digest):
@@ -72,15 +76,18 @@ def install_routes(app, connect, authenticate, authorize_locked):
             bounds = current_review(db, application_id, payload.audit_event_id, digest)
             if bounds is None:
                 raise HTTPException(status_code=409, detail='A current reviewed assessment is required')
-            db.execute('''INSERT INTO candidate_rubric_feedback(application_id,recipient_id,assessment_event_id,source_digest,explanation,published_by)
-                VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(application_id) DO UPDATE SET
+            db.execute('''INSERT INTO candidate_rubric_feedback(application_id,recipient_id,assessment_event_id,source_digest,explanation,include_details,published_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(application_id) DO UPDATE SET
                 recipient_id=EXCLUDED.recipient_id,assessment_event_id=EXCLUDED.assessment_event_id,
                 source_digest=EXCLUDED.source_digest,explanation=EXCLUDED.explanation,published_by=EXCLUDED.published_by,
-                published_at=clock_timestamp()''', (row['id'],owner,payload.audit_event_id,digest,explanation,user.id))
+                include_details=EXCLUDED.include_details,published_at=clock_timestamp()''',
+                (row['id'],owner,payload.audit_event_id,digest,explanation,payload.include_details,user.id))
             db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (%s,%s,'feedback_published',%s)",
-                       (application_id,user.id,json.dumps({'assessment_event_id': payload.audit_event_id})))
+                       (application_id,user.id,json.dumps({'assessment_event_id': payload.audit_event_id,
+                                                           'include_details': payload.include_details})))
             authorize_locked(db, request, user, 'hr')
-            return {'lower': bounds[0], 'upper': bounds[1], 'explanation': explanation, 'assessment_event_id': payload.audit_event_id}
+            return {'lower': bounds[0], 'upper': bounds[1], 'explanation': explanation,
+                    'assessment_event_id': payload.audit_event_id, 'include_details': payload.include_details}
 
     @app.get('/api/applications/{application_id}/candidate-feedback')
     def read(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
@@ -115,7 +122,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if not db.execute('SELECT id FROM applications WHERE id=%s AND candidate_id=%s FOR SHARE',
                               (application_id, user.id)).fetchone():
                 raise HTTPException(status_code=404, detail='Application not found')
-            feedback = db.execute('''SELECT assessment_event_id,source_digest,explanation
+            feedback = db.execute('''SELECT assessment_event_id,source_digest,explanation,include_details
                 FROM candidate_rubric_feedback WHERE application_id=%s AND recipient_id=%s FOR SHARE''',
                 (application_id, user.id)).fetchone()
             if feedback is None:
@@ -135,22 +142,26 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if review is None:
                 authorize_locked(db, request, user, 'candidate')
                 return {'status': 'unavailable'}
-            categories = []
-            for item in review['items']:
-                excerpt = None
-                if item.score is not None:
-                    if item.end > len(masked) or not masked[item.start:item.end].strip():
-                        authorize_locked(db, request, user, 'candidate')
-                        return {'status': 'unavailable'}
-                    excerpt = masked[item.start:item.end]
-                categories.append({'category': item.category, 'weight': WEIGHTS[item.category],
-                                   'reviewer_score': item.score, 'evidence': excerpt})
+            result = {'status': 'current',
+                      'bounds': {'minimum': review['lower'], 'maximum': review['upper']},
+                      'explanation': feedback['explanation'],
+                      'notice': 'HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.'}
+            if feedback['include_details']:
+                categories = []
+                for item in review['items']:
+                    excerpt = None
+                    if item.score is not None:
+                        if item.end > len(masked) or not masked[item.start:item.end].strip():
+                            authorize_locked(db, request, user, 'candidate')
+                            return {'status': 'unavailable'}
+                        excerpt = masked[item.start:item.end]
+                    categories.append({'category': item.category, 'weight': WEIGHTS[item.category],
+                                       'reviewer_score': item.score, 'evidence': excerpt})
+                result['categories'] = categories
+                result['notice'] = ('This is an HR-reviewed summary of available evidence, not verified ability or a hiring decision. '
+                                    'Scores do not establish qualifications; an unknown score indicates insufficient evidence.')
             authorize_locked(db, request, user, 'candidate')
-            return {'status': 'current',
-                    'bounds': {'minimum': review['lower'], 'maximum': review['upper']},
-                    'categories': categories, 'explanation': feedback['explanation'],
-                    'notice': 'This is an HR-reviewed summary of available evidence, not verified ability or a hiring decision. '
-                              'Scores do not establish qualifications; an unknown score indicates insufficient evidence.'}
+            return result
 
     @app.delete('/api/applications/{application_id}/candidate-feedback')
     def retract(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
