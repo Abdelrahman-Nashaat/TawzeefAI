@@ -1731,7 +1731,10 @@ $("preview-batch-slots").addEventListener("click", (event) => {
       list.append(element("li", `Application ${item.application_id} (candidate ${item.candidate_id}): ${date(item.start_at)} – ${date(item.end_at)} | ${item.interviewer}`));
     }
     const approve = button("Approve and release these slots", async () => {
-      if (!window.confirm(`Approve and release all ${proposal.items.length} reviewed private interview slots?`)) return;
+      const confirmText = document.body.dataset.language === "ar"
+        ? `هل توافق على إتاحة ${proposal.items.length} موعدًا خاصًا تمت مراجعته؟`
+        : `Approve and release all ${proposal.items.length} reviewed private interview slots?`;
+      if (!window.confirm(confirmText)) return;
       const current = sessionGeneration;
       await api(`/api/slots/batches/${encodeURIComponent(proposal.proposal_id)}/commit`, jsonPost({ fingerprint: proposal.fingerprint }));
       ensureCurrent(current);
