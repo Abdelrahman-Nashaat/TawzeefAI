@@ -1405,9 +1405,11 @@
   function updateToggle() {
     const button = document.getElementById("language-toggle");
     if (!button) return;
-    button.textContent = language === "en" ? "العربية" : "English";
-    button.setAttribute("aria-label", language === "en" ? "Switch to Arabic" : "Switch to English");
-    button.setAttribute("title", language === "en" ? "Switch to Arabic" : "Switch to English");
+    const label = language === "en" ? "العربية" : "English";
+    const ariaLabel = language === "en" ? "Switch to Arabic" : "Switch to English";
+    if (button.textContent !== label) button.textContent = label;
+    if (button.getAttribute("aria-label") !== ariaLabel) button.setAttribute("aria-label", ariaLabel);
+    if (button.getAttribute("title") !== ariaLabel) button.setAttribute("title", ariaLabel);
   }
 
   function start() {
