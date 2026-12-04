@@ -23,7 +23,7 @@ const fetch = async (path) => {
   throw Error('Unexpected request '+path);
 };
 const context=vm.createContext({document,fetch,URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),context);
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function run() {
   await tick();

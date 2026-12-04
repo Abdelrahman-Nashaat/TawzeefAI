@@ -13,7 +13,7 @@ const response=(data,status=200)=>({status,ok:status>=200&&status<300,json:async
 let consent=false, requests=0, reply=()=>response({source_digest:'a',notice:'Unverified',criteria:[{category:'mandatory_skills',label:'Python',candidates:[{retrieval_method:'exact_phrase',excerpt:'Synthetic Python work'}]}]});
 const fetch=async(path)=>{if(path==='/api/auth/me')return response({},401);if(path.endsWith('/rubric-source'))return response({source_digest:'a',resume_text:'Synthetic Python work',job:{}});if(path.endsWith('/semantic-skill-suggestions')){requests++;return reply();}return response([]);};
 const context=vm.createContext({document,fetch,window:{confirm:()=>consent},URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),context);
 const tick=()=>new Promise(resolve=>setImmediate(resolve)), descendants=node=>[node,...node.children.flatMap(descendants)];
 async function run(){
   await tick();

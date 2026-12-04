@@ -37,7 +37,7 @@ def require_ocr_enabled() -> None:
 
 def _run_ocr_worker(command: list[str], content: bytes, timeout: float = 125) -> tuple[int, bytes]:
     """Run the local worker without application secrets and clean up its process tree."""
-    allowed = ('PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TESSDATA_PREFIX', 'TAWZEEF_TESSERACT_PATH')
+    allowed = ('PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TESSDATA_PREFIX')
     env = {key: value for key, value in os.environ.items() if key.casefold() in {item.casefold() for item in allowed}}
     env['PYTHONIOENCODING'] = 'utf-8'
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

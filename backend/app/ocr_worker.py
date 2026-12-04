@@ -70,7 +70,7 @@ def main():
     language, indices = sys.argv[1], [int(item) for item in sys.argv[2].split(',')]
     if language not in ('eng', 'eng+ara') or not 1 <= len(indices) <= MAX_PAGES or len(set(indices)) != len(indices):
         raise ValueError('Invalid OCR request')
-    path = os.environ.get('TAWZEEF_TESSERACT_PATH') or shutil.which('tesseract')
+    path = shutil.which('tesseract')
     if not path and os.name == 'nt':
         path = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
     if not path or not os.path.isfile(path):

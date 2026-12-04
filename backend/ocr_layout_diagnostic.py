@@ -71,7 +71,7 @@ def rendered_page(path: Path) -> bytes:
 def main() -> None:
     if os.name != 'nt':
         raise SystemExit('This diagnostic uses Windows System.Drawing and Arial.')
-    executable = os.environ.get('TAWZEEF_TESSERACT_PATH') or shutil.which('tesseract')
+    executable = shutil.which('tesseract')
     executable = executable or r'C:\Program Files\Tesseract-OCR\tesseract.exe'
     allowed = {'path', 'systemroot', 'windir', 'temp', 'tmp', 'tessdata_prefix'}
     environment = {key: value for key, value in os.environ.items() if key.casefold() in allowed}

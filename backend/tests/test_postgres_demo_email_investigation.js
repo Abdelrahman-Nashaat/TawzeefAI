@@ -20,7 +20,7 @@ const fetch=async(path,options={})=>{
   return response([]);
 };
 const context=vm.createContext({document,fetch,window:{confirm:()=>approve},URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),context);
 const tick=()=>new Promise(resolve=>setImmediate(resolve)), descendants=node=>[node,...node.children.flatMap(descendants)];
 const find=text=>descendants(ids.get('interviews')).find(node=>node.textContent===text);
 async function click(text){const node=find(text);assert(node,`Missing ${text}`);node.handlers.click();await tick();await tick();}

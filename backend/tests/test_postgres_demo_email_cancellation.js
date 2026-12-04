@@ -22,7 +22,7 @@ const fetch = async path => {
   return { status: 200, ok: true, json: async () => [] };
 };
 const context = vm.createContext({ document, window, fetch, URLSearchParams, console, Date, Error, Promise, setTimeout });
-vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'), context);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const descendants = node => [node, ...node.children.flatMap(descendants)];
 async function run() {

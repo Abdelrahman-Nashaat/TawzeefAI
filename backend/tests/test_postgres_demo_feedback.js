@@ -11,7 +11,7 @@ const fetch=async(path,options={})=>{calls.push([path,options]); if(path==='/api
   if(path.endsWith('candidate-feedback'))return response({status:'current',lower:30,upper:90,explanation:'<script>unsafe</script>',notice:'Human review'});
   return response({items:[]});};
 const ctx=vm.createContext({document,fetch,URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),ctx);
 const tick=()=>new Promise(r=>setImmediate(r)), all=n=>[n,...n.children.flatMap(all)];
 async function run(){await tick(); vm.runInContext('user={role:"hr"}',ctx); let panel=new Node(); ctx.panel=panel;
   await vm.runInContext('manageFeedback({id:7},panel)',ctx);

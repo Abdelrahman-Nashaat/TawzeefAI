@@ -19,7 +19,7 @@ const fetch = async path => {
   return {status:200,ok:true,json:async()=>[]};
 };
 const ctx = vm.createContext({document,fetch,URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),ctx);
 const tick = () => new Promise(r=>setImmediate(r));
 const response = {status:200,ok:true,json:async()=>({notice:'Historical synthetic diagnostic',created_utc:'2026-11-14',dataset:'fictional',summary:{lexical:item,hybrid:item}})};
 async function run() {

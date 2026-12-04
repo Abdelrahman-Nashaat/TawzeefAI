@@ -23,7 +23,7 @@ const fetch=async(path, options={})=>{
   return response([]);
 };
 const context=vm.createContext({document,window:{confirm:()=>approved},fetch,URLSearchParams,console,Date,Error,Promise,setTimeout});
-vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),context);
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const all=node=>[node,...node.children.flatMap(all)];
 const find=text=>all(ids.get('interviews')).find(node=>node.textContent===text);

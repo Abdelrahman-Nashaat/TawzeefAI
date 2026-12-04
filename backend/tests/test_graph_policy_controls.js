@@ -1,7 +1,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert');
-const source = fs.readFileSync(process.argv[2], 'utf8');
+const source = fs.readFileSync(require('node:path').join(__dirname, '../../frontend/app.js'), 'utf8');
 const start = source.indexOf('function setupGraphReview(');
 const end = source.indexOf('\nasync function loadStructuredResume(', start);
 assert(start >= 0 && end > start);
