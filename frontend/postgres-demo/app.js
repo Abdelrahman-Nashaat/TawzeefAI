@@ -21,6 +21,14 @@ function element(tag, text, className) {
   return node;
 }
 
+function localizedStatus(value) {
+  const status = String(value || "");
+  const translated = window.TawzeefAI18n?.translate(status);
+  if (translated && translated !== status) return translated;
+  if (window.TawzeefAI18n?.language === "ar" && status === "advanced") return "طلب متقدم";
+  return status.replaceAll("_", " ");
+}
+
 function rawElement(tag, text, className) {
   const node = element(tag, text, className);
   node.dataset.i18nSkip = "true";
@@ -474,7 +482,7 @@ function renderApplications(applications, jobs) {
     const card = element("article");
     const title = jobs.find((job) => job.id === application.job_id)?.title || application.job_id;
     card.append(element("h3", `${title} - application ${application.id}`));
-    card.append(element("p", `Status: ${application.status}`));
+    card.append(element("p", `${window.TawzeefAI18n?.translate("Status:") || "Status:"} ${localizedStatus(application.status)}`));
     if (user.role === "candidate") {
       if (["submitted", "advanced", "offered"].includes(application.status)) {
         card.append(button("Withdraw application", async () => {
@@ -490,16 +498,16 @@ function renderApplications(applications, jobs) {
         const generation = sessionGeneration;
         const result = await api(`/api/workflows/${application.id}/progress`);
         ensureCurrent(generation);
-        progress.textContent = `Current stage: ${result.stage.replaceAll("_", " ")}`;
+        progress.textContent = `${window.TawzeefAI18n?.translate("Current stage:") || "Current stage:"} ${localizedStatus(result.stage)}`;
       }), progress);
       const feedback = element("div");
       card.append(button("View HR feedback", async () => {
         const generation = sessionGeneration;
         const result = await api(`/api/applications/${application.id}/candidate-feedback`);
         ensureCurrent(generation);
-        if (result.status !== "current") { feedback.replaceChildren(element("p", "No current feedback has been shared.")); return; }
-        feedback.replaceChildren(element("p", `HR assessment range: ${result.lower} - ${result.upper}`),
-          rawElement("p", result.explanation), element("p", result.notice));
+        if (result.status !== "current") { feedback.replaceChildren(element("p", window.TawzeefAI18n?.translate("No current feedback has been shared.") || "No current feedback has been shared.")); return; }
+        feedback.replaceChildren(element("p", window.TawzeefAI18n?.translate(`HR assessment range: ${result.lower} - ${result.upper}`) || `HR assessment range: ${result.lower} - ${result.upper}`),
+          rawElement("p", result.explanation), element("p", window.TawzeefAI18n?.translate(result.notice) || result.notice));
       }), feedback);
     }
     const offers = element("div");
@@ -1175,7 +1183,7 @@ function renderInterviews(interviews) {
   for (const interview of interviews) {
     const card = element("article");
     card.append(element("p", `Application ${interview.application_id}: ${date(interview.start_at)} - ${date(interview.end_at)} | ${interview.interviewer}`));
-    card.append(element("p", `Status: ${interview.completed ? "completed" : interview.status}`));
+    card.append(element("p", `${window.TawzeefAI18n?.translate("Status:") || "Status:"} ${localizedStatus(interview.completed ? "completed" : interview.status)}`));
     if (user.role === "hr") {
       card.append(googleCalendarControls(interview), googleEmailControls(interview));
       if (interview.status === "cancelled") card.append(cancellationEmailControls(interview));
@@ -1600,7 +1608,7 @@ $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), 
     const row = element('article');
     row.append(element('h3', job.title));
     row.append(element('p', `Applications: ${job.applications_total} | Screening events: ${job.screening_events}`));
-    row.append(element('p', job.pipeline.length ? job.pipeline.map((item) => `${item.status}: ${item.count}`).join(' | ') : 'No applications.'));
+    row.append(element('p', job.pipeline.length ? job.pipeline.map((item) => `${localizedStatus(item.status)}: ${item.count}`).join(' | ') : 'No applications.'));
     const metric = job.time_to_hire;
     row.append(element('p', metric.average_days === null ? 'Time to hire: unavailable (no valid recorded hires).' : `Average time to hire: ${metric.average_days} days (${metric.count} recorded hires).`));
     if (job.pipeline.length) {
@@ -1608,7 +1616,7 @@ $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), 
       chart.append(element('h4', 'Current application status'));
       for (const item of job.pipeline) {
         const line = element('div'); line.className = 'pipeline-row';
-        const label = `${item.status}: ${item.count} of ${job.applications_total}`;
+        const label = `${localizedStatus(item.status)}: ${item.count} of ${job.applications_total}`;
         const bar = element('progress'); bar.max = job.applications_total; bar.value = item.count;
         bar.setAttribute('aria-label', label);
         line.append(element('span', label), bar); chart.append(line);

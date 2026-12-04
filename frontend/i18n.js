@@ -348,6 +348,19 @@
     "تمت مشاركة ملاحظات التقييم مع المرشح.": "Assessment feedback shared with candidate.",
     "سحب ملاحظات المرشح": "Retract candidate feedback",
     "تم سحب ملاحظات المرشح.": "Candidate feedback retracted.",
+    "نطاق تقييم الموارد البشرية: ${lower} - ${upper}": "HR assessment range: ${lower} - ${upper}",
+    "تقييم راجعته الموارد البشرية؛ الدرجات لا تتحقق من المؤهلات ولا تحدد قرار التوظيف.": "HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.",
+    "لم تتم مشاركة ملاحظات حالية.": "No current feedback has been shared.",
+    "المرحلة الحالية:": "Current stage:",
+    "قيد المراجعة": "submitted",
+    "تم الفحص": "screened",
+    "عُرضت الوظيفة": "offered",
+    "طلب منسحب": "withdrawn",
+    "تم التقديم": "applied",
+    "ضمن القائمة المختصرة": "shortlisted",
+    "موعد المقابلة محدد": "interview_scheduled",
+    "تمت المقابلة": "interviewed",
+    "غير متاح": "unavailable",
     "التقدم باستخدام هذا التقييم": "Advance using this review",
     "تقدم الطلب بقرار الموارد البشرية باستخدام هذا التقييم.": "Application advanced by HR using this review.",
     "يلزم وجود مراجعة موارد بشرية حالية قبل مشاركة الملاحظات.": "A current HR rubric review is required before sharing feedback.",
@@ -1536,7 +1549,10 @@
   window.TawzeefAI18n = {
     get language() { return language; },
     translateTree,
-    translate(value) { return language === "en" ? translations[value] || value : reverseTranslations.get(value) || value; },
+    translate(value) {
+      const translated = language === "en" ? translateValue(value) : translateEnglishValue(value);
+      return translated || value;
+    },
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once: true});
   else start();

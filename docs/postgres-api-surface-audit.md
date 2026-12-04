@@ -20,15 +20,17 @@ request/response models, access-control behavior, side effects, transactions,
 and user-interface coverage require manual review. An overlap is not evidence
 that the two implementations behave the same.
 
-## Baseline observed 4 December 2026
+## Current inventory observed 4 December 2026
 
-The current source returned 119 SQLite operations and 100 PostgreSQL-demo
-operations. Forty-eight operation pairs had the same method and path; 71
-SQLite paths and 52 PostgreSQL-demo paths differed. Some differences are
-intentional renames: for example, SQLite job creation is `POST /api/jobs`,
-while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
+The current source returned 121 SQLite operations and 100 PostgreSQL-demo
+operations. Forty-eight operation pairs had the same method and path; 73
+SQLite operations and 52 PostgreSQL-demo operations did not overlap exactly.
+The SQLite inventory has increased by two operations since the earlier
+119-operation snapshot. Some differences are intentional renames: for example,
+SQLite job creation is `POST /api/jobs`, while the PostgreSQL demo creates
+jobs at `POST /api/hr/jobs`.
 
-These numbers are a raw inventory, not a finding that 71 features are absent.
+These numbers are a raw inventory, not a finding that 73 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,
 and review data in SQLite.
