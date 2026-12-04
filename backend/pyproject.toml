@@ -31,7 +31,7 @@ google = [
     "keyring>=25,<26",
 ]
 ocr = [
-    "pillow==11.3.0",
+    "pillow==13.0.0",
     "pypdfium2==4.30.0",
 ]
 streamlit = [
