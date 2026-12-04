@@ -131,12 +131,14 @@ def dashboard(request: Request, user: HR):
     with connect(request.app.state.database_path) as db:
         # All indicators must describe the same committed database snapshot.
         db.execute("BEGIN")
+        _require_current_role(db, request, user, 'hr')
         apps = db.execute("SELECT id, status, created_at FROM applications").fetchall()
         screenings = db.execute("SELECT COUNT(*) FROM audit_events WHERE action = 'screened'").fetchone()[0]
         decisions = db.execute("SELECT application_id, details, created_at FROM audit_events WHERE action = 'decision' ORDER BY id DESC").fetchall()
         milestone_events = db.execute("""SELECT application_id, action, details FROM audit_events
             WHERE action IN ('screened', 'decision', 'interview_scheduled', 'interview_completed', 'interview_cancelled',
                              'offer_presented', 'offer_accepted', 'offer_declined', 'offer_withdrawn')""").fetchall()
+        _require_current_role(db, request, user, 'hr')
 
     # For an application currently hired, use its latest recorded hire decision.
     hire_times = {}
