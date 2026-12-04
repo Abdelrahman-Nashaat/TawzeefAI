@@ -1,0 +1,45 @@
+# Seven-Minute Demo Runbook
+
+This runbook follows the seven demo beats on slide 15 of the capstone presentation. The seven-minute target is a rehearsal budget, not a measured result. Use only the fictional materials and public local demo accounts below.
+
+## Before the timed run
+
+1. Choose one local PostgreSQL demo configuration and use it for the whole run. For retrieval-only policy suggestions, start `& .\start-docker-demo.ps1 -Postgres -Hybrid` and open `http://127.0.0.1:18001/`; this Docker launcher keeps Groq disabled. For a generated policy answer, start the direct experimental app with `start-postgres-demo.ps1 -Groq -Hybrid -Port 18082` (or another unused localhost port), with `TAWZEEF_POSTGRES_DSN` and a new `TAWZEEF_POSTGRES_SCHEMA` configured for a disposable database/schema. Set a newly rotated Groq key privately in the process environment. Never paste a key into chat, put it in command arguments, or commit it. Keep either configuration local; demo passwords are public.
+2. Confirm `/api/ready` returns `ready` at the selected port. This experimental app is separate from the primary SQLite app and its database.
+3. Have HR ingest `data/capstone_samples/fictional_employee_handbook.pdf` into the knowledge collection with employee access. Use the synthetic source only.
+4. Use the seeded accounts `candidate` / `candidate-demo-only` and `candidate2` / `candidate2-demo-only` with the fixture résumés at `data/demo/candidate-a.pdf` and `data/demo/candidate-b.pdf`. Both files are fictional, unverified, and intended only for this local demo.
+5. For retrieval-only mode, show the retrieved citations as suggestions and label the step accordingly. Never describe that fallback as a generated answer.
+6. Keep external Google delivery disabled for this rehearsal. Local interview booking is sufficient; do not send email or create Calendar events during the timed run.
+
+## Timed sequence
+
+| Time | Presenter action | Evidence to show |
+| --- | --- | --- |
+| 0:00-0:50 | Sign in as `employee`, ask one question answered by the fictional handbook. | Answer mode is clear; show the source title, excerpt, and page citation. If only retrieval suggestions are available, say so. |
+| 0:50-1:40 | Sign in as `candidate`, upload `candidate-a.pdf` for the Python Backend Developer role. Repeat with `candidate2` and `candidate-b.pdf`. | Each account sees only its own application. Show that the résumé was accepted and the HR review is still pending. |
+| 1:40-3:20 | Sign in as `hr`. Review the identity mask for each application, save the review, run the provisional screen, then record evidence-based rubric assessments. Share a short explanation with each candidate. | Mask status and provisional evidence are visible to HR. The candidate sees only the published score range and explanation after HR shares them; the private rubric and résumé excerpts are not released. |
+| 3:20-4:05 | Compare the two applications for the same job. Decide whether to advance based on the evidence shown. | Show the comparison and the explicit HR decision. Treat unknown evidence as unknown; do not infer ability or protected traits. |
+| 4:05-4:55 | HR creates an available interview window for the advanced candidate. Sign in as that candidate and book it. | The candidate sees the booked interview and the application stage updates. This is an internal appointment only. |
+| 4:55-5:30 | Return to the HR dashboard. | Show application volume, screening events, and current pipeline counts from the synthetic actions just performed. Do not present an empty or preloaded dashboard as observed live activity. |
+| 5:30-6:00 | Sign in as a candidate and request the HR-only mask endpoint for that candidate's application. | The response must be HTTP 403. A safe check can be made with a separate PowerShell session using the route `/api/applications/<application-id>/resume/mask`. |
+| 6:00-7:00 | Run the counterfactual screening diagnostic from `backend`: `uv run --locked python evaluate_counterfactual.py`. | Show the equality result for the fictional identity pairs and the blocked unreviewed-screening results. The script simulates mask review; it is not independent human masking or a fairness certification. |
+
+The order places candidate feedback after HR review because the candidate-facing score is a deliberately published HR-reviewed range, not an automatic qualification judgment. The comparison, advance, and booking remain human-controlled actions.
+
+For the 403 check, use the selected demo port and an application ID owned by `candidate`. In PowerShell 7:
+
+```powershell
+$base = 'http://127.0.0.1:18001' # Use the selected demo port.
+$applicationId = 1 # Replace with the candidate's application ID.
+$session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -WebSession $session `
+  -ContentType 'application/json' `
+  -Body '{"username":"candidate","password":"candidate-demo-only"}' | Out-Null
+$response = Invoke-WebRequest -Uri "$base/api/applications/$applicationId/resume/mask" `
+  -WebSession $session -SkipHttpErrorCheck
+"HTTP $($response.StatusCode)" # Expected: HTTP 403
+```
+
+## Completion record
+
+After rehearsal, record whether each beat completed, the observed HTTP status for the access-control check, the counterfactual output, the answer mode, and any provider error. Do not report a seven-minute pass unless the entire sequence was completed within seven minutes. A successful synthetic rehearsal does not establish independent ranking quality, policy correctness, fairness, time savings, or production readiness.
