@@ -24,9 +24,9 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = (
     ROOT / "output" / "pdf" / "TawzeefAI-Team-Status.pdf",
-    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-03.pdf",
+    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-04.pdf",
 )
-REPORT_DATE = "03 DEC 2026"
+REPORT_DATE = "04 DEC 2026"
 NAVY = colors.HexColor("#12243A")
 INK = colors.HexColor("#203247")
 MUTED = colors.HexColor("#5E7183")
@@ -109,7 +109,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     doc = BaseDocTemplate(
         str(path), pagesize=letter, leftMargin=0.58 * inch, rightMargin=0.58 * inch,
         topMargin=0.58 * inch, bottomMargin=0.62 * inch,
-        title="TawzeefAI Team Status - 3 December 2026",
+        title="TawzeefAI Team Status - 4 December 2026",
         author="TawzeefAI Project Team",
         subject="Implemented work, verification evidence, and remaining project milestones",
     )
@@ -159,7 +159,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
         "Scheduling and agent workflow: Local interview booking, saved/resumable HR review, dashboards, account administration, and optional Google Calendar/Gmail paths.",
-        "English interface: A static scan checked Arabic UI string literals across candidate and HR views; the catalog now covers the newly found review, knowledge-search, and status messages. Browser rehearsal remains open.",
+        "Bilingual interface: A fresh browser rehearsal switched the PostgreSQL candidate workspace between Arabic and English and the SQLite sign-in screen to English. A mutation-observer feedback loop was fixed; full role journeys remain open.",
         "PostgreSQL experiment: Separate synthetic app with HR-selected versioned resume masking and optional pgvector hybrid retrieval, now launchable in Docker with the pinned local model. It remains smaller than the SQLite app.",
         "Reviewed-mask gate: Screening, matching, rubric evidence, and model-proposed evidence are blocked until HR saves a current reviewed mask. Source or mask changes stale prior review and derived approvals; stale updates return a conflict.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
@@ -173,7 +173,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions on 307faff", "Run 47099127755 passed Ruff, the all-extras backend suite with disposable PostgreSQL/pgvector (1,556 passed, 13 skipped), and Docker demo hardening smoke.", "Automated synthetic coverage; this does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Latest complete run 47099127755 passed Ruff, 1,556 backend tests (13 skipped), PostgreSQL/pgvector coverage, and Docker hardening. New commit 00cca66 is running as workflow 47329079911.", "The new UI fix is not CI-confirmed yet. Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "Current local-model run: 19 bilingual cases. Both lexical and hybrid modes returned the expected first excerpt in 9/11 answerable cases; hybrid suggested two more expected pages. All 8 unsupported answers abstained, but one still showed unverified leads. Zero observed access, filter, citation, or HTTP violations.", "Similarities overlap: the unsupported lead scored above two correct suggestions. Retrieval only; not a measure of answer correctness."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
@@ -182,6 +182,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Groq policy API and local reranker", "A separate synthetic Groq smoke returned cited policy answers. The local reranker previously ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Generated answers, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
         ("Container hardening", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable.", "Local container configuration checks do not establish production readiness."),
+        ("Live bilingual interface", "On 4 Dec, the rebuilt PostgreSQL candidate page switched English-to-Arabic and Arabic-to-English after login; the SQLite sign-in screen switched to English. Both local Docker readiness endpoints returned 200.", "This browser check covers sign-in and candidate workspace language changes only; the seven-minute end-to-end flow and full HR journey remain outstanding."),
         ("Mask-gate counterfactual diagnostic", "Four synthetic identity pairs: all 4/4 unreviewed screening calls were blocked (409), candidate access to HR screening/mask returned 403, and post-reviewed-mask scores and required-skill flags matched in 4/4.", "The runner selects known fictional identity spans to simulate HR review; this is neither independent masking nor evidence of fairness, anonymity, or ranking equivalence."),
         ("Independent review packets", "Randomized, fillable handoffs are prepared for 10 ranking pairs and 34 policy cases, with import and two-reviewer consensus workflows.", "No reviewer judgments have been returned; private manifests and draft system labels remain unverified."),
         ("Screening-time study", "Reproducible setup creates separate local HR apps with 15 assisted cases each and reviewer-only share folders.", "No reviewer consent, timings, or human judgments collected."),
@@ -207,7 +208,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "Calendar create, app-level removal, and local cancellation passed once; confirm Gmail inbox receipt and test interruption/recovery behavior."),
-        ("Bilingual, provider-enabled demo", "A static scan of Arabic string literals found and fixed untranslated UI messages. Rehearse the current build in a browser, complete both journeys, finish the seven-minute flow, and demonstrate provider failure/rate-limit fallbacks."),
+        ("Bilingual, provider-enabled demo", "Sign-in and one candidate workspace language toggle were checked in a browser. Complete the full candidate and HR journeys, the seven-minute flow, and a provider-enabled rehearsal with failure and rate-limit fallbacks."),
         ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
