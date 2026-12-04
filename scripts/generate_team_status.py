@@ -24,9 +24,9 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = (
     ROOT / "output" / "pdf" / "TawzeefAI-Team-Status.pdf",
-    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-04.pdf",
+    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-05.pdf",
 )
-REPORT_DATE = "04 DEC 2026"
+REPORT_DATE = "05 DEC 2026"
 NAVY = colors.HexColor("#12243A")
 INK = colors.HexColor("#203247")
 MUTED = colors.HexColor("#5E7183")
@@ -109,7 +109,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     doc = BaseDocTemplate(
         str(path), pagesize=letter, leftMargin=0.58 * inch, rightMargin=0.58 * inch,
         topMargin=0.58 * inch, bottomMargin=0.62 * inch,
-        title="TawzeefAI Team Status - 4 December 2026",
+        title="TawzeefAI Team Status - 5 December 2026",
         author="TawzeefAI Project Team",
         subject="Implemented work, verification evidence, and remaining project milestones",
     )
@@ -166,6 +166,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "PostgreSQL experiment: Separate synthetic app with HR-selected versioned resume masking and optional pgvector hybrid retrieval, now launchable in Docker with the pinned local model. It remains smaller than the SQLite app.",
         "Reviewed-mask gate: Screening, matching, rubric evidence, and model-proposed evidence are blocked until HR saves a current reviewed mask. Source or mask changes stale prior review and derived approvals; stale updates return a conflict.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
+        "Public repository safeguards: GitHub secret scanning, push protection, Dependabot alerts and security updates, and private vulnerability reporting are enabled.",
     ]
     story.append(Table([[para(f"<font color='#087E8B'>•</font> {text}", styles["small"]) ] for text in implemented],
                        colWidths=[7.34 * inch], style=TableStyle([
@@ -176,13 +177,13 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Latest run 47431706578 passed on 603f573: Ruff, full backend suite (1,560 passed, 13 skipped), and Docker hardening smoke. Run 47417071831 also passed for the dashboard update.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Run 47433711931 passed on 0683172: Ruff, full backend suite (1,560 passed, 13 skipped), and Docker hardening smoke. The earlier bilingual workspace run 47431706578 also passed.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
         ("Role and content permissions", "22/22 synthetic access checks passed. The new administrator path creates jobs and manages handbook documents; ordinary employees are denied, candidate records remain forbidden, and HR-only historical documents stay hidden.", "The added account-administrator feature passed in CI; these checks do not prove zero leaks across every route."),
         ("Representative role and counterfactual", "13 fictional profiles were compared with a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Prior smoke: 10/10 draft pair orderings and one identity counterfactual passed.", "Labels are unreviewed; this is not an official employer rubric or independent HR ranking."),
-        ("Policy Q&A and local reranker", "Primary SQLite employee API returned an extractive annual-leave passage cited as [pol-leave] and abstained on an unsupported leave-day count. A separate synthetic Groq smoke returned a cited answer; the local reranker ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Two synthetic API questions do not establish overall answer quality. Generated-answer correctness, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
+        ("Policy answers and local reranker", "Primary SQLite employee API returned an extractive annual-leave passage cited as [pol-leave] and abstained on an unsupported leave-day count. A separate synthetic Groq smoke returned a cited answer; the local reranker ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Two synthetic API questions do not establish overall answer quality. Generated-answer correctness, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
         ("Container hardening", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable.", "Local container configuration checks do not establish production readiness."),
         ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Visible controls, submission inbox, read states, interview status/date text, and candidate stage/assessment labels translated; dates reformatted for Arabic.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
@@ -213,7 +214,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
         ("End-to-end Calendar and Gmail validation", "One private, attendee-free synthetic Calendar create/remove/local-cancel sequence succeeded; another create was uncertain and later returned 404. Confirm inbox receipt and interrupted-operation recovery; no candidate or teammate email was sent."),
         ("Bilingual, provider-enabled demo", "Arabic candidate feedback and workflow-stage labels were observed in the local PostgreSQL browser. Recheck application status and HR localization in both languages, complete the seven-minute runbook, and rehearse the optional Groq path with failure and rate-limit fallbacks using a key supplied only through the local PowerShell prompt."),
-        ("Security and release readiness", "Finish privacy, security, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
+        ("Security and release readiness", "Repository secret/dependency protections and private vulnerability reporting are enabled. Finish application privacy, broader localization, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
     for index, (title, description) in enumerate(milestones, 1):
