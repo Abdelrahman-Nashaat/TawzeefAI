@@ -341,9 +341,9 @@ function renderJobs(jobs, role) {
       const label = element("label", "", "سيرة ذاتية بصيغة PDF نصي أو DOCX (حتى 5 ميجابايت)");
       const input = element("input"); input.type = "file"; input.accept = ".pdf,.docx"; input.required = true;
       label.append(input);
-      const ocrLabel = element("label", "", "Optional OCR language for scanned PDF pages. OCR may miss or alter text; review it with HR. English and Arabic language data must be installed for the bilingual option.");
+      const ocrLabel = element("label", "", "لغة OCR الاختيارية لصفحات PDF الممسوحة ضوئيًا. قد يفوّت OCR نصًا أو يغيّره؛ راجع النص مع HR. يجب تثبيت بيانات اللغتين الإنجليزية والعربية لاستخدام الخيار الثنائي اللغة.");
       const ocr = element("select");
-      for (const [value, labelText] of [["", "No OCR"], ["eng", "English"], ["eng+ara", "English and Arabic"]]) { const option = element("option", "", labelText); option.value = value; ocr.append(option); }
+      for (const [value, labelText] of [["", "بدون OCR"], ["eng", "الإنجليزية"], ["eng+ara", "الإنجليزية والعربية"]]) { const option = element("option", "", labelText); option.value = value; ocr.append(option); }
       ocrLabel.append(ocr);
       const button = element("button", "small-button", "التقديم لهذه الوظيفة"); button.type = "submit";
       form.append(label, ocrLabel, button);
@@ -386,7 +386,7 @@ function renderJobs(jobs, role) {
         finally { triage.disabled = false; }
       });
       card.append(triage, triagePanel);
-      const provisional = element("button", "outline-button", "Provisional upload screening"); provisional.type = "button";
+      const provisional = element("button", "outline-button", "الفحص الأولي للطلبات المرفوعة"); provisional.type = "button";
       const provisionalPanel = element("div", "application-detail"); provisionalPanel.hidden = true;
       provisional.addEventListener("click", async () => {
         provisional.disabled = true; provisionalPanel.hidden = false;
@@ -633,13 +633,13 @@ function renderApplications(applications, jobs, role) {
   }
   if (role === "hr") {
     const inbox = element("div", "application-detail");
-    const open = element("button", "outline-button", "Open submission notifications"); open.type = "button";
+    const open = element("button", "outline-button", "عرض إشعارات الطلبات المقدمة"); open.type = "button";
     open.addEventListener("click", () => loadHrNotifications(inbox));
     const cancellations = element("div", "application-detail");
-    const openCancellations = element("button", "outline-button", "Open candidate cancellations"); openCancellations.type = "button";
+    const openCancellations = element("button", "outline-button", "عرض إلغاءات المرشحين"); openCancellations.type = "button";
     openCancellations.addEventListener("click", () => loadCandidateCancellations(cancellations));
     const bookings = element("div", "application-detail");
-    const openBookings = element("button", "outline-button", "Open candidate bookings"); openBookings.type = "button";
+    const openBookings = element("button", "outline-button", "عرض حجوزات المرشحين"); openBookings.type = "button";
     openBookings.addEventListener("click", () => loadCandidateBookings(bookings));
     box.append(open, inbox, openBookings, bookings, openCancellations, cancellations);
   }
@@ -2376,12 +2376,12 @@ function setupKnowledgeDocuments() {
   const fileInput = element("input");
   fileInput.id = "knowledge-document-file"; fileInput.type = "file"; fileInput.accept = ".pdf,.docx"; fileInput.required = true;
   fileLabel.htmlFor = fileInput.id; fileLabel.append(fileInput);
-  const fileOcrLabel = element("label", "", "Optional OCR language for scanned PDF pages. OCR may miss or alter text; review the indexed result. English and Arabic language data must be installed for the bilingual option.");
+  const fileOcrLabel = element("label", "", "لغة OCR الاختيارية لصفحات PDF الممسوحة ضوئيًا. قد يفوّت OCR نصًا أو يغيّره؛ راجع النص المفهرس. يجب تثبيت بيانات اللغتين الإنجليزية والعربية لاستخدام الخيار الثنائي اللغة.");
   const fileOcr = element("select");
-  for (const [value, labelText] of [["", "No OCR"], ["eng", "English"], ["eng+ara", "English and Arabic"]]) { const option = element("option", "", labelText); option.value = value; fileOcr.append(option); }
+  for (const [value, labelText] of [["", "بدون OCR"], ["eng", "الإنجليزية"], ["eng+ara", "الإنجليزية والعربية"]]) { const option = element("option", "", labelText); option.value = value; fileOcr.append(option); }
   fileOcrLabel.append(fileOcr);
-  const sectionHelp = element("p", "subtle-note", "Optional: preview a PDF and select heading lines to keep policy sections separate. Verify extraction and reading order against the original.");
-  const previewButton = element("button", "outline-button", "Preview PDF headings"); previewButton.type = "button";
+  const sectionHelp = element("p", "subtle-note", "اختياري: عاين ملف PDF وحدد أسطر العناوين لإبقاء أقسام السياسات منفصلة. تحقق من النص وترتيب القراءة بمقارنتهما بالأصل.");
+  const previewButton = element("button", "outline-button", "معاينة عناوين PDF"); previewButton.type = "button";
   const previewResult = element("div", "application-detail"); previewResult.setAttribute("aria-live", "polite");
   let previewState = null;
   let previewGeneration = 0;
@@ -2767,7 +2767,7 @@ function setupCancellationNotice(card, interview) {
 
 function setupRecruitmentAudit(target, kind = "timeline") {
   const details = element("details", "application-detail");
-  details.append(element("summary", "", kind === "rubric" ? "Rubric audit timeline" : "Recruitment audit timeline"));
+  details.append(element("summary", "", kind === "rubric" ? "الخط الزمني لتدقيق التقييم" : "الخط الزمني لتدقيق التوظيف"));
   const panel = element("div");
   panel.append(element("p", "subtle-note", kind === "rubric" ? "Rubric events only; other audit categories are separate. Résumé excerpts and judgments are excluded." : "Recruitment events only; other audit categories are separate. Notes and résumé excerpts are excluded."));
   const form = element("form", "decision-form");
@@ -2809,26 +2809,26 @@ function setupRecruitmentAudit(target, kind = "timeline") {
 
 function renderRecordedMilestones(data) {
   const chart = element("section", "application-detail");
-  chart.append(element("h3", "", "Recorded recruitment milestones"), element("p", "subtle-note", "Each bar counts distinct retained applications with the recorded event. Repeated events count once; later cancellations, withdrawals, or rejections do not remove past milestones. Older records without an audit event are not counted. Stages can be recorded out of order, so these are not conversion rates."));
+  chart.append(element("h3", "", "محطات التوظيف المسجلة"), element("p", "subtle-note", "يمثل كل شريط عدد الطلبات المحتفظ بها التي سُجل لها الحدث. يُحسب الطلب مرة واحدة حتى عند تكرار الحدث؛ ولا تمحو الإلغاءات أو الانسحابات أو حالات الرفض اللاحقة المحطات السابقة. لا تُحسب السجلات القديمة التي لا تحتوي على حدث تدقيق. قد تُسجل المراحل بترتيب غير متسلسل، لذلك لا تمثل هذه الأعداد معدلات تحويل."));
   const total = data.applications_total;
-  const labels = {received: "Applications received", screened: "Screened", advanced: "Advanced", interview_scheduled: "Interview scheduled", interview_completed: "Interview completed", offer_presented: "Offer presented", hired: "Hired"};
-  const outcomes = {interview_cancelled: "Interview cancelled", offer_accepted: "Offer accepted", offer_declined: "Offer declined", offer_withdrawn: "Offer withdrawn", rejected: "Application rejected"};
+  const labels = {received: "طلبات مستلمة", screened: "طلبات خضعت للفحص", advanced: "طلبات نُقلت للمرحلة التالية", interview_scheduled: "مقابلات محددة", interview_completed: "مقابلات مكتملة", offer_presented: "عروض وظيفية مقدمة", hired: "حالات توظيف"};
+  const outcomes = {interview_cancelled: "مقابلات ملغاة", offer_accepted: "عروض مقبولة", offer_declined: "عروض مرفوضة من المرشحين", offer_withdrawn: "عروض مسحوبة", rejected: "طلبات مرفوضة"};
   function addBars(entries, names, key) {
     const list = element("ol", "evidence-list");
     for (const entry of entries || []) {
       const name = names[entry[key]];
       if (!name || !Number.isInteger(entry.count) || entry.count < 0 || !Number.isInteger(total) || entry.count > total) continue;
-      const item = element("li", "", `${name}: ${entry.count} of ${total} applications`);
+      const item = element("li", "", `${name}: ${entry.count} من إجمالي ${total} طلب`);
       if (total > 0) {
         const meter = element("meter"); meter.min = 0; meter.max = total; meter.value = entry.count; meter.style.width = "100%"; meter.dir = "ltr";
-        meter.setAttribute("aria-label", `${name}: ${entry.count} of ${total} applications`); item.append(meter);
+        meter.setAttribute("aria-label", `${name}: ${entry.count} من إجمالي ${total} طلب`); item.append(meter);
       }
       list.append(item);
     }
     chart.append(list);
   }
   addBars(data.recorded_milestones, labels, "stage");
-  chart.append(element("h4", "", "Recorded outcomes"));
+  chart.append(element("h4", "", "النتائج المسجلة"));
   addBars(data.recorded_outcomes, outcomes, "outcome");
   return chart;
 }
@@ -2844,17 +2844,17 @@ function renderDashboard(data) {
   box.append(grid, element("p", "subtle-note", `متوسط الأيام من وقت التقديم حتى آخر قرار توظيف للطلبات المعينة حاليًا؛ عدد الحالات: ${data.time_to_hire?.count ?? 0}.`));
   box.append(renderRecordedMilestones(data));
   const daily = element("details", "application-detail");
-  daily.append(element("summary", "", "Daily screening activity (UTC)"));
+  daily.append(element("summary", "", "نشاط الفحص اليومي (UTC)"));
   const dailyResult = element("div");
-  dailyResult.append(element("p", "subtle-note", "Loading..."));
+  dailyResult.append(element("p", "subtle-note", "جارٍ التحميل..."));
   daily.append(dailyResult); box.append(daily);
   api("/api/dashboard/screenings/daily").then((result) => {
     if (!dailyResult.isConnected) return;
-    dailyResult.replaceChildren(element("p", "subtle-note", result.definition));
+    dailyResult.replaceChildren(element("p", "subtle-note", TawzeefAI18n.translate(result.definition)));
     const table = element("table");
     const head = element("thead");
     const header = element("tr");
-    for (const label of ["UTC date", "Screening events", "Applications screened"]) header.append(element("th", "", label));
+    for (const label of ["تاريخ UTC", "عمليات الفحص", "طلبات خضعت للفحص"]) header.append(element("th", "", label));
     head.append(header); table.append(head);
     const body = element("tbody");
     for (const day of result.days || []) {
@@ -2864,7 +2864,7 @@ function renderDashboard(data) {
     }
     table.append(body); dailyResult.append(table);
   }).catch(() => {
-    if (dailyResult.isConnected) dailyResult.replaceChildren(element("p", "form-error", "Daily screening activity is unavailable. Reload to try again."));
+    if (dailyResult.isConnected) dailyResult.replaceChildren(element("p", "form-error", "تعذر تحميل نشاط الفحص اليومي. أعد تحميل الصفحة للمحاولة مرة أخرى."));
   });
   const pipeline = element("ul", "evidence-list");
   for (const item of data.pipeline || []) pipeline.append(element("li", "", `${statusLabels[item.status] || item.status}: ${item.count}`));
@@ -2872,19 +2872,20 @@ function renderDashboard(data) {
   setupRecruitmentAudit(box);
   setupRecruitmentAudit(box, "rubric");
   const perJob = element("section", "application-detail");
-  perJob.append(element("h4", "", "Recruitment metrics by job"), element("p", "subtle-note", "Loading..."));
+  perJob.append(element("h4", "", "مؤشرات التوظيف حسب الوظيفة"), element("p", "subtle-note", "جارٍ التحميل..."));
   box.append(perJob);
   api("/api/dashboard/jobs").then((result) => {
     if (!perJob.isConnected) return;
-    perJob.replaceChildren(element("h4", "", "Recruitment metrics by job"), element("p", "subtle-note", result.definition));
+    perJob.replaceChildren(element("h4", "", "مؤشرات التوظيف حسب الوظيفة"), element("p", "subtle-note", TawzeefAI18n.translate(result.definition)));
     for (const job of result.jobs || []) {
       const sectionNode = element("section", "application-detail");
-      sectionNode.append(element("h5", "", job.title), element("p", "", `Applications: ${job.applications_total} · screenings: ${job.screening_events} · average days to hire: ${job.time_to_hire.average_days ?? "unavailable"} (${job.time_to_hire.count} hires)`));
+      const averageDays = job.time_to_hire.average_days ?? "غير متاح";
+      sectionNode.append(element("h5", "", job.title), element("p", "", `الطلبات: ${job.applications_total} · مرات الفحص: ${job.screening_events} · متوسط أيام التوظيف: ${averageDays} (${job.time_to_hire.count} حالات توظيف)`));
       const counts = element("ul", "evidence-list");
       for (const stage of job.pipeline || []) counts.append(element("li", "", `${statusLabels[stage.status] || stage.status}: ${stage.count}`));
       sectionNode.append(counts); perJob.append(sectionNode);
     }
-  }).catch((error) => { if (!isStale(error) && perJob.isConnected) perJob.replaceChildren(element("h4", "", "Recruitment metrics by job"), element("p", "form-error", "Unable to load job metrics.")); });
+  }).catch((error) => { if (!isStale(error) && perJob.isConnected) perJob.replaceChildren(element("h4", "", "مؤشرات التوظيف حسب الوظيفة"), element("p", "form-error", "تعذر تحميل مؤشرات الوظائف.")); });
   const evaluation = element("section", "application-detail");
   evaluation.setAttribute("aria-label", "التقييم الاصطناعي");
   evaluation.append(element("h4", "", "تقييم المشروع ببيانات اصطناعية"),
