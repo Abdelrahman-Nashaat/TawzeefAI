@@ -542,8 +542,14 @@ hiring with `POST /api/applications/{id}/decision` and `{"decision":"hire"}`.
 These transitions are stored and audited atomically, and they never send email.
 Offer contents are not copied to the audit record. This is a synthetic local
 workflow, not a complete production offer process.
-This mode exposes no job or resume editing, and does
-not detect direct database changes to previously screened inputs.
+HR can create jobs with `POST /api/hr/jobs` and edit them with
+`PUT /api/hr/jobs/{job_id}` while no applications refer to the job. The edit
+requires the current revision and records an audit event; after an application
+exists, HR must create a new job ID so existing reviews retain their original
+job requirements. This mode has no candidate résumé-editing endpoint. Direct
+database edits to a job bypass the application-level revision and audit checks
+and do not invalidate earlier screening snapshots; do not modify demo tables
+outside the API while the server is running.
 
 Use a disposable database and a PostgreSQL user allowed to create schemas.
 Configure the DSN privately in the process environment; never commit credentials.
