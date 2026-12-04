@@ -16,7 +16,7 @@ You can also run a local demonstration with Docker Desktop using `& .\start-dock
 
 An optional [Streamlit interface](docs/streamlit-demo.md) uses the same local API for saved knowledge chat, HR metrics and review, and candidate applications, local interview booking, and offer responses. The main interface provides additional recruitment and administrative workflows.
 
-An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking. HR can review additional résumé identity masks; current screening, evidence review, and graph previews use the same versioned masked source. It does not replace the SQLite application or migrate its data.
+An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking. HR can review additional résumé identity masks and release up to 20 candidate-specific interview slots through an explicit batch preview and approval flow; current screening, evidence review, and graph previews use the same versioned masked source. It does not replace the SQLite application or migrate its data.
 
 For the slide-by-slide rehearsal plan, see the [seven-minute demo runbook](docs/seven-minute-demo-runbook.md). Two fictional résumé fixtures are provided under `data/demo/`; the timed sequence has not yet been completed or timed end to end.
 

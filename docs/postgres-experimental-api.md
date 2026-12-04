@@ -506,7 +506,16 @@ list its upcoming reservations with `GET` on the same path. The candidate can
 see and book it only for that application. HR can withdraw an unbooked private
 slot with `POST /api/slots/{slot_id}/withdraw`; cancel an existing booking first.
 Rejection or hiring withdraws the application's private slots. The browser
-interface supports reservation and withdrawal in the HR application card.
+interface supports reservation and withdrawal in the HR application card. HR
+can also release up to 20 application-specific slots as a batch. Submit the
+proposed items to `POST /api/slots/batches/preview`, inspect the returned
+application, candidate, time, and interviewer details, then explicitly commit
+with the proposal ID and fingerprint at
+`POST /api/slots/batches/{proposal_id}/commit`. Eligibility, candidate
+ownership, conflicts, authorization, and the fingerprint are rechecked within
+the serialized commit transaction. The PostgreSQL demo's HR slot panel exposes
+this preview-and-approve flow. Batch release only makes slots available for
+candidate booking; it does not send email or create Google Calendar events.
 An application whose owner changes cannot use the former owner's reservation.
 On startup the experimental schema adds reservation columns; stop older server
 versions before upgrading. No invitations or external messages are sent.

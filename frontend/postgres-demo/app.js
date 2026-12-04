@@ -1676,6 +1676,69 @@ $("slot-form").addEventListener("submit", (event) => {
     ensureCurrent(generation); $("slot-form").reset(); message("Slot created.");
   });
 });
+
+function appendBatchSlotRow() {
+  const host = $("batch-slot-rows");
+  if (host.children.length >= 20) throw new Error("A batch can contain at most 20 slots.");
+  const row = element("fieldset");
+  row.className = "batch-slot-row";
+  const applicationLabel = element("label", "Application ID ");
+  const application = element("input");
+  application.type = "number"; application.min = "1"; application.step = "1"; application.required = true;
+  application.className = "batch-application-id";
+  applicationLabel.append(application);
+  const startLabel = element("label", "Start ");
+  const start = element("input"); start.type = "datetime-local"; start.required = true; start.className = "batch-start";
+  startLabel.append(start);
+  const endLabel = element("label", "End ");
+  const end = element("input"); end.type = "datetime-local"; end.required = true; end.className = "batch-end";
+  endLabel.append(end);
+  const interviewerLabel = element("label", "Interviewer ");
+  const interviewer = element("input"); interviewer.maxLength = 120; interviewer.required = true; interviewer.className = "batch-interviewer";
+  interviewerLabel.append(interviewer);
+  const remove = button("Remove row", () => { row.remove(); $("batch-slot-preview").replaceChildren(); });
+  row.append(applicationLabel, startLabel, endLabel, interviewerLabel, remove);
+  host.append(row);
+}
+
+$("add-batch-slot-row").addEventListener("click", () => {
+  try { appendBatchSlotRow(); } catch (error) { message(error.message); }
+});
+appendBatchSlotRow();
+
+$("preview-batch-slots").addEventListener("click", (event) => {
+  action(event.currentTarget, async () => {
+    const generation = sessionGeneration;
+    const rows = [...$("batch-slot-rows").querySelectorAll(".batch-slot-row")];
+    if (!rows.length) throw new Error("Add at least one application slot.");
+    const items = rows.map((row) => {
+      const start = new Date(row.querySelector(".batch-start").value);
+      const end = new Date(row.querySelector(".batch-end").value);
+      const applicationId = Number(row.querySelector(".batch-application-id").value);
+      const interviewer = row.querySelector(".batch-interviewer").value;
+      if (!Number.isInteger(applicationId) || applicationId < 1 || Number.isNaN(start.valueOf()) || Number.isNaN(end.valueOf())) {
+        throw new Error("Enter a valid application ID and start/end times in every row.");
+      }
+      return { application_id: applicationId, start_at: start.toISOString(), end_at: end.toISOString(), interviewer };
+    });
+    const proposal = await api("/api/slots/batches/preview", jsonPost({ items }));
+    ensureCurrent(generation);
+    const preview = $("batch-slot-preview");
+    const list = element("ol");
+    for (const item of proposal.items) {
+      list.append(element("li", `Application ${item.application_id} (candidate ${item.candidate_id}): ${date(item.start_at)} – ${date(item.end_at)} | ${item.interviewer}`));
+    }
+    const approve = button("Approve and release these slots", async () => {
+      if (!window.confirm(`Approve and release all ${proposal.items.length} reviewed private interview slots?`)) return;
+      const current = sessionGeneration;
+      await api(`/api/slots/batches/${encodeURIComponent(proposal.proposal_id)}/commit`, jsonPost({ fingerprint: proposal.fingerprint }));
+      ensureCurrent(current);
+      $("batch-slot-rows").replaceChildren(); appendBatchSlotRow(); preview.replaceChildren();
+      await refresh(); ensureCurrent(current); message("Approved batch released. No email or calendar invitation was sent.");
+    });
+    preview.replaceChildren(element("h4", "Review each application, candidate, time, and interviewer"), list, approve);
+  });
+});
 const initialGeneration = sessionGeneration;
 api("/api/auth/me").then((account) => { ensureCurrent(initialGeneration); return openWorkspace(account); })
   .catch((error) => { if (!(error instanceof StaleSession) && initialGeneration === sessionGeneration) signedOut(); });

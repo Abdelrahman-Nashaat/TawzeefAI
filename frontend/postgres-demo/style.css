@@ -8,6 +8,8 @@ section section, #login-panel { background: white; border: 1px solid #d9e5e4; bo
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 form { display: flex; gap: .8rem; flex-wrap: wrap; align-items: end; }
 label { display: flex; flex-direction: column; gap: .25rem; }
+.batch-slot-row { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin: .7rem 0; padding: .8rem; border: 1px solid #d9e5e4; border-radius: .4rem; }
+.batch-slot-row label { min-width: 10rem; }
 input, select, button { font: inherit; padding: .5rem; border: 1px solid #97adaa; border-radius: .3rem; }
 button { cursor: pointer; color: white; background: #176e66; border-color: #176e66; }
 button:disabled { opacity: .55; cursor: wait; }

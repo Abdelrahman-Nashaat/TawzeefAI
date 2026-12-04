@@ -73,6 +73,12 @@
           <label>Interviewer <input id="interviewer" maxlength="120" required></label>
           <button>Create slot</button>
         </form>
+        <h3>Release private slots in a batch</h3>
+        <p>Enter one advanced application per row. Review the full preview before approving; candidates can then book only their assigned slot.</p>
+        <div id="batch-slot-rows"></div>
+        <button id="add-batch-slot-row" type="button">Add application slot</button>
+        <button id="preview-batch-slots" type="button">Preview batch</button>
+        <div id="batch-slot-preview" aria-live="polite"></div>
       </section>
       <section id="hr-dashboard" hidden>
         <h2>Recruitment dashboard</h2>
