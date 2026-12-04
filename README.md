@@ -18,6 +18,8 @@ An optional [Streamlit interface](docs/streamlit-demo.md) uses the same local AP
 
 An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking. HR can review additional résumé identity masks and release up to 20 candidate-specific interview slots through an explicit batch preview and approval flow; current screening, evidence review, and graph previews use the same versioned masked source. It does not replace the SQLite application or migrate its data.
 
+The [PostgreSQL API surface audit](docs/postgres-api-surface-audit.md) records a repeatable raw route comparison and the remaining work to move the full application to a PostgreSQL primary store. Route counts do not establish feature parity.
+
 For the slide-by-slide rehearsal plan, see the [seven-minute demo runbook](docs/seven-minute-demo-runbook.md). Two fictional résumé fixtures are provided under `data/demo/`; the timed sequence has not yet been completed or timed end to end.
 
 The presentation's suggested résumé and job-posting datasets were checked against their host metadata. See the [dataset source and license review](docs/dataset-license-review.md); public résumé collections are not included in this repository, and the demo continues to use synthetic fixtures.
