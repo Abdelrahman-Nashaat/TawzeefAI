@@ -38,6 +38,11 @@ snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
 
+The PostgreSQL demo HR dashboard now presents the aggregate summary and a
+30-day UTC daily screening-volume chart alongside its existing per-job status
+and time-to-hire metrics. The chart counts recorded screening events and
+distinct retained applications; it does not represent a manual baseline.
+
 These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,
