@@ -8,7 +8,11 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (4 December 2026)
 
-**Latest code update:** Commit `0241e63` is pushed to `main`. Account administrators can manage jobs and shared handbook/job-description documents in both app modes; job edits use revision checks and are blocked after submissions. Candidate records and HR-only historical-pattern documents remain restricted. GitHub Actions run `47386438379` passed Ruff, the full PostgreSQL-backed backend suite (1,560 passed, 13 skipped), and Docker hardening smoke checks. The full application still uses SQLite; the PostgreSQL demo remains a separate, smaller implementation, so primary-store migration and feature parity remain open.
+**Latest verified code update:** Commit `0676fd4` is pushed to `main`. Its GitHub Actions run `47400737806` passed Ruff, the full backend suite (1,560 passed, 13 skipped), and Docker hardening smoke checks. Commit `6fd7d69` publishes the team status report; its run `47403570522` has passed lint and Docker hardening, while the full backend suite is still running as of this audit. The full application still uses SQLite; the PostgreSQL demo remains a separate, smaller implementation, so primary-store migration and feature parity remain open.
+
+The 4 December read-only schema inventory in [the PostgreSQL API-surface audit](postgres-api-surface-audit.md) found 57 initialized SQLite tables and 46 PostgreSQL-demo tables, with 31 SQLite-only and 20 PostgreSQL-demo-only table names. Five of 26 shared table names have different column sets. This is local catalog metadata only, not a canonical schema diff or a row-level migration validation. It makes PostgreSQL cutover a substantial open engineering milestone; no production database migration is claimed.
+
+The latest source commit also completed bilingual candidate status feedback and recorded a rehearsal; see commit `0676fd4`. These checks do not close full browser localization, human review, or the seven-minute end-to-end demo gates.
 
 Commit `37f559a` extended the primary app's bilingual catalog to HR notification inboxes, audit filters, server-provided safety notices, and interview/application status labels; its expanded HR localization has not been rechecked in a browser. At the time of that check, host memory was 0.29 GB free.
 

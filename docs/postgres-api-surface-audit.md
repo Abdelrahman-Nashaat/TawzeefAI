@@ -35,6 +35,30 @@ The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,
 and review data in SQLite.
 
+## Current initialized schema comparison observed 4 December 2026
+
+A read-only catalog comparison of the initialized local SQLite application
+database and the Docker PostgreSQL demo schema found 57 SQLite tables and 46
+PostgreSQL-demo tables. Twenty-six table names overlap; 31 names exist only in
+the SQLite database and 20 only in the PostgreSQL demo. Among the 26 same-name
+tables, five have different column-name sets:
+
+| Shared table | SQLite-only columns | PostgreSQL-demo-only columns |
+| --- | --- | --- |
+| `interview_slots` | `interview_id`, `created_at` | — |
+| `interviews` | `created_at` | `slot_id`, `completed` |
+| `knowledge_documents` | `filename`, `text`, `created_at`, `pages_json`, `sections_json`, `ocr_pages_json` | `body`, `page`, `section`, `source_sha256` |
+| `provisional_snapshots` | `source_context`, `source_revision`, `mask_revision`, `automatic_masked`, `additional_masked`, `score`, `required_mentioned`, `required_total`, `created_at` | — |
+| `slot_batches` | — | `created_at` |
+
+The comparison read catalog metadata only and did not inspect application rows.
+It is a snapshot of the initialized databases on this machine, not a canonical
+DDL diff: database history, column types, defaults, constraints, indexes,
+triggers, transaction behavior, and feature semantics still require a separate
+review. Matching table or column names do not establish schema equivalence.
+This evidence makes the migration scope more concrete; it does not make the
+PostgreSQL demo ready to replace the SQLite application.
+
 ## Cutover work still required
 
 - Build PostgreSQL schema and migrations for every primary-app table, including
