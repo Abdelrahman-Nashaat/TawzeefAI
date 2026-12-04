@@ -39,6 +39,13 @@ from app.auth import (
     verify_password,
 )
 from app.auth_store import InvalidAccount, issue_session, session_user
+from app.candidate_screening import (
+    MAX_PREVIEW_BYTES,
+    MAX_PREVIEW_CHARS,
+    MAX_PREVIEW_SKILL_CHARS,
+    MAX_PREVIEW_SKILL_JSON_CHARS,
+    MAX_PREVIEW_SKILLS,
+)
 from app.document_text import MAX_FILE_BYTES, DocumentTextError, extract_document_text
 from app.postgres_admin_users import DDL as ADMIN_USER_DDL
 from app.postgres_admin_users import install_routes as install_admin_user_routes
@@ -75,11 +82,13 @@ from app.recruitment import (
     score_masked_resume,
     screening_audit_details,
 )
+from app.recruitment import score_resume as preview_score_resume
 from app.resume_mask import require_reviewed_mask
 
 _SCHEMA = re.compile(r'^tawzeef_exp_[a-z0-9]{8,32}$')
 _SCHEMA_VERSION = 1
 _SCREEN_WORKERS = BoundedSemaphore(2)
+_PREVIEW_WORKERS = BoundedSemaphore(2)
 
 
 def score_resume(job: dict, source: dict) -> dict:
@@ -521,6 +530,63 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             result = application_view(row, user)
             authorize_locked(db, request, user)
             return result
+
+    @app.get('/api/applications/{application_id}/candidate-screening')
+    def candidate_screening(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Compute a fresh, read-only keyword preview for the application owner."""
+        with connect() as db:
+            authorize_locked(db, request, user, 'candidate')
+            row = db.execute('''SELECT a.job_id,a.resume_text,octet_length(a.resume_text) AS source_bytes,
+                    j.required_skills,j.preferred_skills
+                FROM applications a JOIN jobs j ON j.id=a.job_id
+                WHERE a.id=%s AND a.candidate_id=%s FOR SHARE OF a,j''',
+                (application_id, user.id)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+            if row['source_bytes'] > MAX_PREVIEW_BYTES or len(row['resume_text']) > MAX_PREVIEW_CHARS:
+                raise HTTPException(status_code=422, detail='Resume exceeds the preview work limit of 4,000 characters.')
+            skill_json = (row['required_skills'], row['preferred_skills'])
+            if any(not isinstance(value, str) or len(value) > MAX_PREVIEW_SKILL_JSON_CHARS for value in skill_json):
+                raise HTTPException(status_code=422, detail='Job requirements exceed the preview work limit.')
+            try:
+                skills = [json.loads(value) for value in skill_json]
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=422, detail='Job requirements cannot be previewed.') from None
+            if (any(not isinstance(value, list) for value in skills)
+                    or sum(len(value) for value in skills) > MAX_PREVIEW_SKILLS
+                    or any(not isinstance(skill, str) or len(skill) > MAX_PREVIEW_SKILL_CHARS
+                           for value in skills for skill in value)):
+                raise HTTPException(status_code=422, detail='Job requirements exceed the preview work limit.')
+            job = {'required_skills': skills[0], 'preferred_skills': skills[1]}
+            source = postgres_masked_source(db, application_id)
+            source_context = source['context_sha256']
+            job_id = row['job_id']
+
+        if not _PREVIEW_WORKERS.acquire(blocking=False):
+            raise HTTPException(status_code=503, detail='Preview is busy; retry shortly.')
+        try:
+            preview = preview_score_resume(job, source['text'])
+        finally:
+            _PREVIEW_WORKERS.release()
+
+        with connect() as db:
+            authorize_locked(db, request, user, 'candidate')
+            current = db.execute('''SELECT a.job_id,j.required_skills,j.preferred_skills
+                FROM applications a JOIN jobs j ON j.id=a.job_id
+                WHERE a.id=%s AND a.candidate_id=%s FOR SHARE OF a,j''',
+                (application_id, user.id)).fetchone()
+            if (current is None or current['job_id'] != job_id
+                    or (current['required_skills'], current['preferred_skills']) != skill_json
+                    or postgres_masked_source(db, application_id)['context_sha256'] != source_context):
+                raise HTTPException(status_code=409, detail='Preview inputs changed; retry with current information.')
+            authorize_locked(db, request, user, 'candidate')
+            return {'application_id': application_id, 'mode': 'current_preview',
+                    'score': preview['score'], 'required': preview['required'],
+                    'preferred': preview['preferred'], 'evidence_status': preview['evidence_status'],
+                    'notice': 'Current keyword-mention preview, not the saved HR screening, '
+                              'a verification of experience, or a hiring decision. '
+                              'Negation and personal-data redaction are imperfect. '
+                              'Preview limits: 4,000 resume characters and 20 job skills of up to 80 characters each.'}
 
     @app.get('/api/workflows/{application_id}/progress')
     def candidate_progress(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
