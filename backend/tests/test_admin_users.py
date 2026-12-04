@@ -99,6 +99,20 @@ def test_account_admin_can_manage_jobs_and_shared_knowledge_without_hr_access(tm
         assert admin.post('/api/jobs', json=job).status_code == 201
         assert employee.post('/api/jobs', json={**job, 'id': 'employee-job'}).status_code == 403
         assert admin.get('/api/applications').status_code == 403
+        managed = admin.get('/api/jobs/managed')
+        assert managed.status_code == 200
+        current_job = next(item for item in managed.json() if item['id'] == job['id'])
+        revised_job = {**job, 'title': 'Senior Analyst', 'expected_revision': current_job['revision']}
+        edited = admin.put(f"/api/jobs/{job['id']}", json=revised_job)
+        assert edited.status_code == 200 and edited.json()['title'] == 'Senior Analyst'
+        assert admin.put(f"/api/jobs/{job['id']}", json=revised_job).status_code == 409
+        assert employee.get('/api/jobs/managed').status_code == 403
+        with connect(path) as db:
+            candidate_id = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()['id']
+            db.execute('INSERT INTO applications(candidate_id,job_id,filename,resume_text) VALUES (?,?,?,?)',
+                       (candidate_id, job['id'], 'fictional.pdf', 'synthetic resume'))
+        latest_revision = next(item['revision'] for item in admin.get('/api/jobs/managed').json() if item['id'] == job['id'])
+        assert admin.put(f"/api/jobs/{job['id']}", json={**revised_job, 'expected_revision': latest_revision}).status_code == 409
 
         handbook = {'title': 'Staff handbook', 'audience': 'staff', 'collection': 'handbook',
                     'text': 'Synthetic handbook text.'}

@@ -1,5 +1,6 @@
 """HR creation of local jobs, with validation and an atomic audit event."""
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Annotated
@@ -56,6 +57,22 @@ class JobCreate(BaseModel):
         return [_clean_item(item) for item in value]
 
 
+class JobUpdate(JobCreate):
+    expected_revision: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+def job_data(row) -> dict:
+    result = dict(row)
+    for key in ('required_skills', 'preferred_skills', 'responsibilities'):
+        result[key] = json.loads(result[key])
+    return result
+
+
+def job_revision(job: dict) -> str:
+    serialized = json.dumps(job, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+
+
 @router.post('/jobs', status_code=201)
 def create_job(payload: JobCreate, request: Request, user: ContentManager):
     with connect(request.app.state.database_path) as db:
@@ -77,3 +94,40 @@ def create_job(payload: JobCreate, request: Request, user: ContentManager):
             (payload.id, user.id),
         )
         return payload.model_dump()
+
+
+@router.get('/jobs/managed')
+def list_managed_jobs(request: Request, user: ContentManager):
+    with connect(request.app.state.database_path) as db:
+        db.execute('BEGIN')
+        authorize_content_manager(db, request, user)
+        rows = db.execute('SELECT * FROM jobs ORDER BY title,id').fetchall()
+        result = []
+        for row in rows:
+            job = job_data(row)
+            result.append({**job, 'revision': job_revision(job)})
+        return result
+
+
+@router.put('/jobs/{job_id}')
+def update_job(job_id: str, payload: JobUpdate, request: Request, user: ContentManager):
+    if job_id != payload.id:
+        raise HTTPException(status_code=422, detail='Job ID does not match')
+    with connect(request.app.state.database_path) as db:
+        db.execute('BEGIN IMMEDIATE')
+        authorize_content_manager(db, request, user)
+        current = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+        if current is None:
+            raise HTTPException(status_code=404, detail='Job not found')
+        current_data = job_data(current)
+        if job_revision(current_data) != payload.expected_revision:
+            raise HTTPException(status_code=409, detail='Job changed; reload before editing')
+        if db.execute('SELECT 1 FROM applications WHERE job_id=? LIMIT 1', (job_id,)).fetchone():
+            raise HTTPException(status_code=409, detail='Job has applications; create a new job instead')
+        db.execute('''UPDATE jobs SET title=?,location=?,required_skills=?,preferred_skills=?,responsibilities=?
+            WHERE id=?''', (payload.title, payload.location, json.dumps(payload.required_skills, ensure_ascii=False),
+            json.dumps(payload.preferred_skills, ensure_ascii=False), json.dumps(payload.responsibilities, ensure_ascii=False), job_id))
+        db.execute("INSERT INTO job_audit_events (job_id,actor_id,action) VALUES (?,?,'updated')", (job_id, user.id))
+        updated = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+        job = job_data(updated)
+        return {**job, 'revision': job_revision(job)}

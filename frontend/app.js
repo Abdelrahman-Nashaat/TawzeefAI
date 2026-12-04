@@ -224,7 +224,8 @@ function showAdminWorkspace(user) {
   const audit = element("div"); audit.setAttribute("aria-live", "polite");
   panel.append(message, create, element("h3", "", "الحسابات"), list, auditButton, audit);
   sectionNode.append(heading, panel); content.replaceChildren(sectionNode);
-  content.append(createJobForm("admin"));
+  const refreshManagedJobs = setupManagedJobs(content);
+  content.append(createJobForm("admin", {onSaved: refreshManagedJobs}));
   setupKnowledgeDocuments(content, true);
   function report(text, isError = false) { message.textContent = text; message.classList.toggle("error", isError); message.hidden = !text; }
   const validationError = "تحقق من اسم المستخدم والاسم والدور وكلمة المرور.";
@@ -563,7 +564,76 @@ function renderComparison(target, data) {
   form.append(firstLabel, secondLabel, result); target.append(form);
 }
 
-function createJobForm(role) {
+function setupManagedJobs(target) {
+  const sectionNode = element("section", "knowledge-section");
+  const heading = element("div", "section-heading"); heading.append(element("h2", "", "إدارة الوظائف"));
+  const list = element("div", "data-list"); list.setAttribute("aria-live", "polite");
+  const status = element("p", "inline-message"); status.setAttribute("role", "status"); status.hidden = true;
+  const refresh = element("button", "outline-button", "تحديث الوظائف"); refresh.type = "button";
+  const panel = element("div", "knowledge-panel");
+  panel.append(status, refresh, list); sectionNode.append(heading, panel); target.append(sectionNode);
+  function report(message, isError = false) {
+    status.textContent = message; status.classList.toggle("error", isError); status.hidden = !message;
+  }
+  async function reload() {
+    refresh.disabled = true;
+    list.replaceChildren(element("p", "subtle-note", "جارٍ تحميل الوظائف..."));
+    try {
+      const jobs = await api("/api/jobs/managed");
+      if (!sectionNode.isConnected) return;
+      if (!Array.isArray(jobs)) throw new Error("Invalid managed-job response.");
+      const cards = [];
+      for (const job of jobs) {
+        const card = element("article", "job-card");
+        card.append(element("h3", "", job.title), element("p", "", `${job.id} · ${job.location}`),
+          element("p", "skill-line", `المهارات المطلوبة: ${(job.required_skills || []).join("، ")}`));
+        const edit = element("button", "outline-button", "تعديل الوظيفة"); edit.type = "button";
+        const editor = element("div", "application-detail"); editor.hidden = true;
+        edit.addEventListener("click", () => {
+          editor.hidden = !editor.hidden;
+          if (editor.hidden) editor.replaceChildren();
+          else renderEditor(editor, job);
+        });
+        card.append(edit, editor); cards.push(card);
+      }
+      list.replaceChildren(...(cards.length ? cards : [element("p", "empty-note", "لا توجد وظائف." )]));
+    } catch (error) {
+      if (!isStale(error)) { report(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); list.replaceChildren(); }
+    } finally { refresh.disabled = false; }
+  }
+  function renderEditor(targetNode, job) {
+    const form = element("form", "decision-form"); form.append(element("h4", "", "تعديل بيانات الوظيفة"));
+    function field(labelText, name, multiline, values) {
+      const label = element("label", "", labelText), input = element(multiline ? "textarea" : "input");
+      input.name = name; input.required = name !== "preferred_skills"; input.maxLength = multiline ? 10000 : 200;
+      if (multiline) input.value = (values || []).join("\n"); else { input.type = "text"; input.value = values || ""; }
+      label.append(input); form.append(label); return input;
+    }
+    const title = field("المسمى الوظيفي", "title", false, job.title);
+    const location = field("مكان العمل", "location", false, job.location);
+    const requiredSkills = field("المهارات المطلوبة (كل مهارة في سطر)", "required_skills", true, job.required_skills);
+    const preferredSkills = field("المهارات المفضلة (كل مهارة في سطر)", "preferred_skills", true, job.preferred_skills);
+    const responsibilities = field("المسؤوليات (كل مسؤولية في سطر)", "responsibilities", true, job.responsibilities);
+    const save = element("button", "small-button", "حفظ التعديلات"); save.type = "submit"; form.append(save);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); save.disabled = true;
+      const parseList = (value) => [...new Set(value.split(/\r?\n/u).map((item) => item.trim()).filter(Boolean))];
+      try {
+        await api(`/api/jobs/${encodeURIComponent(job.id)}`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+          id: job.id, title: title.value.trim(), location: location.value.trim(), required_skills: parseList(requiredSkills.value),
+          preferred_skills: parseList(preferredSkills.value), responsibilities: parseList(responsibilities.value), expected_revision: job.revision,
+        })});
+        report("تم حفظ التعديلات."); await reload();
+      } catch (error) { if (!isStale(error)) report(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
+      finally { save.disabled = false; }
+    });
+    targetNode.replaceChildren(form);
+  }
+  refresh.addEventListener("click", reload); reload();
+  return reload;
+}
+
+function createJobForm(role, {onSaved} = {}) {
   const form = element("form", "decision-form");
   form.setAttribute("aria-label", "إضافة وظيفة");
   form.append(element("h4", "", "إضافة وظيفة"));
@@ -605,6 +675,7 @@ function createJobForm(role) {
         id: `job-${globalThis.crypto.randomUUID()}`, title: title.value.trim(), location: location.value.trim(),
         required_skills: skills, preferred_skills: parseList(preferredSkills.value), responsibilities: duties,
       }) });
+      if (onSaved) await onSaved();
       if (role !== "hr") report("تم حفظ الوظيفة.");
       else if (await loadRecruitment(role)) report("تم حفظ الوظيفة.");
       else report("حُفظت الوظيفة، لكن تعذّر تحديث القائمة. أعد تحميل الصفحة.", true);
