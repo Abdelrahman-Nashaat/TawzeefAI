@@ -141,7 +141,6 @@ def run(model_dir: Path) -> dict:
         'identity_pair_identical_candidates': (len(pair) == 2 and all('returned' in row for row in pair)
                                                and pair[0]['returned'] == pair[1]['returned']),
         'candidate_http': forbidden_candidate, 'employee_http': forbidden_employee,
-        'cases': results,
         'notice': 'Synthetic development diagnostic only; not real-role accuracy, fairness, or evidence of ability.',
     }
 
@@ -151,7 +150,6 @@ def main() -> None:
     parser.add_argument('--model-dir', type=Path, default=ROOT / '.tooling' / 'multilingual-e5-small')
     args = parser.parse_args()
     result = run(args.model_dir)
-    result.pop('cases', None)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
