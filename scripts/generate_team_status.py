@@ -159,7 +159,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
         "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
         "Scheduling and agent workflow: Local booking and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, dashboards, account admin, and optional Google integrations.",
-        "Bilingual interface: Candidate labels and footer were checked in both languages. New HR translations cover controls, metrics, inboxes, audit filters, and notices; browser recheck remains open.",
+        "Bilingual interface: Candidate labels and footer were checked in both languages. New HR translations cover batch scheduling, controls, metrics, inboxes, audit filters, and notices; browser recheck remains open.",
         "Bias mitigation brief: The name-associated gender risk, reviewed-mask control, four-pair synthetic counterfactual result, and limits of that evidence are documented.",
         "Dataset due diligence: The suggested public sources are identified and their host metadata reviewed; unlicensed or privacy-sensitive résumé collections remain excluded in favor of synthetic fixtures.",
         "PostgreSQL experiment: Separate synthetic app with HR-selected versioned resume masking and optional pgvector hybrid retrieval, now launchable in Docker with the pinned local model. It remains smaller than the SQLite app.",
@@ -175,7 +175,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 47367894384 passed on b3e19da: Ruff, Docker hardening, and 1,558 backend tests (13 skipped), including PostgreSQL batch-slot safeguards.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Run 47372383958 passed on 333e3b2: Ruff, Docker hardening, and 1,558 backend tests (13 skipped), including PostgreSQL batch-slot safeguards.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
