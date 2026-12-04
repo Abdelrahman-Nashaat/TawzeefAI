@@ -166,7 +166,6 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "PostgreSQL experiment: Separate synthetic app with HR-selected versioned resume masking and optional pgvector hybrid retrieval, now launchable in Docker with the pinned local model. It remains smaller than the SQLite app.",
         "Reviewed-mask gate: Screening, matching, rubric evidence, and model-proposed evidence are blocked until HR saves a current reviewed mask. Source or mask changes stale prior review and derived approvals; stale updates return a conflict.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
-        "Public repository safeguards: GitHub secret scanning, push protection, Dependabot alerts and security updates, and private vulnerability reporting are enabled.",
     ]
     story.append(Table([[para(f"<font color='#087E8B'>•</font> {text}", styles["small"]) ] for text in implemented],
                        colWidths=[7.34 * inch], style=TableStyle([
@@ -177,7 +176,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub Actions", "Run 47433711931 passed on 0683172: Ruff, full backend suite (1,560 passed, 13 skipped), and Docker hardening smoke. The earlier bilingual workspace run 47431706578 also passed.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub Actions", "Run 47439333575 passed on 45d9ece: Ruff, full backend suite (1,560 passed, 13 skipped), and Docker hardening smoke. GitHub now marks all 68 Dependabot alerts fixed; secret scanning has no alerts.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
