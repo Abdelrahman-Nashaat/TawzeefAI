@@ -47,3 +47,9 @@ $response = Invoke-WebRequest -Uri "$base/api/applications/$applicationId/resume
 ## Completion record
 
 After rehearsal, record whether each beat completed, the observed HTTP status for the access-control check, the counterfactual output, the answer mode, and any provider error. Do not report a seven-minute pass unless the entire sequence was completed within seven minutes. A successful synthetic rehearsal does not establish independent ranking quality, policy correctness, fairness, time savings, or production readiness.
+
+### Recorded local rehearsal — 4 December 2026
+
+- Completed locally with fictional data: retrieval-only handbook lookup; two candidate résumé submissions; HR-reviewed masks; provisional screening; evidence-linked weighted assessments; candidate-visible score ranges and explanations; application comparison; HR advancement; private local interview-slot creation and candidate booking; candidate-owned application views; and HR dashboard review.
+- The dashboard reported 4 retained applications, 5 screening events, and no valid time-to-hire value because there were no retained hires. The candidate's request to the HR-only mask route returned HTTP 403.
+- The rehearsal exceeded the seven-minute budget and is not a timed pass. No model provider, outgoing email, or external Google Calendar event was used. The earlier four-pair counterfactual result is a synthetic diagnostic, not an independent fairness review.
