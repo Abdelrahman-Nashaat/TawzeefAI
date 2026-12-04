@@ -8,7 +8,7 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (4 December 2026)
 
-**Latest code update:** Commit `6a138b1` is pushed to `main`. It lets account administrators manage jobs and shared handbook/job-description documents in both app modes, while keeping candidate records and HR-only historical-pattern documents restricted. GitHub Actions run `47382576141` passed Ruff, the full PostgreSQL-backed backend suite (1,560 passed, 13 skipped, 1 warning), and Docker hardening smoke checks. The full application still uses SQLite; the PostgreSQL demo remains a separate, smaller implementation, so primary-store migration and feature parity remain open.
+**Latest code update:** Commit `0241e63` is pushed to `main`. Account administrators can manage jobs and shared handbook/job-description documents in both app modes; job edits use revision checks and are blocked after submissions. Candidate records and HR-only historical-pattern documents remain restricted. GitHub Actions run `47386438379` passed Ruff, the full PostgreSQL-backed backend suite (1,560 passed, 13 skipped), and Docker hardening smoke checks. The full application still uses SQLite; the PostgreSQL demo remains a separate, smaller implementation, so primary-store migration and feature parity remain open.
 
 Commit `37f559a` extended the primary app's bilingual catalog to HR notification inboxes, audit filters, server-provided safety notices, and interview/application status labels; its expanded HR localization has not been rechecked in a browser. At the time of that check, host memory was 0.29 GB free.
 
