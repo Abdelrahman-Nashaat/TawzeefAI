@@ -22,13 +22,14 @@ that the two implementations behave the same.
 
 ## Current inventory observed 4 December 2026
 
-The current source returned 121 SQLite operations and 100 PostgreSQL-demo
-operations. Forty-eight operation pairs had the same method and path; 73
-SQLite operations and 52 PostgreSQL-demo operations did not overlap exactly.
-The SQLite inventory has increased by two operations since the earlier
-119-operation snapshot. Some differences are intentional renames: for example,
-SQLite job creation is `POST /api/jobs`, while the PostgreSQL demo creates
-jobs at `POST /api/hr/jobs`.
+The current source returns 121 SQLite operations and 101 PostgreSQL-demo
+operations. Forty-nine operation pairs have the same method and path; 72
+SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
+The PostgreSQL demo now includes `GET /api/applications/{application_id}`
+with candidate ownership checks and HR-only résumé fields, matching the
+primary app's operation shape. Some remaining differences are intentional
+renames: for example, SQLite job creation is `POST /api/jobs`, while the
+PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
 
 These numbers are a raw inventory, not a finding that 73 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The

@@ -34,6 +34,7 @@ from app.auth import (
     SESSION_SECONDS,
     User,
     hash_password,
+    require_owner_or_hr,
     token_digest,
     verify_password,
 )
@@ -504,6 +505,20 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             else:
                 raise HTTPException(status_code=403, detail='Access denied')
             result = [application_view(row, user) for row in rows]
+            authorize_locked(db, request, user)
+            return result
+
+    @app.get('/api/applications/{application_id}')
+    def application_detail(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user)
+            if user.role not in ('hr', 'candidate'):
+                raise HTTPException(status_code=403, detail='Access denied')
+            row = db.execute('SELECT * FROM applications WHERE id=%s FOR SHARE', (application_id,)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+            require_owner_or_hr(user, row['candidate_id'])
+            result = application_view(row, user)
             authorize_locked(db, request, user)
             return result
 
