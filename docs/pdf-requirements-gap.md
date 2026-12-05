@@ -20,7 +20,15 @@ passed 31 tests in 116.63 seconds (one OpenTelemetry deprecation warning).
 This creates a no-seed operating path only: the PostgreSQL feature slice is
 still incomplete, and the main SQLite application has not been migrated.
 
-**Latest verification:** Commit `1bd1093` adds 145 direct English-to-Arabic message mappings to the primary app for provisional screening, evidence review, booking notices, résumé masking, and assessment publication. A local browser check verified Arabic/English switching for a dynamic booking notice and preserved unrecognized résumé text. GitHub Actions run `47483692266` passed Ruff, `1,563 passed, 13 skipped`, and Docker hardening smoke. This focused localization change does not close the full localization audit.
+**Branch verification:** Commit `db4f515` adds the no-demo startup path and
+administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
+full backend suite (`1,566 passed, 13 skipped`), and Docker hardening smoke.
+The all-extras local run separately reported 1,561 passed and 6 skipped; its
+12 direct-connection test errors were due to incomplete PostgreSQL test
+configuration, and all 12 passed when rerun against the required disposable
+database. The entire local suite was not rerun after correcting that setup.
+
+**Prior localization verification:** Commit `1bd1093` adds 145 direct English-to-Arabic message mappings to the primary app for provisional screening, evidence review, booking notices, résumé masking, and assessment publication. A local browser check verified Arabic/English switching for a dynamic booking notice and preserved unrecognized résumé text. GitHub Actions run `47483692266` passed Ruff, `1,563 passed, 13 skipped`, and Docker hardening smoke. This focused localization change does not close the full localization audit.
 
 **PostgreSQL feature baseline:** Commit `b1efda2` adds HR-only PostgreSQL résumé field review with exact source spans, immutable versions, source/mask-context checks, and audit events; the PostgreSQL demo UI supports selecting and saving those spans. Its app image was rebuilt and only the app container was recreated; the existing PostgreSQL container and volume were not changed. Commit `c5330e9` hardens the offline full-lifecycle migration rehearsal: it checks every non-internal SQLite table against the explicit source map and aborts before creating a target schema if any table is unmapped. Its synthetic regression check and Ruff pass locally. Readiness is `ready`, the résumé-review GET/PUT routes appear in OpenAPI, and the additive review table exists. Route inventory is 121 SQLite and 107 PostgreSQL-demo operations, with 57 exact method/path overlaps. GitHub Actions run `47466670036` passed Ruff, the full backend suite, and Docker hardening smoke; CodeQL run `47466669788` passed on the earlier feature commit. The source-level additions still do not migrate the main SQLite application, and route overlap is not semantic parity.
 

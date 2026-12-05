@@ -139,7 +139,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     metrics = [
         ("5-stage", "resumable review graph"),
-        ("1,563", "backend tests passed in CI"),
+        ("1,566", "backend tests passed in CI"),
         ("22 / 22", "synthetic access checks"),
         ("6 gates", "open completion items"),
     ]
@@ -176,7 +176,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub security and CI", "Run 47483692266 passed on 1bd1093: Ruff, 1,563 backend tests passed, 13 skipped, and Docker hardening smoke passed. The backend suite ran in 660.10s. CodeQL run 47462967181 also passed. All 68 Dependabot alerts are fixed; secret scanning has no alerts.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub security and CI", "Run 47507169642 passed on db4f515: Ruff, 1,566 backend tests passed, 13 skipped, and Docker hardening smoke passed. The backend suite ran in 467.85s. CodeQL run 47462967181 also passed. All 68 Dependabot alerts are fixed; secret scanning has no alerts.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
