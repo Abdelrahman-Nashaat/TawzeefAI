@@ -20,6 +20,50 @@ passed 31 tests in 116.63 seconds (one OpenTelemetry deprecation warning).
 This creates a no-seed operating path only: the PostgreSQL feature slice is
 still incomplete, and the main SQLite application has not been migrated.
 
+**LangGraph state in the PostgreSQL rehearsal (5 December 2026):** The
+`--include-lifecycle` rehearsal now copies optional graph review metadata and
+translates SQLite checkpoints through LangGraph's SQLite and PostgreSQL saver
+APIs. It compares every pending-write field and blob, then compares restored
+checkpoint tuples; a failed conversion removes the newly created rehearsal
+schema. A synthetic LangGraph graph and task-path pending write were migrated
+and verified against a disposable PostgreSQL schema. The focused rehearsal
+module passed all 12 integration tests against randomized temporary schemas.
+This does not move the primary app from SQLite or prove graph-runtime parity.
+
+**Optional application observability (5 December 2026):** The SQLite and
+experimental PostgreSQL APIs now support opt-in OpenTelemetry request spans,
+request counts, and latency histograms over OTLP/HTTP. Attributes are limited
+to method, route template, status, and exception class; payloads, query strings,
+headers, and exception messages are excluded. Ruff, Python compilation, and
+dependency-lock checks pass. A temporary local OTLP receiver accepted trace and
+metrics exports and confirmed synthetic path/query values were absent. No team
+collector, dashboard, or hosted telemetry deployment has been configured.
+
+**Full local backend verification (5 December 2026):** The current worktree
+passed `uv run --locked --all-extras --dev pytest -q` against a newly created
+disposable PostgreSQL/pgvector database: 1,582 passed, 6 skipped, and one
+FastAPI/OpenTelemetry deprecation warning in 4,587.68 seconds. The database was
+dropped after the run. Repository-wide Ruff, lock consistency, and whitespace
+checks also passed. Automated synthetic tests do not close independent review,
+timing, parity, or release-readiness gates.
+
+The current Docker image also passed the local hardening smoke: health check
+ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
+dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
+temporary Compose project, network, and volume were removed. This is a local
+configuration check, not a production deployment review.
+
+**PostgreSQL read-only agent review (5 December 2026):** The PostgreSQL demo now
+has the matching HR-only `POST /api/agent/{application_id}/review` route and an
+HR UI action. If Groq is explicitly enabled, its bounded tools expose only job
+requirements, saved workflow state, and de-identified required-skill mention
+flags. The UI asks before sending; résumé text and model-generated prose are
+not returned, and the model cannot take a hiring action. Python and JavaScript
+syntax checks and `git diff --check` passed. No tests or live provider/browser
+journey were run for this change, so provider behavior remains an open demo
+gate. The route inventory is 121 SQLite operations, 114 PostgreSQL-demo
+operations, and 62 exact method/path overlaps; this is not semantic parity.
+
 **PostgreSQL criterion-level rubric (working branch):** Reviews now bind HR
 judgments to each job-specific criterion and exact excerpts from the currently
 reviewed masked résumé. Missing evidence requires explicit HR attestation;

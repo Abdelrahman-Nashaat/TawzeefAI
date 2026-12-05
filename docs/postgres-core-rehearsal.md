@@ -17,9 +17,21 @@ knowledge documents and settings, job audit events, recruitment workflow state,
 automatic-screening backfill and worker-lease state, HR review references, and
 admin audit/grant records, then resets copied identity sequences before
 enabling triggers.
+With `--include-lifecycle`, the rehearsal also recognizes the optional
+LangGraph review-state tables and the SQLite `checkpoints`/`writes` tables.
+Checkpoint records are translated with LangGraph's SQLite and PostgreSQL saver
+APIs, all pending-write fields and blobs are compared after import, and
+checkpoint tuples are compared through the saver API. The PostgreSQL saver migrations run in the new
+schema; if checkpoint migration fails after the relational copy, the entire
+new schema is dropped. A synthetic LangGraph checkpoint and pending-write
+fixture has been migrated against disposable PostgreSQL and compared through
+both saver APIs. The complete rehearsal integration module passes 12 tests
+against randomized temporary schemas. This does not establish graph runtime
+parity or production migration readiness.
+
 The application continues to use SQLite; neither option produces a complete
-migration or operational database. Admin authorization behavior, graph
-checkpoints, and other application behavior remain excluded. Do not use the
+migration or operational database. Admin authorization behavior, graph runtime
+parity, and other application behavior remain excluded. Do not use the
 resulting schema as an operational database or run this experiment on real
 candidate or employee data.
 
@@ -74,13 +86,16 @@ synthetic source:
 uv run --locked --extra postgres python -m app.postgres_core_rehearsal --source path-to-synthetic.sqlite3 --schema tawzeef_rehearsal_example
 ```
 
-To include the selected lifecycle, screening, mask, and rubric tables, add
-`--include-lifecycle` to the command. This option requires the expected current schema for all selected
-tables, and it still leaves the remaining application data and behavior out.
+To include the selected lifecycle, screening, mask, rubric, and graph state, add
+`--include-lifecycle` to the command. This option requires the expected current
+schema for selected application tables and a fresh PostgreSQL schema. If source
+checkpoints exist, the PostgreSQL connection must use autocommit for LangGraph's
+index migrations. It still leaves application query, transaction, authorization,
+and runtime behavior out.
 
 The caller owns and must later remove the schema using their normal PostgreSQL
 administration process. This command never deletes or overwrites one. Do not use
 the printed counts as evidence of complete migration: full schema and data
 coverage, application query and transaction changes, authorization boundaries,
-LangGraph checkpoint migration, external integration locking, consistency at
-cutover, recovery, and end-to-end PostgreSQL tests remain required.
+graph runtime parity, external integration locking, consistency at cutover,
+recovery, and end-to-end PostgreSQL verification remain required.

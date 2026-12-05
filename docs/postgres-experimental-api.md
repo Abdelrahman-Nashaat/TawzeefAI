@@ -405,6 +405,16 @@ not save graph state or call a provider, and cannot advance, reject, book or sen
 Availability is a preview; refresh and recheck before a separate booking. This
 partial path does not implement the full multi-agent workflow in the slides.
 
+The HR application card also offers **Prepare read-only AI review**. HR must
+confirm before the request. When `TAWZEEF_POSTGRES_ENABLE_GROQ=1` and
+`GROQ_API_KEY` are configured, the bounded tool-calling flow can read only job
+requirements, current workflow status, and de-identified required-skill
+mention flags. It never sends résumé text, returns model-written prose, or
+performs a hiring or scheduling action. The application records only the final
+status and tool names in its audit log. If Groq is not enabled, it reports that
+no external request was made. This is an experimental AI-assisted preparation,
+not an independent evaluation or a full multi-agent workflow.
+
 HR can create synthetic jobs and edit a job while it has no applications using
 the browser or `/api/hr/jobs`. Once any application is submitted, that job is
 immutable: create a new job ID for revised requirements. This preserves the

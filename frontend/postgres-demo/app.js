@@ -739,6 +739,22 @@ function renderApplications(applications, jobs) {
       }
       card.append(button("View workflow status", () => loadWorkflowStatus(false)),
         button("Run next workflow step", () => loadWorkflowStatus(true)), workflowPanel);
+      const aiReviewPanel = element("div");
+      card.append(button("Prepare read-only AI review", async () => {
+        const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+        if (!window.confirm(translate("Send job requirements, workflow status, and de-identified skill indicators to Groq for read-only preparation? No résumé text or hiring decision is sent."))) return;
+        const generation = sessionGeneration;
+        aiReviewPanel.replaceChildren(element("p", translate("Preparing AI-assisted review…")));
+        const result = await api(`/api/agent/${application.id}/review`, {method: "POST"});
+        ensureCurrent(generation);
+        const content = [element("p", translate(result.notice)),
+          element("p", `${translate("Preparation status:")} ${translate(result.status)}`)];
+        if (result.answer) content.push(element("p", translate(result.answer)));
+        for (const name of result.tool_trace || []) {
+          content.push(element("h4", translate(name)), element("p", JSON.stringify(result.evidence[name])));
+        }
+        aiReviewPanel.replaceChildren(...content);
+      }), aiReviewPanel);
       const auditPanel = element("div");
       const auditRows = element("div");
       let auditCursor = null;

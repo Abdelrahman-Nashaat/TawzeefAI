@@ -3,6 +3,7 @@ param(
     [switch]$Groq,
     [switch]$Hybrid,
     [switch]$NoDemo,
+    [switch]$Observability,
     [ValidateRange(1024, 65535)][int]$Port = 18080
 )
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,7 @@ if ($Hybrid -and (-not (Test-Path -LiteralPath (Join-Path $modelDir 'model.onnx'
 }
 $names = @('TAWZEEF_DATABASE_ENGINE', 'TAWZEEF_DEMO', 'TAWZEEF_DEMO_GATEWAY_IP',
     'TAWZEEF_POSTGRES_ENABLE_GROQ', 'GROQ_API_KEY', 'TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID',
-    'TAWZEEF_EMBEDDING_MODEL_DIR')
+    'TAWZEEF_EMBEDDING_MODEL_DIR', 'TAWZEEF_OTEL_ENABLED')
 $prior = @{}
 foreach ($name in $names) { $prior[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
@@ -36,6 +37,7 @@ try {
     Remove-Item Env:TAWZEEF_DEMO_GATEWAY_IP -ErrorAction SilentlyContinue
     $env:TAWZEEF_POSTGRES_ENABLE_GROQ = '0'
     $env:TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID = '0'
+    $env:TAWZEEF_OTEL_ENABLED = if ($Observability) { '1' } else { '0' }
     if ($Groq) {
         $env:TAWZEEF_POSTGRES_ENABLE_GROQ = '1'
     } else {
@@ -47,6 +49,10 @@ try {
     }
     $arguments = @('run', '--locked', '--extra', 'postgres')
     if ($Hybrid) { $arguments += @('--extra', 'semantic') }
+    if ($Observability) {
+        $arguments += @('--extra', 'observability')
+        Write-Host 'OpenTelemetry enabled; telemetry is sent to the configured OTLP/HTTP collector.'
+    }
     $arguments += @('uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', "$Port", '--no-proxy-headers')
     Push-Location (Join-Path $projectRoot 'backend')
     try {

@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 113 PostgreSQL-demo
-operations. Sixty-one operation pairs have the same method and path; 60 SQLite
+The current source returns 121 SQLite operations and 114 PostgreSQL-demo
+operations. Sixty-two operation pairs have the same method and path; 59 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -37,6 +37,16 @@ and `GET /api/dashboard/screenings/daily` time series with repeatable-read
 snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
+
+The PostgreSQL demo also exposes the matching HR-only `POST
+/api/agent/{application_id}/review` operation. It uses bounded, read-only Groq
+tool calls for job requirements, workflow state, and de-identified screening
+indicators. It does not send résumé text, return model-authored conclusions,
+or perform recruitment actions. The HR UI requires confirmation before the
+request and displays the typed evidence with a human-review notice. This adds
+route and UI coverage; no live provider/browser run has been completed, and it
+does not establish parity for the separate SQLite agent or make PostgreSQL the
+primary application store.
 
 PostgreSQL rubric review now supports job-specific criteria, HR-entered
 project and education criteria before applications arrive, and per-criterion
@@ -162,7 +172,16 @@ records. These are explicit schema mappings only: the rehearsal remains an
 offline synthetic-data exercise, not an application cutover. Matching all 57
 table names does not prove complete schema, query, or transaction parity.
 
-On 5 December 2026, the 10 focused rehearsal tests also ran against the already
+The lifecycle rehearsal now also converts SQLite LangGraph checkpoint tuples
+through the official SQLite/PostgreSQL saver APIs, compares every pending-write
+field and blob, and verifies restored tuples. On 5 December 2026, a synthetic
+LangGraph checkpoint with a task-path pending write was migrated and verified
+against the local PostgreSQL service. All 12 focused rehearsal integration
+tests passed against randomized temporary schemas; the suite removed each
+schema. This verifies this offline conversion path, not graph runtime parity,
+cutover, or production migration readiness.
+
+On 5 December 2026, the 12 focused rehearsal tests also ran against the already
 running local PostgreSQL demo service. Each test used a synthetic SQLite source
 and a unique, temporary `tawzeef_rehearsal_test_*` destination schema; the suite
 removed those schemas, and a follow-up catalog check found zero remaining. Both

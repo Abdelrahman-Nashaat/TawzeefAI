@@ -54,8 +54,10 @@ from app.document_text import (
     extract_pdf_pages_with_ocr,
     require_ocr_enabled,
 )
+from app.observability import configure_observability
 from app.postgres_admin_users import DDL as ADMIN_USER_DDL
 from app.postgres_admin_users import install_routes as install_admin_user_routes
+from app.postgres_agent import install_routes as install_agent_routes
 from app.postgres_audit import install_routes as install_audit_routes
 from app.postgres_conversations import DDL as CONVERSATION_DDL
 from app.postgres_conversations import install_routes as install_conversation_routes
@@ -400,9 +402,14 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
 
             yield
         finally:
-            pool.close()
+            try:
+                pool.close()
+            finally:
+                if telemetry:
+                    telemetry.shutdown()
 
     app = FastAPI(title='TawzeefAI experimental PostgreSQL recruitment API', lifespan=lifespan)
+    telemetry = configure_observability(app)
     if os.environ.get('TAWZEEF_ENABLE_GOOGLE') == '1':
         from app.postgres_google_calendar import configure as configure_google_calendar
         configure_google_calendar(app)
@@ -924,6 +931,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             _SCREEN_WORKERS.release()
 
     install_duplicate_routes(app, connect, authenticate, authorize_locked)
+    install_agent_routes(app, connect, authenticate, authorize_locked, _postgres_workflow_status)
     install_evaluation_routes(app, connect, authenticate, authorize_locked)
     install_rubric_routes(app, connect, authenticate, authorize_locked)
     install_resume_mask_routes(app, connect, authenticate, authorize_locked)

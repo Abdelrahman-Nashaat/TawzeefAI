@@ -282,7 +282,14 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         db.execute('INSERT INTO hr_notification_reads(notification_id,actor_id) VALUES (?,?)', (notification, hr))
     counts = rehearse(source, connection, schema, include_lifecycle=True)
     with sqlite3.connect(source) as original:
+        source_tables = {
+            row[0] for row in original.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
         for table, columns in migration.LIFECYCLE_COLUMNS.items():
+            if table in migration._OPTIONAL_GRAPH_TABLES and table not in source_tables:
+                continue
             keys = migration.LIFECYCLE_KEYS[table]
             names = ', '.join(f'"{column}"' for column in columns)
             order = ', '.join(f'"{key}"' for key in keys)
@@ -415,6 +422,37 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         (document_id,actor_id,action,created_at) VALUES (%s,%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
         (document_id, hr_id, 'created', 'synthetic-time')).fetchone()[0]
     assert document_id > 1 and audit_id > 1
+
+
+def test_optional_lifecycle_copy_translates_langgraph_checkpoint_writes(pg, source):
+    from typing import TypedDict
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.graph import END, START, StateGraph
+
+    class State(TypedDict):
+        value: str
+
+    graph_builder = StateGraph(State)
+    graph_builder.add_node('update', lambda state: {'value': state['value'] + '-saved'})
+    graph_builder.add_edge(START, 'update')
+    graph_builder.add_edge('update', END)
+    with sqlite3.connect(source, check_same_thread=False) as db:
+        saver = SqliteSaver(db)
+        saver.setup()
+        graph = graph_builder.compile(checkpointer=saver)
+        config = {'configurable': {'thread_id': 'synthetic-checkpoint-thread'}}
+        graph.invoke({'value': 'synthetic'}, config)
+        latest = saver.get_tuple(config)
+        assert latest is not None
+        saver.put_writes(latest.config,
+                         [('pending_synthetic_channel', {'value': 'pending-synthetic-write'})],
+                         task_id='synthetic-task-id', task_path='review/update')
+
+    connection, schema = pg
+    counts = rehearse(source, connection, schema, include_lifecycle=True)
+    assert counts['checkpoints'] >= 2
+    assert counts['writes'] >= 1
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

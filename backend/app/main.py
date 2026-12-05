@@ -53,6 +53,7 @@ from app.knowledge import answer_question
 from app.knowledge_documents import initialize_knowledge_documents
 from app.knowledge_documents import router as knowledge_documents_router
 from app.model_evidence_proposal import router as model_evidence_proposal_router
+from app.observability import configure_observability
 from app.provisional_queue import initialize_provisional_queue
 from app.provisional_queue import router as provisional_queue_router
 from app.recruitment import initialize_hr_reviews, seed_jobs
@@ -103,6 +104,7 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
         from app.postgres_experimental import create_postgres_app
         return create_postgres_app(seed_demo=seed_demo)
     path = Path(database_path or os.environ.get("TAWZEEF_DATABASE", "tawzeefai.sqlite3"))
+    telemetry = None
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -146,10 +148,15 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
         try:
             yield
         finally:
-            if worker:
-                worker.stop()
+            try:
+                if worker:
+                    worker.stop()
+            finally:
+                if telemetry:
+                    telemetry.shutdown()
 
     application = FastAPI(title="TawzeefAI Local API", lifespan=lifespan)
+    telemetry = configure_observability(application)
     application.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"],
