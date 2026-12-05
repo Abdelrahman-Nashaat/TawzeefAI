@@ -56,6 +56,15 @@ This CI run includes the versioned PostgreSQL provisional queue API and its
 integration tests. It does not include a human hiring-quality, fairness, or
 timing evaluation.
 
+**Latest GitHub full CI (5 December 2026):** Workflow run [47561841604](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47561841604)
+passed on commit `6d48e88` with Ruff and the Docker hardening smoke. The
+PostgreSQL/pgvector all-extras backend suite reported 1,586 passed and 13
+skipped in 756.34 seconds, with two warnings (OpenTelemetry logging
+deprecation and a Pydantic alias warning). This run includes the PostgreSQL
+HR global audit timeline endpoint and UI. It remains automated synthetic
+coverage; human ranking, policy, fairness, timing, provider, parity, and
+release-readiness gates remain open.
+
 **Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
 schema completed the English employee retrieval, two candidate submissions,
 HR mask and provisional screening, evidence-linked assessments and feedback,
