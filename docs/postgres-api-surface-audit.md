@@ -77,6 +77,15 @@ smoke. The HR card exposes both viewing and running the next step in English
 and Arabic. Route overlap still does not establish full workflow parity or
 primary-store readiness.
 
+Candidate PostgreSQL conversations now support an `application_status` turn
+for an application owned by the signed-in candidate. The turn stores only the
+question and application reference; its stage is recalculated from current
+workflow records on each read. It does not reveal screening scores, résumé
+content, or HR decision notes. Two focused PostgreSQL integration checks passed
+for changing stages, ownership, role denial, and strict option validation.
+This closes one conversation behavior gap only; saved knowledge retrieval and
+the wider PostgreSQL feature set still require parity review.
+
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The
 PostgreSQL app retains its prior `/api/hr/submission-notices` paths as hidden

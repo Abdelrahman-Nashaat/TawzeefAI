@@ -10,12 +10,13 @@ import re
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import Field
+from pydantic import Field, StrictInt, model_validator
 
 from app import postgres_knowledge as knowledge
 from app.ai_provider import ProviderUnavailable
 from app.auth import User
 from app.knowledge import ROLE_AUDIENCES, Source, _document_passages, _rank_lexical, _tokens
+from app.postgres_candidate_status import candidate_stage, candidate_stage_label
 from app.postgres_knowledge import Metadata, _unique_policy_title, source_dict
 
 DDL = (
@@ -33,14 +34,28 @@ DDL = (
     '''ALTER TABLE knowledge_conversation_turns ADD COLUMN IF NOT EXISTS generated_answer text''',
     '''ALTER TABLE knowledge_conversation_turns ADD COLUMN IF NOT EXISTS suggestions_json text NOT NULL DEFAULT '[]' ''',
     '''ALTER TABLE knowledge_conversation_turns ADD COLUMN IF NOT EXISTS collection_filter text''',
+    '''ALTER TABLE knowledge_conversation_turns ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'knowledge' ''',
+    '''ALTER TABLE knowledge_conversation_turns ADD COLUMN IF NOT EXISTS status_application_id bigint REFERENCES applications(id)''',
 )
 
 
 class Turn(Metadata):
     question: str = Field(min_length=1, max_length=2000)
+    mode: Literal['knowledge', 'application_status'] = 'knowledge'
+    application_id: StrictInt | None = Field(default=None, gt=0)
     collection: Literal['handbook', 'job_description', 'past_hire_patterns'] | None = None
     generate_answer: bool = False
     experimental_hybrid: bool = False
+
+    @model_validator(mode='after')
+    def validate_mode(self):
+        if (self.mode == 'application_status') != (self.application_id is not None):
+            raise ValueError('An application is required only for application status questions')
+        if self.mode == 'application_status' and (
+                self.collection is not None or self.job_id is not None or self.section is not None
+                or self.generate_answer or self.experimental_hybrid):
+            raise ValueError('Application status does not accept knowledge-search options')
+        return self
 
 
 def _digest(row):
@@ -123,6 +138,29 @@ def install_routes(app, connect, authenticate, authorize_locked):
         question = payload.question.strip()
         if not question:
             raise HTTPException(status_code=422, detail='Question is required')
+        if payload.mode == 'application_status':
+            if user.role != 'candidate':
+                raise HTTPException(status_code=403, detail='Candidate access required')
+            with connect() as db:
+                authorize_locked(db, request, user)
+                _owner(db, conversation_id, user)
+                count = db.execute('''SELECT count(*) AS n FROM knowledge_conversation_turns
+                    WHERE conversation_id=%s''', (conversation_id,)).fetchone()['n']
+                if count >= 100:
+                    raise HTTPException(status_code=409, detail='Conversation turn limit reached')
+                stage = candidate_stage(db, payload.application_id, user.id)['stage']
+                row = db.execute('''INSERT INTO knowledge_conversation_turns
+                    (conversation_id,question,sources_json,generated_answer,suggestions_json,
+                     collection_filter,mode,status_application_id)
+                    VALUES (%s,%s,'[]',NULL,'[]',NULL,'application_status',%s)
+                    RETURNING id,created_at''',
+                    (conversation_id, question, payload.application_id)).fetchone()
+                authorize_locked(db, request, user)
+                return {'id': row['id'], 'created_at': row['created_at'], 'question': question,
+                        'collection_filter': None, 'mode': 'application_status', 'stage': stage,
+                        'answer': f'Your application is currently {candidate_stage_label(stage)}.',
+                        'sources': [], 'suggestions': [],
+                        'notice': 'The stage is current when requested; it may change later.'}
         if payload.generate_answer and (os.environ.get('TAWZEEF_POSTGRES_ENABLE_GROQ') != '1'
                                         or not os.environ.get('GROQ_API_KEY', '').strip()):
             raise HTTPException(status_code=503, detail='External answer generation is not configured')
@@ -236,11 +274,36 @@ def install_routes(app, connect, authenticate, authorize_locked):
         with connect() as db:
             authorize_locked(db, request, user)
             _owner(db, conversation_id, user)
-            turns = db.execute('''SELECT id,question,sources_json,generated_answer,suggestions_json,collection_filter,created_at FROM knowledge_conversation_turns
+            turns = db.execute('''SELECT id,question,sources_json,generated_answer,suggestions_json,
+                collection_filter,mode,status_application_id,created_at FROM knowledge_conversation_turns
                 WHERE conversation_id=%s ORDER BY id LIMIT 100 FOR SHARE''', (conversation_id,)).fetchall()
             docs = {r['id']: r for r in _documents(db, user.role)}
             output = []
             for turn in turns:
+                if turn['mode'] == 'application_status':
+                    try:
+                        if user.role != 'candidate' or turn['status_application_id'] is None:
+                            raise HTTPException(status_code=404, detail='Application not found')
+                        stage = candidate_stage(db, turn['status_application_id'], user.id)['stage']
+                        output.append({'id': turn['id'], 'question': turn['question'],
+                                       'created_at': turn['created_at'], 'collection_filter': None,
+                                       'mode': 'application_status', 'stage': stage,
+                                       'answer': f'Your application is currently {candidate_stage_label(stage)}.',
+                                       'sources': [], 'suggestions': [],
+                                       'notice': 'The stage is current when requested; it may change later.'})
+                    except HTTPException:
+                        output.append({'id': turn['id'], 'question': turn['question'],
+                                       'created_at': turn['created_at'], 'collection_filter': None,
+                                       'mode': 'status_unavailable',
+                                       'answer': 'This application status is no longer available.',
+                                       'sources': [], 'suggestions': []})
+                    continue
+                if turn['mode'] != 'knowledge':
+                    output.append({'id': turn['id'], 'question': turn['question'],
+                                   'created_at': turn['created_at'], 'collection_filter': None,
+                                   'mode': 'source_unavailable', 'answer': None,
+                                   'sources': [], 'suggestions': [], 'suggestions_unavailable': True})
+                    continue
                 try:
                     refs = json.loads(turn['sources_json'])
                     if not isinstance(refs, list) or len(refs) > 3:

@@ -1535,7 +1535,9 @@ async function refresh() {
   ensureCurrent(generation);
   const select = $("job"); select.replaceChildren();
   for (const job of jobs) { const option = rawElement("option", job.title); option.value = job.id; select.append(option); }
-  renderApplications(applications, jobs); renderInterviews(interviews); await loadNotices();
+  renderApplications(applications, jobs);
+  renderConversationApplications(user.role === 'candidate' ? applications : []);
+  syncConversationMode(); renderInterviews(interviews); await loadNotices();
 }
 
 async function loadAdminUsers() {
@@ -1689,6 +1691,17 @@ function showConversationTurns(items) {
     if (item.collection_filter) block.append(element('p', `Collection: ${item.collection_filter}`));
     if (item.mode === 'source_unavailable') block.append(element('p', 'A saved source is no longer available.'));
     else if (item.mode === 'abstain') block.append(element('p', 'No supporting excerpt found.'));
+    if (item.mode === 'application_status') {
+      block.append(element('p', 'Current application stage: ' + localizedStatus(item.stage)));
+      if (item.notice) block.append(element('p', item.notice));
+      turns.push(block);
+      continue;
+    }
+    if (item.mode === 'status_unavailable') {
+      block.append(element('p', item.answer));
+      turns.push(block);
+      continue;
+    }
     if (item.mode === 'groq' && item.answer) {
       block.append(element('p', 'Generated answer: verify each claim against its source.'), element('p', item.answer));
     }
@@ -1714,8 +1727,34 @@ async function selectConversation(id) {
   ensureCurrent(session); if (view !== conversationGeneration) return;
   conversationId = id; $("conversation-current").textContent = `Conversation ${id}`;
   $("conversation-delete").hidden = false;
-  $("conversation-form").hidden = false; showConversationTurns(result.items);
+  $("conversation-form").hidden = false; syncConversationMode(); showConversationTurns(result.items);
 }
+function syncConversationMode() {
+  const mode = $('conversation-mode');
+  const statusOption = mode.querySelector('option[value="application_status"]');
+  statusOption.disabled = user?.role !== 'candidate';
+  if (statusOption.disabled && mode.value === 'application_status') mode.value = 'knowledge';
+  const isStatus = mode.value === 'application_status';
+  $('conversation-application').required = isStatus;
+  $('conversation-application-label').hidden = !isStatus;
+  $('conversation-knowledge-filters').hidden = isStatus;
+  $('conversation-hybrid-label').hidden = isStatus;
+  $('conversation-generate').hidden = isStatus;
+}
+function renderConversationApplications(applications) {
+  const select = $('conversation-application');
+  select.replaceChildren();
+  for (const application of applications) {
+    const option = rawElement('option', 'Application ' + application.id + ' - ' + localizedStatus(application.status));
+    option.value = application.id;
+    select.append(option);
+  }
+  if (!applications.length) {
+    const option = rawElement('option', 'No applications available'); option.value = ''; option.disabled = true;
+    select.append(option);
+  }
+}
+$('conversation-mode').addEventListener('change', syncConversationMode);
 $("conversation-new").addEventListener('click', () => action($("conversation-new"), async () => {
   const session = sessionGeneration, view = ++conversationGeneration;
   conversationId = null; $("conversation-form").hidden = true;
@@ -1726,7 +1765,7 @@ $("conversation-new").addEventListener('click', () => action($("conversation-new
   ensureCurrent(session); if (view !== conversationGeneration) return;
   conversationId = result.id; $("conversation-current").textContent = `Conversation ${result.id}`;
   $("conversation-delete").hidden = false;
-  $("conversation-form").hidden = false;
+  $("conversation-form").hidden = false; syncConversationMode();
 }));
 $("conversation-delete").addEventListener('click', () => action($("conversation-delete"), async () => {
   const session = sessionGeneration, view = conversationGeneration, id = conversationId;
@@ -1753,6 +1792,18 @@ $("conversation-form").addEventListener('submit', event => {
   action(event.submitter, async () => {
     const session = sessionGeneration, view = conversationGeneration, id = conversationId;
     if (id === null) throw new Error('Select a conversation first.');
+    const mode = $('conversation-mode').value;
+    if (mode === 'application_status') {
+      const applicationId = Number($('conversation-application').value);
+      if (!Number.isSafeInteger(applicationId) || applicationId < 1) throw new Error('Select one of your applications.');
+      const saved = await api('/api/knowledge/conversations/' + id + '/turns', jsonPost({
+        question: $('conversation-question').value, mode, application_id: applicationId,
+      }));
+      ensureCurrent(session); if (view !== conversationGeneration || id !== conversationId) return;
+      $('conversation-form').reset(); syncConversationMode(); await selectConversation(id);
+      ensureCurrent(session); if (conversationId === id) message(saved.notice);
+      return;
+    }
     const generate = event.submitter?.value === 'generate';
     if (generate && !window.confirm('Send this question, the previous question in this conversation, and authorized excerpts to Groq? Use synthetic data only.')) return;
     const saved = await api(`/api/knowledge/conversations/${id}/turns`, jsonPost({question: $("conversation-question").value, collection: $("conversation-collection-filter").value || null, job_id: $("conversation-job-filter").value.trim() || null, section: $("conversation-section-filter").value.trim() || null, generate_answer: generate, experimental_hybrid: $("conversation-hybrid").checked === true}));
