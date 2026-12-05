@@ -115,9 +115,10 @@ bounded application identifiers, statuses, and aggregate mention totals; it
 omits résumé excerpts and names no skills. Recommendations never reject or
 advance candidates. Two isolated-schema PostgreSQL integration tests passed
 for HR-only access, session revocation, strict threshold validation, stale
-updates, threshold auditing, bounded output, and résumé-text exclusion. The
-mocked DOM harness verifies pagination and threshold refresh. The test and UI
-are covered by the currently running full GitHub CI workflow. This is an
+updates, threshold auditing, bounded output, résumé-text exclusion, and
+cursor-based PostgreSQL pagination across three submitted applications. The
+mocked DOM harness verifies pagination and threshold refresh. The earlier code
+revision passed GitHub CI run 47558946060. This is an
 experimental PostgreSQL enhancement, not proof of full parity or hiring
 validity.
 

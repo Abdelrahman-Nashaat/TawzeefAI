@@ -22,13 +22,25 @@ def test_postgres_provisional_queue_is_hr_only_bounded_and_audited(mode):  # noq
         assert candidate.get(queue).status_code == 403
         assert other.get(queue).status_code == 403
 
-        submitted = candidate.post('/api/applications', params={
-            'job_id': job, 'filename': 'synthetic.docx'}, content=resume_bytes())
-        assert submitted.status_code == 201, submitted.text
-        application_id = submitted.json()['id']
+        application_ids = []
+        for filename in ('synthetic-1.docx', 'synthetic-2.docx', 'synthetic-3.docx'):
+            submitted = candidate.post('/api/applications', params={
+                'job_id': job, 'filename': filename}, content=resume_bytes())
+            assert submitted.status_code == 201, submitted.text
+            application_ids.append(submitted.json()['id'])
+        application_id = application_ids[0]
         initial = hr.get(queue).json()
         assert initial['threshold'] is None and initial['version'] == 0
         assert initial['items'][0]['recommendation'] == 'not_screened'
+        first_page = hr.get(queue + '?limit=1').json()
+        assert [item['application_id'] for item in first_page['items']] == [application_ids[0]]
+        assert first_page['next_after'] == application_ids[0]
+        second_page = hr.get(queue + f'?after={first_page["next_after"]}&limit=1').json()
+        assert [item['application_id'] for item in second_page['items']] == [application_ids[1]]
+        assert second_page['next_after'] == application_ids[1]
+        last_page = hr.get(queue + f'?after={second_page["next_after"]}&limit=1').json()
+        assert [item['application_id'] for item in last_page['items']] == [application_ids[2]]
+        assert last_page['next_after'] is None
 
         assert hr.put(threshold, json={'threshold': 50, 'expected_version': 0}).json() == {
             'threshold': 50, 'version': 1}
