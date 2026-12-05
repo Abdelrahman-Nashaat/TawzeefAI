@@ -421,8 +421,11 @@ def answer_question(
         try:
             from app.hybrid_api import retrieve_hybrid
 
-            result = retrieve_hybrid(database_path, role, retrieval_question, collection=collection,
-                                     job_id=job_id, section=section)
+            if collection is None and job_id is None and section is None:
+                result = retrieve_hybrid(database_path, role, retrieval_question)
+            else:
+                result = retrieve_hybrid(database_path, role, retrieval_question, collection=collection,
+                                         job_id=job_id, section=section)
             if not isinstance(result, dict) or not isinstance(result.get('sources'), list):
                 raise TypeError('Invalid hybrid response')
             hybrid_rows = result['sources']
