@@ -30,6 +30,20 @@ function localizedStatus(value) {
   return status.replaceAll("_", " ");
 }
 
+const workflowStepLabels = {
+  screen: "Screen résumé",
+  human_review: "Human review",
+  schedule_interview: "Schedule an interview",
+  await_interview: "Wait for the interview",
+  confirm_interview: "Confirm the interview",
+  review_interview: "Review interview details",
+  prepare_offer: "Prepare an offer",
+  await_offer_response: "Wait for the offer response",
+  finalize_hire: "Finalize the hiring decision",
+  review_offer: "Review the offer status",
+  complete: "Complete",
+};
+
 function rawElement(tag, text, className) {
   const node = element(tag, text, className);
   node.dataset.i18nSkip = "true";
@@ -703,6 +717,25 @@ function renderApplications(applications, jobs) {
     }
     if (user.role === "hr") {
       card.append(element("p", `Candidate ${application.candidate_id}`));
+      const workflowPanel = element("div");
+      card.append(button("View workflow status", async () => {
+        const generation = sessionGeneration;
+        workflowPanel.replaceChildren(element("p", "Loading workflow status..."));
+        try {
+          const workflow = await api(`/api/workflows/${application.id}`);
+          ensureCurrent(generation);
+          const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+          const step = workflowStepLabels[workflow.next_step] || workflow.next_step;
+          workflowPanel.replaceChildren(
+            element("p", translate(`Next step: ${step}`)),
+            element("p", translate("HR decisions remain manual; this status summarizes saved records.")),
+          );
+        } catch (error) {
+          if (error instanceof StaleSession) throw error;
+          workflowPanel.replaceChildren(element("p", "Could not load workflow status. Refresh and try again."));
+          throw error;
+        }
+      }), workflowPanel);
       const auditPanel = element("div");
       const auditRows = element("div");
       let auditCursor = null;

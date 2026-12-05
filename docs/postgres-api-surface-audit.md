@@ -58,7 +58,9 @@ passed 4 PostgreSQL lifecycle tests, including role denial, missing records,
 and transitions from screening to human review and interview scheduling; Ruff
 passed. The route is read-only: PostgreSQL does not yet persist workflow
 checkpoints or implement the primary app's `POST /api/workflows/{id}/run`, so
-this overlap does not establish workflow parity.
+this overlap does not establish workflow parity. The PostgreSQL HR application
+card exposes the current next step in English and Arabic and states that hiring
+decisions remain manual; its interaction test passed in the mocked DOM harness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The

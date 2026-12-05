@@ -36,6 +36,9 @@ complete project acceptance gates remain outstanding.
 primary app's read-only HR route for deriving the next supervised step from
 current application, screening, interview, and offer records. Four focused
 PostgreSQL lifecycle tests passed against disposable schemas, and Ruff passed.
+The PostgreSQL HR card displays its current next step in both languages and
+states that decisions remain manual; its interaction test passed in the
+mocked DOM harness.
 The workflow execution endpoint and persisted checkpoint are still absent, so
 this route overlap does not establish workflow parity. The route inventory is
 121 SQLite operations, 112 PostgreSQL operations, and 60 exact path overlaps.
