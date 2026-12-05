@@ -14,9 +14,13 @@ pattern collection filters, with optional job and section filters. Filters are
 applied to SQLite documents, fixture sources, job records, and experimental
 PostgreSQL hybrid retrieval; role and audience authorization remains in force,
 including HR-only past-hire patterns. Focused collection and knowledge endpoint
-checks passed (12 tests), and Ruff passed. This verifies metadata filtering and
-access behavior for the tested cases, not relevance, answer correctness, or
-overall access security. The primary store is still SQLite.
+and conversation checks passed (41 tests), as did 11 hybrid compatibility
+checks and Ruff. GitHub Actions run
+[47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
+passed on `a40aab4`: 1,592 passed, 13 skipped, Docker hardening smoke and Ruff
+passed, with one OpenTelemetry deprecation warning. This verifies metadata
+filtering and access behavior for tested cases, not relevance, answer
+correctness, or overall access security. The primary store is still SQLite.
 
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing

@@ -45,6 +45,14 @@ application audit, global audit, dashboard, and cross-candidate application
 reads. These checks do not establish semantic parity or zero leaks across all
 roles and routes.
 
+After adding collection, job, and section filters to the SQLite knowledge-answer
+route, the contract inventory still reports 70/74 structurally matching shared
+operations; the knowledge-answer request shape continues to differ from the
+PostgreSQL demo. Full CI run
+[47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
+passed on `a40aab4` with 1,592 passed, 13 skipped, Ruff, and Docker hardening
+smoke. This is automated coverage for the current branch, not feature parity.
+
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and
 `expected_criterion` request fields. It validates the current source digest and

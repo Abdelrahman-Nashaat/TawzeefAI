@@ -7,10 +7,12 @@ knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
 and the synthetic capstone fixture evaluator reported 30/30 source matches at
 rank 1 and 4/4 negative abstentions. Cases exercised handbook, section,
 job-description, and job-ID filtering, candidate abstention for HR-only
-past-hire patterns, and continued visibility of saved answers. This checks
+past-hire patterns, and continued visibility of saved answers. Full GitHub CI
+run [47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
+passed on `a40aab4`: 1,592 passed, 13 skipped, Ruff passed, Docker hardening
+smoke passed, and one OpenTelemetry deprecation warning remained. This checks
 metadata and role boundaries only; it does not measure answer correctness or
-independent retrieval relevance. Full backend CI has not yet run for this
-change.
+independent retrieval relevance.
 
 This plan translates the capstone booklet into checks for a working recruitment assistant. The booklet's 8-of-10 ranking target, policy-answer correctness, no cross-role leakage, and reduction in screening time are **suggested success metrics**. A passing test suite is evidence about the cases exercised, not a guarantee of fairness or security.
 
