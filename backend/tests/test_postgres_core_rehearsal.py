@@ -74,6 +74,21 @@ def source(tmp_path, monkeypatch):
         db.execute('''INSERT INTO resume_field_reviews(application_id,version,source_sha256,fields_json,created_by,
             source_context) VALUES (?,?,?,?,?,?)''',
             (app, 1, 'c' * 64, '{"fields":[]}', hr, '{"source":"synthetic"}'))
+        db.execute('''INSERT INTO rubric_criteria(job_id,category,label,created_by)
+            VALUES ('job-backend-python','mandatory','Python',?)''', (hr,))
+        db.execute('''INSERT INTO rubric_evidence(application_id,start_offset,end_offset,excerpt,created_by,source_context)
+            VALUES (?,8,14,'Python',?,'synthetic-context')''', (app, hr))
+        assessment = db.execute('''INSERT INTO rubric_assessments(application_id,actor_id,assessment_json,result_json,
+            criteria_fingerprint,source_fingerprint,source_context) VALUES (?,?,'{}','{}','criteria-hash','source-hash','synthetic-context')''',
+            (app, hr)).lastrowid
+        db.execute('INSERT INTO rubric_publications(application_id,assessment_id,snapshot_digest,published_by) VALUES (?,?,?,?)',
+                   (app, assessment, 'snapshot-hash', hr))
+        db.execute('''INSERT INTO rubric_audit_events(actor_id,action,job_id,application_id,reference_id)
+            VALUES (?,'assessment_saved','job-backend-python',?,?)''', (hr, app, assessment))
+        db.execute('INSERT INTO rubric_triage_thresholds(job_id,threshold,version) VALUES (?,?,?)',
+                   ('job-backend-python', 70, 1))
+        db.execute('INSERT INTO rubric_triage_audit(job_id,actor_id,threshold,version) VALUES (?,?,?,?)',
+                   ('job-backend-python', hr, 70, 1))
     return path
 
 
@@ -237,6 +252,29 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
                        (' again', application_id))
     state_pair = sql.SQL('SELECT source_revision,mask_revision FROM {}.resume_mask_state WHERE application_id=%s').format(sql.Identifier(schema))
     assert connection.execute(state_pair, (application_id,)).fetchone() == (1, 0)
+    rubric_revision = sql.SQL('SELECT revision FROM {}.rubric_publication_revisions WHERE application_id=%s').format(sql.Identifier(schema))
+    publication = sql.SQL('SELECT assessment_id FROM {}.rubric_publications WHERE application_id=%s').format(sql.Identifier(schema))
+    hr_id = connection.execute(sql.SQL("SELECT id FROM {}.users WHERE username='hr'").format(sql.Identifier(schema))).fetchone()[0]
+    assessment_id = connection.execute(publication, (application_id,)).fetchone()[0]
+    assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 3
+    connection.execute(sql.SQL('UPDATE {}.rubric_assessments SET result_json=%s WHERE id=%s').format(sql.Identifier(schema)),
+                       ('{"score":43}', assessment_id))
+    assert connection.execute(publication, (application_id,)).fetchone() is None
+    assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 4
+    connection.execute(sql.SQL('INSERT INTO {}.rubric_publications(application_id,assessment_id,snapshot_digest,published_by) VALUES (%s,%s,%s,%s)').format(sql.Identifier(schema)),
+                       (application_id, assessment_id, 'next-snapshot', hr_id))
+    criterion_id = connection.execute(sql.SQL('SELECT id FROM {}.rubric_criteria WHERE job_id=%s LIMIT 1').format(sql.Identifier(schema)),
+                                      ('job-backend-python',)).fetchone()[0]
+    connection.execute(sql.SQL('UPDATE {}.rubric_criteria SET label=%s WHERE id=%s').format(sql.Identifier(schema)),
+                       ('Python and SQL', criterion_id))
+    assert connection.execute(publication, (application_id,)).fetchone() is None
+    assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 5
+    connection.execute(sql.SQL('INSERT INTO {}.rubric_publications(application_id,assessment_id,snapshot_digest,published_by) VALUES (%s,%s,%s,%s)').format(sql.Identifier(schema)),
+                       (application_id, assessment_id, 'next-snapshot', hr_id))
+    connection.execute(sql.SQL('INSERT INTO {}.rubric_evidence(application_id,start_offset,end_offset,excerpt,created_by,created_at) VALUES (%s,0,1,%s,%s,%s)').format(sql.Identifier(schema)),
+                       (application_id, 'S', hr_id, 'synthetic-time'))
+    assert connection.execute(publication, (application_id,)).fetchone() is None
+    assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 6
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

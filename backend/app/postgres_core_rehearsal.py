@@ -1,4 +1,4 @@
-"""Copy core tables and optionally selected lifecycle tables to PostgreSQL.
+"""Copy selected application, lifecycle, screening, mask, and rubric tables.
 
 This is an offline, deliberately incomplete migration rehearsal. It never switches
 the application database and is not suitable for a production cutover. The copied
@@ -33,6 +33,12 @@ INTEGER_COLUMNS = {
 NULLABLE_COLUMNS = {'applications': {'score_json', 'extraction_json'}}
 _PRIMARY_KEYS = {'users': 'id', 'sessions': 'token_hash', 'jobs': 'id',
                  'applications': 'id', 'audit_events': 'id'}
+_IDENTITY_TABLES = (
+    'users', 'applications', 'audit_events', 'interviews', 'interview_slots', 'job_offers',
+    'hr_notifications', 'slot_audit_events', 'provisional_snapshots',
+    'provisional_threshold_history', 'resume_field_reviews', 'rubric_assessments',
+    'rubric_criteria', 'rubric_evidence', 'rubric_audit_events', 'rubric_triage_audit',
+)
 # This optional extension copies selected lifecycle tables only.
 LIFECYCLE_COLUMNS = {
     'interviews': ('id', 'application_id', 'candidate_id', 'start_at', 'end_at', 'interviewer', 'interviewer_key', 'status', 'created_by', 'created_at'),
@@ -57,6 +63,16 @@ LIFECYCLE_COLUMNS = {
     'resume_mask_prior_scores': ('application_id', 'mask_revision', 'score_json'),
     'resume_field_reviews': ('id', 'application_id', 'version', 'source_sha256', 'fields_json',
                              'created_by', 'created_at', 'source_context'),
+    'rubric_assessments': ('id', 'application_id', 'actor_id', 'assessment_json', 'result_json',
+                           'created_at', 'criteria_fingerprint', 'source_fingerprint', 'source_context'),
+    'rubric_audit_events': ('id', 'actor_id', 'action', 'job_id', 'application_id', 'reference_id', 'created_at'),
+    'rubric_criteria': ('id', 'job_id', 'category', 'label', 'created_by', 'created_at'),
+    'rubric_evidence': ('id', 'application_id', 'start_offset', 'end_offset', 'excerpt', 'created_by',
+                        'created_at', 'source_context'),
+    'rubric_publication_revisions': ('application_id', 'revision'),
+    'rubric_publications': ('application_id', 'assessment_id', 'snapshot_digest', 'published_by'),
+    'rubric_triage_audit': ('id', 'job_id', 'actor_id', 'threshold', 'version', 'created_at'),
+    'rubric_triage_thresholds': ('job_id', 'threshold', 'version'),
 }
 LIFECYCLE_KEYS = {
     'interviews': ('id',), 'interview_completions': ('interview_id',),
@@ -67,6 +83,10 @@ LIFECYCLE_KEYS = {
     'provisional_thresholds': ('job_id',), 'provisional_threshold_history': ('id',),
     'resume_mask_state': ('application_id',), 'resume_masks': ('application_id', 'revision'),
     'resume_mask_prior_scores': ('application_id', 'mask_revision'), 'resume_field_reviews': ('id',),
+    'rubric_assessments': ('id',), 'rubric_audit_events': ('id',), 'rubric_criteria': ('id',),
+    'rubric_evidence': ('id',), 'rubric_publication_revisions': ('application_id',),
+    'rubric_publications': ('application_id',), 'rubric_triage_audit': ('id',),
+    'rubric_triage_thresholds': ('job_id',),
 }
 LIFECYCLE_INTEGERS = {
     'interviews': {'id', 'application_id', 'candidate_id', 'created_by'},
@@ -88,6 +108,14 @@ LIFECYCLE_INTEGERS = {
     'resume_masks': {'application_id', 'revision', 'source_revision', 'created_by'},
     'resume_mask_prior_scores': {'application_id', 'mask_revision'},
     'resume_field_reviews': {'id', 'application_id', 'version', 'created_by'},
+    'rubric_assessments': {'id', 'application_id', 'actor_id'},
+    'rubric_audit_events': {'id', 'actor_id', 'application_id', 'reference_id'},
+    'rubric_criteria': {'id', 'created_by'},
+    'rubric_evidence': {'id', 'application_id', 'start_offset', 'end_offset', 'created_by'},
+    'rubric_publication_revisions': {'application_id', 'revision'},
+    'rubric_publications': {'application_id', 'assessment_id', 'published_by'},
+    'rubric_triage_audit': {'id', 'actor_id', 'threshold', 'version'},
+    'rubric_triage_thresholds': {'threshold', 'version'},
 }
 LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id', 'target_candidate_id'},
                       'job_offers': {'responded_at', 'recipient_id'},
@@ -95,14 +123,19 @@ LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id
                                                 'automatic_masked', 'additional_masked', 'score',
                                                 'required_mentioned', 'required_total'},
                       'resume_field_reviews': {'source_context'}}
+LIFECYCLE_NULLABLE.update({
+    'rubric_assessments': {'criteria_fingerprint', 'source_fingerprint', 'source_context'},
+    'rubric_audit_events': {'job_id', 'application_id', 'reference_id'},
+    'rubric_evidence': {'source_context'},
+})
 _LIFECYCLE_DDL = (
-    "CREATE TABLE interviews (id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), candidate_id bigint NOT NULL REFERENCES users(id), start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, status text NOT NULL CHECK (status IN ('scheduled','cancelled')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)",
+    "CREATE TABLE interviews (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), candidate_id bigint NOT NULL REFERENCES users(id), start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, status text NOT NULL CHECK (status IN ('scheduled','cancelled')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)",
     'CREATE TABLE interview_completions (interview_id bigint PRIMARY KEY REFERENCES interviews(id), recorded_by bigint NOT NULL REFERENCES users(id), recorded_at text NOT NULL)',
-    'CREATE TABLE interview_slots (id bigint PRIMARY KEY, start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, created_by bigint NOT NULL REFERENCES users(id), interview_id bigint UNIQUE REFERENCES interviews(id), withdrawn integer NOT NULL CHECK (withdrawn IN (0,1)), created_at text NOT NULL, target_application_id bigint REFERENCES applications(id), target_candidate_id bigint REFERENCES users(id))',
-    "CREATE TABLE job_offers (id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), details text NOT NULL, status text NOT NULL CHECK (status IN ('presented','accepted','declined','withdrawn')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL, responded_at text, recipient_id bigint REFERENCES users(id))",
-    'CREATE TABLE hr_notifications (id bigint PRIMARY KEY, application_id bigint NOT NULL UNIQUE REFERENCES applications(id), submitted_job_id text NOT NULL, created_at text NOT NULL)',
+    'CREATE TABLE interview_slots (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, created_by bigint NOT NULL REFERENCES users(id), interview_id bigint UNIQUE REFERENCES interviews(id), withdrawn integer NOT NULL CHECK (withdrawn IN (0,1)), created_at text NOT NULL, target_application_id bigint REFERENCES applications(id), target_candidate_id bigint REFERENCES users(id))',
+    "CREATE TABLE job_offers (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), details text NOT NULL, status text NOT NULL CHECK (status IN ('presented','accepted','declined','withdrawn')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL, responded_at text, recipient_id bigint REFERENCES users(id))",
+    'CREATE TABLE hr_notifications (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL UNIQUE REFERENCES applications(id), submitted_job_id text NOT NULL, created_at text NOT NULL)',
     'CREATE TABLE hr_notification_reads (notification_id bigint NOT NULL REFERENCES hr_notifications(id), actor_id bigint NOT NULL REFERENCES users(id), read_at text NOT NULL, PRIMARY KEY (notification_id, actor_id))',
-    'CREATE TABLE slot_audit_events (id bigint PRIMARY KEY, slot_id bigint NOT NULL REFERENCES interview_slots(id), actor_id bigint NOT NULL REFERENCES users(id), action text NOT NULL, created_at text NOT NULL)',
+    'CREATE TABLE slot_audit_events (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, slot_id bigint NOT NULL REFERENCES interview_slots(id), actor_id bigint NOT NULL REFERENCES users(id), action text NOT NULL, created_at text NOT NULL)',
     "CREATE UNIQUE INDEX job_offer_current ON job_offers(application_id) WHERE status IN ('presented','accepted')",
     'CREATE INDEX interviews_application ON interviews(application_id)',
     'CREATE INDEX slots_target_application ON interview_slots(target_application_id)',
@@ -111,7 +144,7 @@ _LIFECYCLE_DDL = (
     'CREATE TABLE provisional_job_revisions (job_id text PRIMARY KEY REFERENCES jobs(id), revision bigint NOT NULL)',
     'CREATE TABLE provisional_application_revisions (application_id bigint PRIMARY KEY REFERENCES applications(id), revision bigint NOT NULL)',
     """CREATE TABLE provisional_snapshots (
-        id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
         job_id text NOT NULL REFERENCES jobs(id), job_revision bigint NOT NULL, assignment_revision bigint NOT NULL,
         source_context text, source_revision bigint, mask_revision bigint, source_review_status text NOT NULL,
         automatic_masked bigint, additional_masked bigint, score bigint, required_mentioned bigint,
@@ -119,7 +152,7 @@ _LIFECYCLE_DDL = (
         created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)""",
     'CREATE INDEX provisional_snapshot_application ON provisional_snapshots(application_id,id)',
     'CREATE TABLE provisional_thresholds (job_id text PRIMARY KEY REFERENCES jobs(id), threshold bigint NOT NULL CHECK (threshold BETWEEN 0 AND 100), version bigint NOT NULL CHECK (version > 0))',
-    'CREATE TABLE provisional_threshold_history (id bigint PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), threshold bigint NOT NULL, version bigint NOT NULL, actor_id bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)',
+    'CREATE TABLE provisional_threshold_history (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), threshold bigint NOT NULL, version bigint NOT NULL, actor_id bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)',
     'CREATE TABLE resume_mask_state (application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE, source_revision bigint NOT NULL DEFAULT 0 CHECK (source_revision >= 0), mask_revision bigint NOT NULL DEFAULT 0 CHECK (mask_revision >= 0))',
     '''CREATE TABLE resume_masks (
         application_id bigint NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
@@ -132,10 +165,47 @@ _LIFECYCLE_DDL = (
         mask_revision bigint NOT NULL, score_json text NOT NULL,
         PRIMARY KEY (application_id, mask_revision))''',
     '''CREATE TABLE resume_field_reviews (
-        id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
         version bigint NOT NULL CHECK (version > 0), source_sha256 text NOT NULL, fields_json text NOT NULL,
         created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL, source_context text,
         UNIQUE (application_id, version))''',
+    '''CREATE TABLE rubric_criteria (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id),
+        category text NOT NULL CHECK (category IN ('mandatory','preferred','experience','projects','education')),
+        label text NOT NULL, created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)''',
+    'CREATE INDEX rubric_criteria_job ON rubric_criteria(job_id)',
+    '''CREATE TABLE rubric_assessments (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        actor_id bigint NOT NULL REFERENCES users(id), assessment_json text NOT NULL,
+        result_json text NOT NULL, created_at text NOT NULL, criteria_fingerprint text,
+        source_fingerprint text, source_context text)''',
+    'CREATE INDEX rubric_assessments_application ON rubric_assessments(application_id,id)',
+    '''CREATE TABLE rubric_evidence (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        start_offset bigint NOT NULL, end_offset bigint NOT NULL, excerpt text NOT NULL,
+        created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL, source_context text)''',
+    'CREATE INDEX rubric_evidence_application ON rubric_evidence(application_id)',
+    '''CREATE TABLE rubric_publication_revisions (
+        application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+        revision bigint NOT NULL DEFAULT 0)''',
+    '''CREATE TABLE rubric_publications (
+        application_id bigint PRIMARY KEY REFERENCES applications(id),
+        assessment_id bigint NOT NULL REFERENCES rubric_assessments(id), snapshot_digest text NOT NULL,
+        published_by bigint NOT NULL REFERENCES users(id))''',
+    '''CREATE TABLE rubric_audit_events (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, actor_id bigint NOT NULL REFERENCES users(id), action text NOT NULL,
+        job_id text REFERENCES jobs(id), application_id bigint REFERENCES applications(id),
+        reference_id bigint, created_at text NOT NULL)''',
+    '''CREATE TABLE rubric_triage_thresholds (
+        job_id text PRIMARY KEY REFERENCES jobs(id), threshold bigint NOT NULL CHECK (threshold BETWEEN 0 AND 100),
+        version bigint NOT NULL CHECK (version > 0))''',
+    '''CREATE TABLE rubric_triage_audit (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id),
+        actor_id bigint NOT NULL REFERENCES users(id), threshold bigint NOT NULL,
+        version bigint NOT NULL, created_at text NOT NULL)''',
+)
+
+_LIFECYCLE_TRIGGER_DDL = (
     '''CREATE FUNCTION resume_mask_source_changed() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         BEGIN
             IF NEW.resume_text IS DISTINCT FROM OLD.resume_text THEN
@@ -147,11 +217,45 @@ _LIFECYCLE_DDL = (
     $$''',
     '''CREATE TRIGGER resume_mask_source_changed AFTER UPDATE OF resume_text ON applications
         FOR EACH ROW EXECUTE FUNCTION resume_mask_source_changed()''',
+    '''CREATE FUNCTION invalidate_rubric_publications() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        DECLARE affected_applications bigint[];
+                affected_jobs text[];
+        BEGIN
+            IF TG_TABLE_NAME = 'rubric_criteria' THEN
+                IF TG_OP = 'INSERT' THEN affected_jobs := ARRAY[NEW.job_id];
+                ELSIF TG_OP = 'DELETE' THEN affected_jobs := ARRAY[OLD.job_id];
+                ELSE affected_jobs := ARRAY[OLD.job_id, NEW.job_id]; END IF;
+                SELECT array_agg(DISTINCT id) INTO affected_applications FROM applications
+                    WHERE job_id = ANY(affected_jobs);
+            ELSE
+                IF TG_OP = 'INSERT' THEN affected_applications := ARRAY[NEW.application_id];
+                ELSIF TG_OP = 'DELETE' THEN affected_applications := ARRAY[OLD.application_id];
+                ELSE affected_applications := ARRAY[OLD.application_id, NEW.application_id]; END IF;
+            END IF;
+            IF affected_applications IS NOT NULL THEN
+                DELETE FROM rubric_publications WHERE application_id = ANY(affected_applications);
+                INSERT INTO rubric_publication_revisions(application_id, revision)
+                    SELECT DISTINCT application_id, 0
+                    FROM unnest(affected_applications) AS affected(application_id)
+                    ON CONFLICT (application_id) DO NOTHING;
+                UPDATE rubric_publication_revisions SET revision=revision+1
+                    WHERE application_id = ANY(affected_applications);
+            END IF;
+            IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+            RETURN NEW;
+        END;
+    $$''',
+    '''CREATE TRIGGER rubric_assessment_publication_guard AFTER INSERT OR UPDATE OR DELETE ON rubric_assessments
+        FOR EACH ROW EXECUTE FUNCTION invalidate_rubric_publications()''',
+    '''CREATE TRIGGER rubric_criteria_publication_guard AFTER INSERT OR UPDATE OR DELETE ON rubric_criteria
+        FOR EACH ROW EXECUTE FUNCTION invalidate_rubric_publications()''',
+    '''CREATE TRIGGER rubric_evidence_publication_guard AFTER INSERT OR UPDATE OR DELETE ON rubric_evidence
+        FOR EACH ROW EXECUTE FUNCTION invalidate_rubric_publications()''',
 )
 
 _DDL = (
     '''CREATE TABLE users (
-        id bigint PRIMARY KEY, username text NOT NULL UNIQUE, display_name text NOT NULL,
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, username text NOT NULL UNIQUE, display_name text NOT NULL,
         role text NOT NULL CHECK (role IN ('candidate','employee','hr')),
         password_hash text NOT NULL, active smallint NOT NULL CHECK (active IN (0,1)))''',
     '''CREATE TABLE sessions (
@@ -162,12 +266,12 @@ _DDL = (
         id text PRIMARY KEY, title text NOT NULL, location text NOT NULL,
         required_skills text NOT NULL, preferred_skills text NOT NULL, responsibilities text NOT NULL)''',
     '''CREATE TABLE applications (
-        id bigint PRIMARY KEY, candidate_id bigint NOT NULL REFERENCES users(id),
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, candidate_id bigint NOT NULL REFERENCES users(id),
         job_id text NOT NULL REFERENCES jobs(id), filename text NOT NULL, resume_text text NOT NULL,
         status text NOT NULL, created_at text NOT NULL, updated_at text NOT NULL,
         score_json text, extraction_json text)''',
     '''CREATE TABLE audit_events (
-        id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
         actor_id bigint NOT NULL REFERENCES users(id), action text NOT NULL,
         details text NOT NULL, created_at text NOT NULL)''',
     'CREATE INDEX applications_owner ON applications(candidate_id)',
@@ -309,6 +413,22 @@ def rehearse(source, connection, schema, *, include_lifecycle=False):
                     raise RuntimeError(f'Row-count verification failed for {table}')
                 _verify_rows(source_db, connection, table, columns, keys)
                 counts[table] = copied
+            for table in _IDENTITY_TABLES:
+                if table not in tables:
+                    continue
+                max_id = connection.execute(
+                    sql.SQL('SELECT max(id) AS maximum FROM {}').format(sql.Identifier(table))
+                ).fetchone()[0]
+                sequence = connection.execute(
+                    'SELECT pg_get_serial_sequence(%s, %s) AS sequence',
+                    (f'{schema}.{table}', 'id'),
+                ).fetchone()[0]
+                if sequence is None:
+                    raise RuntimeError(f'Missing PostgreSQL identity sequence for {table}')
+                connection.execute('SELECT setval(%s::regclass, %s, false)', (sequence, (max_id or 0) + 1))
+            if include_lifecycle:
+                for statement in _LIFECYCLE_TRIGGER_DDL:
+                    connection.execute(statement)
         return counts
     finally:
         source_db.close()
@@ -318,7 +438,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, type=Path, help='Existing SQLite database, opened read-only')
     parser.add_argument('--schema', required=True, help='New schema named tawzeef_rehearsal_<suffix>')
-    parser.add_argument('--include-lifecycle', action='store_true', help='Also copy selected interview, offer and notification tables; still incomplete')
+    parser.add_argument('--include-lifecycle', action='store_true', help='Also copy selected interview, screening, mask, and rubric state; still incomplete')
     args = parser.parse_args()
     dsn = os.environ.get('TAWZEEF_POSTGRES_REHEARSAL_DSN')
     if not dsn:
