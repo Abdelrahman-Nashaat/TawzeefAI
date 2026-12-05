@@ -43,10 +43,12 @@ The PostgreSQL demo also exposes the matching HR-only `POST
 tool calls for job requirements, workflow state, and de-identified screening
 indicators. It does not send résumé text, return model-authored conclusions,
 or perform recruitment actions. The HR UI requires confirmation before the
-request and displays the typed evidence with a human-review notice. This adds
-route and UI coverage; no live provider/browser run has been completed, and it
-does not establish parity for the separate SQLite agent or make PostgreSQL the
-primary application store.
+request and displays the typed evidence with a human-review notice. Three
+PostgreSQL integration tests passed with mocked provider responses, covering
+the typed evidence boundary, discarded model decision text, 429 handling, and
+session revocation during a call. No live provider/browser run has been
+completed, and this does not establish parity for the separate SQLite agent or
+make PostgreSQL the primary application store.
 
 PostgreSQL rubric review now supports job-specific criteria, HR-entered
 project and education criteria before applications arrive, and per-criterion

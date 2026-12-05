@@ -99,6 +99,14 @@ check passed. The HR panel was verified to switch English → Arabic → English
 without stale copy. This adds limited PostgreSQL rubric parity only; broader
 SQLite parity and the primary-store cutover remain open.
 
+**PostgreSQL Groq review preparation (5 December 2026):** Three integration
+tests passed against the disposable PostgreSQL database. Mocked provider
+responses verified that only typed, de-identified skill indicators are exposed
+to the model tool loop, model-authored decision prose is discarded, HTTP 429
+returns a safe unavailable state, and revoking the HR session during a provider
+call prevents tool execution and audit completion. No live Groq call was made;
+provider credentials and real provider behavior still need a separate check.
+
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
 dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
