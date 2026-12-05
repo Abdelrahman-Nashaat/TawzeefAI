@@ -58,8 +58,9 @@ Field selections are exact excerpts from the current partially redacted source,
 stored as immutable review versions, rejected when the résumé or mask context
 has changed, and recorded in the audit log. The HR demo provides a span-review
 interface. This closes one route-level gap; it does not establish full workflow
-parity. The live Docker service has not been restarted to load this source
-change, so the new endpoint is not yet available in that running instance.
+parity. The local Docker app is healthy, and its live OpenAPI document exposes
+both field-review methods; this verifies route availability only, not the UI
+journey or equivalence with SQLite.
 
 These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
