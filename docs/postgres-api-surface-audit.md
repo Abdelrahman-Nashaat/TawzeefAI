@@ -33,7 +33,10 @@ ingestion. The earlier cursor-bound, daily-dashboard range, and slot-withdrawal
 differences were aligned with focused regression coverage. Some remaining
 differences are intentional design choices; review each contract and runtime
 path before claiming compatibility. Response schemas match structurally for
-this set.
+this set. Focused dashboard, scheduling, audit, and screening-history suites
+passed eight PostgreSQL and eight SQLite tests. Full CI run 47568897888 passed
+on `0e1122d` with 1,589 passed, 13 skipped, and two warnings; this does not
+establish semantic parity.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the

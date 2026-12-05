@@ -66,13 +66,15 @@ HR global audit timeline endpoint and UI. It remains automated synthetic
 coverage; human ranking, policy, fairness, timing, provider, parity, and
 release-readiness gates remain open.
 
-**Latest completed GitHub full CI before rubric-route aliases (5 December 2026):** Workflow run [47565991637](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47565991637)
-passed on commit `aa9da8a` with Ruff and the Docker hardening smoke. The
-PostgreSQL/pgvector all-extras backend suite reported 1,588 passed and 13
-skipped in 499.45 seconds, with two warnings (OpenTelemetry logging
-deprecation and a Pydantic alias warning). It includes the PostgreSQL job
-list/create/edit compatibility routes. The subsequent rubric criteria aliases
-have five focused local integration checks and are awaiting full CI.
+**Latest completed GitHub full CI (5 December 2026):** Workflow run [47568897888](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47568897888)
+passed on commit `0e1122d` with Ruff and the Docker hardening smoke. The
+PostgreSQL/pgvector all-extras backend suite reported 1,589 passed and 13
+skipped in 458.74 seconds, with two warnings (OpenTelemetry logging
+deprecation and a Pydantic alias warning). It covers the PostgreSQL rubric
+criteria aliases, PostgreSQL route-boundary fixes, and the repeatable structural
+OpenAPI contract audit. The audit reports 69 structurally matching operations
+of 74 shared paths and five request-contract differences; it does not verify
+authorization or runtime equivalence.
 
 **Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
 schema completed the English employee retrieval, two candidate submissions,
