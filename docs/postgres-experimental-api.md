@@ -2,25 +2,43 @@
 
 ## Account administration
 
-The PostgreSQL demo keeps account administration as a capability separate
-from recruitment roles. Public synthetic demo accounts are not administrators.
-After the demo schema has been initialized, bootstrap the first administrator
-from the repository's `backend` directory using the private DSN and schema
-already configured for the demo:
+The PostgreSQL app keeps account administration as a capability separate from
+recruitment roles. Public synthetic demo accounts are not administrators. A
+local instance can also start without sample users or jobs:
+
+```powershell
+.\start-postgres-demo.ps1 -NoDemo -Port 18080
+```
+
+Use a new, disposable PostgreSQL database and schema for this experimental
+slice. `TAWZEEF_POSTGRES_DSN` and `TAWZEEF_POSTGRES_SCHEMA` must be configured in
+the process environment before running the script. The no-demo schema does not
+contain the public `candidate`, `candidate2`, `employee`, or `hr` accounts or
+the bundled sample jobs. Its schema marker prevents switching an initialized
+schema between demo and no-demo modes. Existing version-1 demo schemas are
+migrated additively and remain marked as demo schemas.
+
+After the no-demo server has initialized its schema, bootstrap the first
+administrator from another PowerShell terminal in the repository's `backend`
+directory. Set the same private DSN and schema in that process, then run:
 
 ```powershell
 uv run --locked --extra postgres python -m app.postgres_admin_users --username localadmin --display-name "Local Admin"
 ```
 
-The interactive command creates an employee account, grants account-admin
-capability once, and records the bootstrap in the account audit log. It refuses
-to create another administrator if one already exists. An administrator can
-create accounts, change roles and active/admin status, reset passwords, and
-review account-management audit events in the PostgreSQL browser interface.
+The interactive command securely prompts twice for a new password, creates an
+employee account, grants account-admin capability once, and records the
+bootstrap in the account audit log. It refuses to create another administrator
+if one already exists. An administrator can create accounts, change roles and
+active/admin status, reset passwords, and review account-management audit
+events in the PostgreSQL browser interface. Create an HR account first; HR can
+then create jobs and import authorized knowledge documents.
 Changes revoke the affected account's sessions; the last active administrator
 cannot be disabled or demoted. Account administration does not grant HR access
-to candidate records. This is local synthetic-demo functionality and is not a
-production identity or access-management service.
+to candidate records. This is local experimental functionality and is not a
+production identity or access-management service. No-demo startup removes
+demo seeding only; this API remains an incomplete experimental PostgreSQL slice
+and does not replace the SQLite primary application.
 
 The HR browser includes a recorded retrieval evaluation panel. It reads only the
 aggregate counts from the bundled, dated synthetic development diagnostic and

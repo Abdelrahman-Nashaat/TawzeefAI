@@ -164,9 +164,59 @@ def test_existing_unowned_schema_is_never_claimed(mode):
         pass
 
 
-def test_experimental_mode_requires_demo_and_refuses_sqlite_path(mode):
-    with pytest.raises(RuntimeError, match='synthetic demo'):
-        create_app(seed_demo=False)
+def test_no_demo_postgres_schema_bootstraps_an_administrator(mode):
+    from app.postgres_admin_users import bootstrap_admin
+
+    dsn, schema = mode
+    app = create_app(seed_demo=False)
+    with TestClient(app) as client:
+        for username in ('candidate', 'candidate2', 'employee', 'hr'):
+            assert client.post('/api/auth/login', json={
+                'username': username, 'password': username + '-demo-only',
+            }).status_code == 401
+        with db_for(mode) as db:
+            assert db.execute('SELECT count(*) AS n FROM users').fetchone()['n'] == 0
+            assert db.execute('SELECT count(*) AS n FROM jobs').fetchone()['n'] == 0
+            assert db.execute('SELECT demo_mode FROM metadata').fetchone()['demo_mode'] is False
+
+        bootstrap_admin(dsn, schema, 'local-admin', 'Local Administrator', 'a-private-bootstrap-password')
+        login_response = client.post('/api/auth/login', json={
+            'username': 'local-admin', 'password': 'a-private-bootstrap-password',
+        })
+        assert login_response.status_code == 200, login_response.text
+        assert client.get('/api/admin/access').json() == {'is_admin': True}
+        created = client.post('/api/admin/users', json={
+            'username': 'hr-reviewer', 'display_name': 'HR Reviewer',
+            'password': 'a-private-hr-password', 'role': 'hr', 'is_admin': False,
+        })
+        assert created.status_code == 201, created.text
+        assert created.json()['role'] == 'hr'
+
+    with pytest.raises(RuntimeError, match='demo mode'), TestClient(create_app(seed_demo=True)):
+        pass
+
+
+def test_demo_postgres_schema_refuses_no_demo_mode(mode):
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with pytest.raises(RuntimeError, match='demo mode'), TestClient(create_app(seed_demo=False)):
+        pass
+
+
+def test_version_one_demo_schema_migrates_mode_marker(mode):
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with db_for(mode) as db:
+        db.execute('ALTER TABLE metadata DROP COLUMN demo_mode')
+        db.execute('UPDATE metadata SET version=1')
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with db_for(mode) as db:
+        marker = db.execute('SELECT version,demo_mode FROM metadata').fetchone()
+        assert marker == {'version': 2, 'demo_mode': True}
+
+
+def test_experimental_mode_refuses_sqlite_path(mode):
     with pytest.raises(RuntimeError, match='cannot use a SQLite path'):
         create_app(database_path='existing.sqlite3', seed_demo=True)
 

@@ -1,4 +1,4 @@
-"""Account administration for the synthetic PostgreSQL demo."""
+"""Account administration for the local PostgreSQL application."""
 
 import argparse
 import getpass
@@ -187,7 +187,7 @@ def bootstrap_admin(dsn: str, schema: str, username: str, display_name: str, pas
         marker = db.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s AND table_name='metadata'", (schema,)).fetchone()
         users = db.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s AND table_name='users'", (schema,)).fetchone()
         if not marker or not users:
-            raise ValueError('Start the PostgreSQL demo once before bootstrapping its administrator')
+            raise ValueError('Start the PostgreSQL app once before bootstrapping its administrator')
         for statement in DDL:
             db.execute(statement)
         db.execute('LOCK TABLE user_admins IN EXCLUSIVE MODE')
@@ -204,7 +204,7 @@ def bootstrap_admin(dsn: str, schema: str, username: str, display_name: str, pas
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Create the first administrator for the local PostgreSQL demo')
+    parser = argparse.ArgumentParser(description='Create the first administrator for the local PostgreSQL app')
     parser.add_argument('--username', required=True)
     parser.add_argument('--display-name', required=True)
     args = parser.parse_args()
@@ -219,7 +219,7 @@ def main():
         bootstrap_admin(dsn, schema, args.username, args.display_name, password)
     except (ValueError, psycopg.Error) as exc:
         raise SystemExit(str(exc)) from exc
-    print('Administrator created; sign in through the local PostgreSQL demo.')
+    print('Administrator created; sign in through the local PostgreSQL app.')
 
 
 if __name__ == '__main__':

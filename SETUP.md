@@ -67,11 +67,20 @@ docker compose --env-file .tooling/docker-postgres.env --project-name tawzeefai-
 The command prompts for a new password twice and refuses if an administrator
 already exists. Account administration is separate from HR access and includes
 account creation, role/active/admin capability changes, password resets,
-session revocation, and an audit view. It is available only in the PostgreSQL
-demo interface; this remains local synthetic-data functionality, not a
-production identity system. If launching the PostgreSQL demo directly on the
-host instead of with Docker, run the same Python module from `backend` while
+session revocation, and an audit view. It is available in the PostgreSQL
+interface; this remains local experimental functionality, not a production
+identity system. If launching the PostgreSQL demo directly on the host instead
+of with Docker, run the same Python module from `backend` while
 `TAWZEEF_POSTGRES_DSN` and `TAWZEEF_POSTGRES_SCHEMA` are set in that process.
+
+For a host-run PostgreSQL instance without public demo accounts or seeded jobs,
+configure a **new** disposable schema and run
+`& .\start-postgres-demo.ps1 -NoDemo -Port 18080`. In another PowerShell
+terminal, set the same private DSN and schema and run the administrator
+bootstrap command from `backend` in [the PostgreSQL guide](docs/postgres-experimental-api.md).
+The schema is marked as no-demo and cannot later be reopened in demo mode.
+This only removes demo seeding; the PostgreSQL application is still an
+incomplete experimental slice and the primary application remains SQLite.
 
 ## Checks
 
