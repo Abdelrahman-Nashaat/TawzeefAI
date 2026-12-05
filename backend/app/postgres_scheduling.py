@@ -477,13 +477,21 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return [dict(row) for row in rows]
 
     @app.post('/api/slots/{slot_id}/withdraw')
-    def withdraw_private_slot(slot_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+    def withdraw_private_slot(slot_id: int, request: Request, user: Annotated[User, Depends(authenticate)],
+                              expected_application_id: int | None = Query(default=None, gt=0)):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             guard(db)
             slot = db.execute('SELECT * FROM interview_slots WHERE id=%s FOR UPDATE', (slot_id,)).fetchone()
             if slot is None or slot['target_application_id'] is None:
                 raise HTTPException(status_code=404, detail='Private slot not found')
+            if expected_application_id is not None:
+                application = db.execute('SELECT candidate_id,status FROM applications WHERE id=%s',
+                                         (expected_application_id,)).fetchone()
+                if (slot['target_application_id'] != expected_application_id or application is None
+                        or application['status'] != 'advanced'
+                        or slot['target_candidate_id'] != application['candidate_id']):
+                    raise HTTPException(status_code=409, detail='Slot or application changed; reload before withdrawing')
             if slot['withdrawn']:
                 raise HTTPException(status_code=409, detail='Slot already withdrawn')
             if db.execute("SELECT 1 FROM interviews WHERE slot_id=%s AND status='scheduled'", (slot_id,)).fetchone():

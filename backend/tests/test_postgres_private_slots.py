@@ -65,9 +65,10 @@ def test_private_slot_can_be_booked_and_cancelled_but_not_withdrawn_while_booked
         slot = hr.post(f'/api/applications/{app}/private-slots', json=payload).json()['id']
         booking = candidate.post(f'/api/slots/{slot}/book', json={'application_id':app})
         assert booking.status_code == 201
+        assert hr.post(f'/api/slots/{slot}/withdraw', params={'expected_application_id': app + 1}).status_code == 409
         assert hr.post(f'/api/slots/{slot}/withdraw').status_code == 409
         assert candidate.post(f"/api/interviews/{booking.json()['id']}/candidate-cancel").status_code == 200
-        assert hr.post(f'/api/slots/{slot}/withdraw').status_code == 200
+        assert hr.post(f'/api/slots/{slot}/withdraw', params={'expected_application_id': app}).status_code == 200
         assert hr.get(f'/api/applications/{app}/private-slots').json() == []
         assert candidate.get('/api/slots', params={'application_id':app}).json() == []
 

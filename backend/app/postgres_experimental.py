@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -513,7 +513,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
 
     @app.get('/api/dashboard/screenings/daily')
     def dashboard_daily_screenings(request: Request, user: Annotated[User, Depends(authenticate)],
-                                   days: int = 30, end_date: date | None = None):
+                                   days: int = Query(default=30, ge=1, le=90),
+                                   end_date: date | None = None):
         """Count retained applications and screening events by UTC calendar day."""
         if days < 1 or days > 90:
             raise HTTPException(status_code=422, detail='days must be between 1 and 90')

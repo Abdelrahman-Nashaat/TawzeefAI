@@ -585,7 +585,7 @@ def screen(application_id: int, request: Request, user: HR):
 @router.get('/applications/{application_id}/screening-history')
 def screening_history(application_id: int, request: Request, user: HR,
                       limit: int = Query(default=20, ge=1, le=100),
-                      before: int | None = Query(default=None, ge=1)):
+                      before: int | None = Query(default=None, ge=1, le=9223372036854775807)):
     """Return historical results only to HR; snapshots may contain résumé excerpts."""
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN IMMEDIATE')

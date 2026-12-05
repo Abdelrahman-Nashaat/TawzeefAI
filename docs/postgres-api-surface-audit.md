@@ -26,13 +26,14 @@ implementations behave the same.
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 65 of the 74 overlapping operations;
-nine differ in parameters or request-body schemas. The differing operations
-are screening-history pagination, audit-timeline pagination, daily-dashboard
-range, slot-list filters, application decisions, rubric evidence, knowledge
-answers, text-document ingestion, and slot withdrawal. Some are intentional
-design differences; review each contract and runtime path before claiming
-compatibility. Response schemas match structurally for this set.
+OpenAPI comparison structurally matches 69 of the 74 overlapping operations;
+five differ in parameters or request-body schemas: slot-list filters,
+application decisions, rubric evidence, knowledge answers, and text-document
+ingestion. The earlier cursor-bound, daily-dashboard range, and slot-withdrawal
+differences were aligned with focused regression coverage. Some remaining
+differences are intentional design choices; review each contract and runtime
+path before claiming compatibility. Response schemas match structurally for
+this set.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
