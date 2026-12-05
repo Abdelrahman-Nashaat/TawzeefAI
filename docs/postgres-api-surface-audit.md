@@ -37,9 +37,10 @@ PostgreSQL/pgvector server, including the knowledge-constraint upgrade, slot
 visibility, and decision validation. Ruff, compilation, and the contract
 inventory passed. Some remaining differences are intentional design choices;
 review each contract and runtime path before claiming compatibility. Response
-schemas match structurally for this set. Full CI run 47568897888 passed on
-`0e1122d` with 1,589 passed, 13 skipped, and two warnings; this does not
-establish semantic parity and predates the local changes described above.
+schemas match structurally for this set. Full CI run [47572160464](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47572160464)
+passed on `2f660a8` with 1,591 passed, 13 skipped, two warnings, Ruff, and the
+Docker hardening smoke. This covers the local changes described above, but does
+not establish semantic parity.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the

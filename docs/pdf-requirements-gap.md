@@ -18,8 +18,15 @@ data. Eleven focused PostgreSQL integration tests passed against an isolated
 temporary PostgreSQL/pgvector server, including the schema upgrade, retrieval
 of an unclassified public document, slot visibility, and decision validation.
 Ruff, compilation, and the API contract inventory passed, with 70/74 shared
-operation contracts matching. These local changes have not run through full CI;
-the primary store remains SQLite and the PostgreSQL demo remains experimental.
+operation contracts matching. Full CI now covers these changes; the primary
+store remains SQLite and the PostgreSQL demo remains experimental.
+
+**Full CI after PostgreSQL API alignment (5 December 2026):** GitHub Actions
+run [47572160464](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47572160464)
+passed on commit `2f660a8` with Ruff, the Docker hardening smoke, and 1,591
+PostgreSQL/pgvector all-extras tests passed, 13 skipped, and two warnings in
+721.02 seconds. This covers the API changes above; it does not prove semantic
+parity, independent hiring quality, or production readiness.
 
 The PostgreSQL application can now start with `TAWZEEF_DEMO=0` and a new schema,
 without public demo users or sample jobs. Its first administrator is created by
@@ -79,7 +86,7 @@ HR global audit timeline endpoint and UI. It remains automated synthetic
 coverage; human ranking, policy, fairness, timing, provider, parity, and
 release-readiness gates remain open.
 
-**Latest completed GitHub full CI (5 December 2026):** Workflow run [47568897888](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47568897888)
+**Previous GitHub full CI (5 December 2026):** Workflow run [47568897888](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47568897888)
 passed on commit `0e1122d` with Ruff and the Docker hardening smoke. The
 PostgreSQL/pgvector all-extras backend suite reported 1,589 passed and 13
 skipped in 458.74 seconds, with two warnings (OpenTelemetry logging
