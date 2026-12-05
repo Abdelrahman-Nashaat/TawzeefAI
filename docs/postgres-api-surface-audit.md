@@ -21,7 +21,7 @@ operations. It does not compare authorization, side effects, transactions, or
 user-interface behavior. Matching contracts are not evidence that the two
 implementations behave the same.
 
-## Current inventory observed 5 December 2026
+## Current inventory observed 6 December 2026
 
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
@@ -37,10 +37,20 @@ PostgreSQL/pgvector server, including the knowledge-constraint upgrade, slot
 visibility, and decision validation. Ruff, compilation, and the contract
 inventory passed. Some remaining differences are intentional design choices;
 review each contract and runtime path before claiming compatibility. Response
-schemas match structurally for this set. Full CI run [47572160464](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47572160464)
-passed on `2f660a8` with 1,591 passed, 13 skipped, two warnings, Ruff, and the
-Docker hardening smoke. This covers the local changes described above, but does
-not establish semantic parity.
+schemas match structurally for this set. Full CI run [47574107492](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47574107492)
+passed on `f3e4001` with 1,591 passed, 13 skipped, one OpenTelemetry logging
+deprecation warning, Ruff, and the Docker hardening smoke. This covers the
+local changes described above, but does not establish semantic parity.
+
+The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
+and the SQLite-style `expected_source_sha256`, `expected_source_context`, and
+`expected_criterion` request fields. It validates the current source digest and
+context, criterion ID/category/label, and a maximum 500-character evidence
+span within the transaction. The source endpoint returns the hash and context
+needed by this request. Five focused PostgreSQL integration tests passed on a
+disposable server, covering both request styles, evidence idempotency, stale
+source context, altered criteria, and oversized spans. This improves runtime
+compatibility while the OpenAPI request-body shapes still differ.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the

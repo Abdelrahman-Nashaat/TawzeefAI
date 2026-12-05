@@ -6,7 +6,26 @@ This review began on 29 October 2026. The first matrix is a dated gap snapshot, 
 
 The implementation gap matrix and dated entries below include historical snapshots that have since been superseded. The current-state audit immediately below takes precedence for present status; older entries are retained as a development record.
 
-### Current state (5 December 2026)
+### Current state (6 December 2026)
+
+**Context-bound rubric evidence compatibility (6 December 2026):** The
+experimental PostgreSQL rubric evidence endpoint now accepts both its existing
+`source_digest` request and the SQLite-style `expected_source_sha256`,
+`expected_source_context`, and `expected_criterion` fields. It checks the
+current source context and digest, criterion identity/category/label, and
+500-character evidence-span limit within the transaction. The source endpoint
+also returns the hash and context required by the compatible client request.
+Five focused PostgreSQL integration tests passed on a disposable server,
+including legacy and compatible requests, idempotency, stale context, modified
+criteria, and oversized evidence.
+
+**Full CI after rubric evidence compatibility (6 December 2026):** GitHub
+Actions run [47574107492](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47574107492)
+passed on commit `f3e4001`. Ruff and the Docker hardening smoke passed; the
+PostgreSQL/pgvector all-extras suite reported 1,591 passed, 13 skipped, and one
+OpenTelemetry logging deprecation warning in 691.09 seconds. This validates
+automated behavior for the commit; it does not establish broad SQLite parity,
+independent hiring quality, fairness, or production readiness.
 
 **PostgreSQL API alignment follow-up (5 December 2026):** The shared slot-list
 route now allows HR to inspect all slots or filter by a target application while
