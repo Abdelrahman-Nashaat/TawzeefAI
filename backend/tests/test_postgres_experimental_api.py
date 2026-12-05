@@ -89,9 +89,24 @@ def test_candidate_submission_and_hr_read_are_postgresql_only(mode):
         assert response.status_code == 201, response.text
         item = response.json()
         assert item['status'] == 'submitted' and 'resume_text' not in item
+        application_id = item['id']
+        own_detail = candidate.get(f'/api/applications/{application_id}')
+        assert own_detail.status_code == 200 and 'resume_text' not in own_detail.json()
+        for endpoint in (
+            f'/api/applications/{application_id}/resume/mask',
+            f'/api/applications/{application_id}/rubric-source',
+            f'/api/applications/{application_id}/rubric-assessment',
+            f'/api/applications/{application_id}/rubric-history',
+            f'/api/applications/{application_id}/audit',
+            '/api/audit/timeline',
+            '/api/dashboard',
+        ):
+            denied = candidate.get(endpoint)
+            assert denied.status_code == 403, f'{endpoint}: {denied.status_code} {denied.text}'
         assert len(candidate.get('/api/applications').json()) == 1
         login(other, 'candidate2')
         assert other.get('/api/applications').json() == []
+        assert other.get(f'/api/applications/{application_id}').status_code == 403
         assert other.post('/api/applications/1/decision', json={'decision':'hire'}).status_code == 403
         login(hr, 'hr')
         assert hr.post('/api/applications', params={'job_id':jobs[0]['id'], 'filename':'r.docx'}, content=resume_bytes()).status_code == 403
