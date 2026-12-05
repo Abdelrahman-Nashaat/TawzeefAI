@@ -38,17 +38,16 @@ GitHub Actions push run [47477837044](https://github.com/Abdelrahman-Nashaat/Taw
 
 The 5 December synthetic browser rehearsal completed the end-to-end local sequence in the isolated PostgreSQL schema. Employee retrieval returned one handbook citation for the annual-leave question from physical page 1, with the five-working-day rule. The excerpt includes the PDF's metadata and boilerplate, so it remains an unverified suggestion rather than a verified answer. The handbook was reimported with only the 15 actual policy title lines marked as section headings; the earlier test import was deactivated. Two fictional candidates submitted applications for the same Python backend role. HR reviewed identity masks, recorded evidence-linked weighted assessments, and shared candidate-facing ranges and explanations without exposing category scores or excerpts. The observed ranges were 87–87 and 39.25–54.25; HR advanced the first application, and its candidate booked a local 30-minute slot (booking API returned 201). The second candidate saw only their own application; their HR-only résumé-mask request returned 403. The dashboard showed two applications, two screening events, one advanced application, one submitted application, and no valid hire duration. The counterfactual diagnostic reported 4/4 unreviewed screens blocked and 4/4 identity pairs with equal post-mask scores and skill flags. This sequence was not timed against the seven-minute target. No model provider, email, or external Calendar event was used. These results use synthetic data and simulated identity masking; they are not independent hiring, policy, fairness, or timing validation. The primary application still uses SQLite; PostgreSQL remains a separate synthetic implementation, so primary-store migration and semantic feature parity remain open.
 
-The current working tree adds the HR-only `GET /api/evaluation/capstone` route,
-a bilingual PostgreSQL HR panel, and an explicit Streamlit HR dashboard button
+The working tree added the HR-only `GET /api/evaluation/capstone` route, a
+bilingual PostgreSQL HR panel, and an explicit Streamlit HR dashboard button
 that displays aggregate results from the same API. Both interfaces run the
-bundled synthetic retrieval, ranking, and negative-policy cases locally. These
-changes have four focused local API/Streamlit checks passing, along with Ruff
-and JavaScript syntax checks. The endpoint check uses a stub authorization
-store; no PostgreSQL test DSN or driver was available for the real-database
-integration, and the browser panel has not been manually checked. They remain
-pending PostgreSQL integration, browser, and CI verification, not a completed
-project gate; PostgreSQL-primary migration and independent evaluation remain
-open.
+bundled synthetic retrieval, ranking, and negative-policy cases locally. Four
+focused local API/Streamlit checks passed, along with Ruff and JavaScript
+syntax checks. GitHub Actions run `47509851260` on commit `db3de0e` passed Ruff,
+the full PostgreSQL-backed suite (`1,569 passed, 13 skipped, 2 warnings`), and
+Docker hardening smoke; the PostgreSQL route authorization test ran against
+the disposable integration database. A manual browser check of the new panel
+remains open, as do PostgreSQL-primary migration and independent evaluation.
 
 The 4 December browser rehearsal is retained as historical evidence: it showed HR mask review, evidence-linked assessments, comparison and advancement, local booking, candidate-owned views, dashboard counts, and a 403 denial. That earlier dashboard contained four retained applications, five screening events, and no valid hire duration.
 

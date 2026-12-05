@@ -60,12 +60,13 @@ evaluation, and returns aggregate results plus failed case identifiers. The HR
 page displays aggregate counts and the synthetic-data limitations in both UI
 languages; the Streamlit HR dashboard also has an explicit run button. Four
 focused local API/Streamlit checks passed, with Ruff and JavaScript syntax
-checks. The PostgreSQL route check used a stub connection and authorization
-store; no real PostgreSQL integration or browser check was available in this
-run, and the changes are not in CI. These labels have not been independently
-reviewed and are not answer accuracy, hiring quality, or fairness evidence.
-This adds one matching route; it does not establish application or database
-parity.
+checks. GitHub Actions run `47509851260` passed Ruff, 1,569 tests with 13
+skipped and 2 warnings, and Docker hardening smoke; the PostgreSQL HR-role
+route test ran against the disposable integration database. The new browser
+panel has not been manually checked. The evaluation labels have not been
+independently reviewed and are not answer accuracy, hiring quality, or fairness
+evidence. This adds one matching route; it does not establish application or
+database parity.
 
 The PostgreSQL demo now also exposes the SQLite-compatible HR-only
 `GET`/`PUT /api/applications/{application_id}/resume/field-review` operations.
