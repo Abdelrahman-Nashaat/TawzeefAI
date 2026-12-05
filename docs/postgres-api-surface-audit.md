@@ -15,16 +15,24 @@ From the repository root, run:
 
 The script builds both FastAPI OpenAPI documents without starting either app
 or opening a PostgreSQL connection. It uses a dummy loopback DSN and reports
-exact `(method, path)` overlap and differences. Route aliases, different
-request/response models, access-control behavior, side effects, transactions,
-and user-interface coverage require manual review. An overlap is not evidence
-that the two implementations behave the same.
+exact `(method, path)` overlap, path differences, and structural differences in
+OpenAPI parameters, request bodies, and response schemas for overlapping
+operations. It does not compare authorization, side effects, transactions, or
+user-interface behavior. Matching contracts are not evidence that the two
+implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
+OpenAPI comparison structurally matches 65 of the 74 overlapping operations;
+nine differ in parameters or request-body schemas. The differing operations
+are screening-history pagination, audit-timeline pagination, daily-dashboard
+range, slot-list filters, application decisions, rubric evidence, knowledge
+answers, text-document ingestion, and slot withdrawal. Some are intentional
+design differences; review each contract and runtime path before claiming
+compatibility. Response schemas match structurally for this set.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
