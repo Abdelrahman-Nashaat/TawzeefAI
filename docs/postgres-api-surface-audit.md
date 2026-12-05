@@ -115,6 +115,14 @@ or changing the app's persistent database schema. It still does not migrate
 the existing application database or prove route, transaction, or runtime
 feature parity.
 
+Commit `c5330e9` adds an explicit full-lifecycle coverage guard: before creating
+a destination schema, the rehearsal enumerates every non-internal SQLite table
+and rejects any table absent from the union of the base and lifecycle mappings.
+A synthetic regression check verifies the current source map and confirms that
+an added, unmapped table is refused before copying. This prevents silent table
+omission as the SQLite schema grows; it does not supply missing mappings or
+make the rehearsal a production migration.
+
 ## Cutover work still required
 
 - Build PostgreSQL schema and migrations for every primary-app table, including
