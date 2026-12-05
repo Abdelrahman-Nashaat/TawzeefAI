@@ -2588,8 +2588,13 @@ function setupKnowledge(role) {
   form.insertBefore(collectionLabel, submit);
   form.insertBefore(job.label, submit);
   form.insertBefore(sectionLabel, submit);
+  const generateButton = element("button", "outline-button", "إنشاء إجابة عبر Groq (إرسال السؤال والمقتطفات)");
+  generateButton.type = "button";
+  generateButton.hidden = true;
+  form.append(generateButton);
   let hybridButton = null;
   api("/api/knowledge/hybrid-status").then((status) => {
+    generateButton.hidden = status.groq_configured !== true;
     if (!status.configured || !form.isConnected) return;
     hybridButton = element("button", "outline-button", "تجربة البحث الهجين");
     hybridButton.type = "button";
@@ -2607,7 +2612,8 @@ function setupKnowledge(role) {
         result.replaceChildren(element("p", "form-error", "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة."));
         return;
       }
-      submit.disabled = true; hybridButton.disabled = true; collection.disabled = true; section.disabled = true; job.select.disabled = true;
+      submit.disabled = true; generateButton.disabled = true; hybridButton.disabled = true;
+      collection.disabled = true; section.disabled = true; job.select.disabled = true;
       result.className = "knowledge-result";
       result.replaceChildren(element("p", "", "جاري البحث التجريبي..."));
       try {
@@ -2628,11 +2634,11 @@ function setupKnowledge(role) {
         }
       } catch (error) {
         if (!isStale(error) && result.isConnected) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-      } finally { submit.disabled = false; hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
+      } finally { submit.disabled = false; generateButton.disabled = false; hybridButton.disabled = false;
+        collection.disabled = false; section.disabled = false; job.select.disabled = false; }
     });
   }).catch((error) => { if (!isStale(error)) console.warn("Could not check experimental search availability."); });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  async function sendKnowledgeAnswer(generateAnswer) {
     const question = document.getElementById("knowledge-question").value.trim();
     if (!question) return;
     const sectionName = section.value.trim();
@@ -2644,15 +2650,16 @@ function setupKnowledge(role) {
       result.replaceChildren(element("p", "form-error", "اسم القسم يجب ألا يتجاوز 200 حرف."));
       return;
     }
-    const button = submit; button.disabled = true; if (hybridButton) hybridButton.disabled = true;
+    submit.disabled = true; generateButton.disabled = true; if (hybridButton) hybridButton.disabled = true;
     collection.disabled = true; section.disabled = true; job.select.disabled = true;
     result.className = "knowledge-result";
-    result.replaceChildren(element("p", "", "جاري البحث..."));
+    result.replaceChildren(element("p", "", generateAnswer ? "جاري إرسال السؤال والمقتطفات إلى Groq..." : "جاري البحث..."));
     try {
-      const payload = { question }; if (collection.value) payload.collection = collection.value;
+      const payload = { question, generate_answer: generateAnswer, experimental_hybrid: false };
+      if (collection.value) payload.collection = collection.value;
       if (job.select.value) payload.job_id = job.select.value;
       if (sectionName) payload.section = sectionName;
-      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { errorMessages: { 503: "إنشاء الإجابة غير متاح؛ تحقق من تفعيل Groq وإعداد المفتاح محليًا." } });
       result.replaceChildren(element("h3", "", "الإجابة"), element("p", "", answer.answer));
       const mode = answer.mode === "groq" ? "إجابة مولدة بالذكاء الاصطناعي" : answer.mode === "abstain" ? "لم يُعثر على دليل مناسب" : "مقتطفات مسترجعة من المصادر";
       result.append(element("p", "subtle-note", mode));
@@ -2669,8 +2676,13 @@ function setupKnowledge(role) {
       }
     } catch (error) {
       if (!isStale(error)) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-    } finally { button.disabled = false; if (hybridButton) hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
+    } finally { submit.disabled = false; generateButton.disabled = false; if (hybridButton) hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await sendKnowledgeAnswer(false);
   });
+  generateButton.addEventListener("click", async () => sendKnowledgeAnswer(true));
 }
 
 function setupConversations(role) {

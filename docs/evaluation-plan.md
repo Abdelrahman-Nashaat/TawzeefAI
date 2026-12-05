@@ -2,6 +2,16 @@
 
 ## Latest focused verification (6 December 2026)
 
+The primary knowledge endpoint now exposes the same optional collection,
+job/section, `experimental_hybrid`, and `generate_answer` request fields as the
+PostgreSQL demo. An OpenAPI comparison now finds 71 matching contracts among
+74 shared routes, up from 70; the remaining request differences are decisions,
+rubric evidence, and text-document ingestion. The regular bilingual search UI
+remains extractive unless the user explicitly selects Groq generation. The
+status endpoint reveals only whether local Groq configuration is present, not
+the key. Focused endpoint, fallback, and configuration tests passed; full CI
+for this newest change is pending.
+
 The collection-filter implementation was checked with the knowledge collection,
 knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
 and the synthetic capstone fixture evaluator reported 30/30 source matches at

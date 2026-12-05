@@ -26,9 +26,10 @@ implementations behave the same.
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 70 of the 74 overlapping operations;
-four differ in request bodies: application decisions, rubric evidence, knowledge
-answers, and text-document ingestion. The slot-list parameters now match, with
+OpenAPI comparison structurally matches 71 of the 74 overlapping operations;
+three differ in request bodies: application decisions, rubric evidence, and
+text-document ingestion. Knowledge-answer options are now structurally aligned.
+The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
 PostgreSQL text ingestion accepts the SQLite `legacy_unclassified` default and
 200,000-character limit; startup upgrades the prior collection constraint
@@ -45,13 +46,17 @@ application audit, global audit, dashboard, and cross-candidate application
 reads. These checks do not establish semantic parity or zero leaks across all
 roles and routes.
 
-After adding collection, job, and section filters to the SQLite knowledge-answer
-route, the contract inventory still reports 70/74 structurally matching shared
-operations; the knowledge-answer request shape continues to differ from the
-PostgreSQL demo. Full CI run
+After adding collection, job, and section filters plus the explicit
+`experimental_hybrid` and `generate_answer` flags to the SQLite knowledge-answer
+route, the contract inventory reports 71/74 structurally matching shared
+operations. Focused tests cover extractive default, explicit provider gating,
+hybrid retrieval filters, and unsupported-configuration responses. The config
+status contains a boolean only and never exposes the key. Full CI run
 [47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
 passed on `a40aab4` with 1,592 passed, 13 skipped, Ruff, and Docker hardening
-smoke. This is automated coverage for the current branch, not feature parity.
+smoke; that run predates these latest flags. Full CI for the new request contract
+is pending. This static comparison and focused coverage do not establish
+feature parity.
 
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and

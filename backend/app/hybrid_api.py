@@ -68,7 +68,9 @@ def hybrid_status(user: Annotated[User, Depends(get_current_user)]):
     # Configuration only: the model and database may still be unavailable.
     return {'configured': os.environ.get('TAWZEEF_ENABLE_HYBRID') == '1'
             and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR')),
-            'reranker_configured': _reranker_configured()}
+            'reranker_configured': _reranker_configured(),
+            'groq_configured': os.environ.get('TAWZEEF_ENABLE_GROQ') == '1'
+            and bool(os.environ.get('GROQ_API_KEY', '').strip())}
 
 
 def retrieve_hybrid(path, role: str, question: str, *, collection=None, job_id=None, section=None) -> dict:

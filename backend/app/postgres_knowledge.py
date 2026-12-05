@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request
 from psycopg import sql
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import embedding_identity
 from app.ai_provider import ProviderUnavailable, generate_with_groq
@@ -221,6 +221,12 @@ class Question(Metadata):
     collection: Literal['handbook', 'job_description', 'past_hire_patterns'] | None = None
     experimental_hybrid: bool = False
     generate_answer: bool = False
+
+    @model_validator(mode='after')
+    def validate_job_filter(self):
+        if self.job_id is not None and self.collection not in (None, 'job_description'):
+            raise ValueError('Job filters require the job-description collection')
+        return self
 
 
 

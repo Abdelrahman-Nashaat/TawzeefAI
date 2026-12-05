@@ -27,6 +27,8 @@ def test_metadata_filters_and_saved_source_revalidation(mode):  # noqa: F811
         assert sources[0]['page'] == 2 and sources[0]['job_id'] == 'data-analyst' and sources[0]['section'] == 'Tools'
         assert candidate.post('/api/knowledge/answer', json={'question': 'python analytics',
             'job_id': 'data-scientist', 'section': 'Other'}).json()['mode'] == 'abstain'
+        assert candidate.post('/api/knowledge/answer', json={'question': 'python analytics',
+            'collection': 'handbook', 'job_id': 'data-analyst'}).status_code == 422
         cid = candidate.post('/api/knowledge/conversations').json()['id']
         turn = candidate.post(f'/api/knowledge/conversations/{cid}/turns', json={
             'question': 'python analytics', 'job_id': 'data-analyst', 'section': 'Tools'})

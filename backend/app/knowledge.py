@@ -382,6 +382,7 @@ def answer_question(
     collection: str | None = None,
     job_id: str | None = None,
     section: str | None = None,
+    experimental_hybrid: bool | None = None,
 ) -> KnowledgeAnswer:
     """Find authorized evidence and optionally ask Groq to summarize it.
 
@@ -417,7 +418,9 @@ def answer_question(
 
     hybrid_rows = []
     hybrid_notice = None
-    if database_path is not None and os.environ.get('TAWZEEF_USE_HYBRID_ANSWERS') == '1':
+    use_hybrid = (os.environ.get('TAWZEEF_USE_HYBRID_ANSWERS') == '1'
+                  if experimental_hybrid is None else experimental_hybrid)
+    if database_path is not None and use_hybrid:
         try:
             from app.hybrid_api import retrieve_hybrid
 

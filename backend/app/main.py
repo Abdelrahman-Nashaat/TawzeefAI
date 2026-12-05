@@ -86,16 +86,18 @@ class Login(BaseModel):
 class KnowledgeQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     collection: Literal['handbook', 'job_description', 'past_hire_patterns'] | None = None
-    job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
-    section: str | None = Field(default=None, min_length=1, max_length=200)
+    job_id: str | None = Field(default=None, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+    section: str | None = Field(default=None, max_length=200)
+    experimental_hybrid: bool = False
+    generate_answer: bool = False
 
     @field_validator('section', mode='before')
     @classmethod
     def validate_section(cls, value):
         if value is None:
             return None
-        if not isinstance(value, str) or any(ord(char) < 32 for char in value):
-            raise ValueError('Invalid section')
+        if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
+            raise ValueError('Section must be a nonempty single-line value')
         return value.strip()
 
     @model_validator(mode='after')
@@ -278,6 +280,21 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
 
     @application.post("/api/knowledge/answer")
     def knowledge_answer(payload: KnowledgeQuestion, request: Request, user: Annotated[User, Depends(get_current_user)]):
+        generate_answer = (payload.generate_answer if 'generate_answer' in payload.model_fields_set
+                           else os.environ.get("TAWZEEF_ENABLE_GROQ") == "1")
+        experimental_hybrid = (
+            payload.experimental_hybrid if 'experimental_hybrid' in payload.model_fields_set
+            else os.environ.get('TAWZEEF_USE_HYBRID_ANSWERS') == '1'
+        )
+        if generate_answer and 'generate_answer' in payload.model_fields_set and (
+                os.environ.get('TAWZEEF_ENABLE_GROQ') != '1' or
+                not os.environ.get('GROQ_API_KEY', '').strip()):
+            raise HTTPException(status_code=503, detail='External answer generation is not configured')
+        if experimental_hybrid and 'experimental_hybrid' in payload.model_fields_set and (
+                os.environ.get('TAWZEEF_ENABLE_HYBRID') != '1' or
+                not os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR', '').strip()):
+            raise HTTPException(status_code=503, detail='Experimental hybrid search is not configured')
+
         def authorize_sources(sources):
             with connect(path) as db:
                 db.execute('BEGIN')
@@ -296,11 +313,12 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
 
         answer = answer_question(
             payload.question, user.role, database_path=path,
-            enable_groq=os.environ.get("TAWZEEF_ENABLE_GROQ") == "1",
+            enable_groq=generate_answer,
             authorize_sources=authorize_sources,
             collection=payload.collection,
             job_id=payload.job_id,
             section=payload.section,
+            experimental_hybrid=experimental_hybrid,
         )
         authorize_sources(answer.sources)
         return asdict(answer)

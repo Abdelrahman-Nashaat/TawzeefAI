@@ -22,6 +22,18 @@ passed, with one OpenTelemetry deprecation warning. This verifies metadata
 filtering and access behavior for tested cases, not relevance, answer
 correctness, or overall access security. The primary store is still SQLite.
 
+**Explicit provider and hybrid modes (6 December 2026):** The primary
+knowledge-answer request now accepts the PostgreSQL demo's optional
+`generate_answer` and `experimental_hybrid` flags. Generated answers are
+requested explicitly in the bilingual search panel; standard form submission
+stays extractive. The Groq action appears only when server configuration is
+present, and a request without configuration returns 503. The authenticated
+configuration status exposes a boolean, not a key. Focused mode and fallback
+checks passed, as did the 71/74 OpenAPI contract comparison (up from 70/74);
+the remaining mismatches are decision, rubric-evidence, and text-ingestion
+request shapes. Full CI for this newest change is pending. This does not verify
+live Groq output, answer correctness, or PostgreSQL feature parity.
+
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing
 `source_digest` request and the SQLite-style `expected_source_sha256`,
