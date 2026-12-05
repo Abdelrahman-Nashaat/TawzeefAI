@@ -30,6 +30,91 @@ function localizedStatus(value) {
   return status.replaceAll("_", " ");
 }
 
+async function loadRubricTriage(target, jobId) {
+  // Keep generated copy in English so the document language observer can
+  // translate it and restore it correctly when the user switches languages.
+  target.replaceChildren(element("p", "Loading review priorities…"));
+  try {
+    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/rubric/triage`);
+    if (!target.isConnected) return;
+    if (!data || !Array.isArray(data.items) || !Number.isSafeInteger(data.version)) {
+      throw new Error("Could not read review priorities.");
+    }
+    const message = element("p");
+    message.setAttribute("aria-live", "polite");
+    const form = element("form");
+    const label = element("label", "Review-priority threshold (0–100)");
+    const threshold = element("input");
+    threshold.type = "number"; threshold.min = "0"; threshold.max = "100"; threshold.step = "1";
+    threshold.required = true;
+    if (data.threshold !== null && data.threshold !== undefined) threshold.value = String(data.threshold);
+    label.append(threshold);
+    const save = element("button", "Save threshold"); save.type = "submit";
+    form.append(label, save);
+    const reload = button("Refresh recommendations", () => loadRubricTriage(target, jobId));
+    const listing = element("div");
+    const recommendationLabels = {
+      threshold_not_configured: "No threshold is configured for this job.",
+      unknown: "Assessment is missing or outdated; review required",
+      priority_review: "Priority for human review",
+      needs_review: "Needs human review",
+      inconclusive: "The score range overlaps the threshold; outcome is unresolved.",
+      finalized: "Closed application; excluded from priority list",
+    };
+    const priorityOrder = {priority_review: 0, inconclusive: 1, unknown: 2,
+      threshold_not_configured: 3, needs_review: 4, finalized: 5};
+    for (const item of [...data.items].sort((left, right) =>
+      (priorityOrder[left.recommendation] ?? 5) - (priorityOrder[right.recommendation] ?? 5))) {
+      const card = element("article");
+      const status = String(item.application_status || "").replaceAll("_", " ");
+      card.append(element("h4", `Application #${item.application_id}`),
+        element("p", `Application status: ${status}`),
+        element("p", recommendationLabels[item.recommendation] || "Recommendation unavailable; review the application."));
+      if (item.assessment_status === "outdated") {
+        card.append(element("p", "Assessment is outdated and needs a new review."));
+      } else if (item.assessment_status === "not_assessed") {
+        card.append(element("p", "No assessment is saved for this application."));
+      }
+      if (item.bounds) {
+        card.append(element("p", `Assessment range: ${item.bounds.minimum}–${item.bounds.maximum} / 100 · coverage: ${item.bounds.coverage_percent}%`));
+      }
+      listing.append(card);
+    }
+    if (!data.items.length) listing.append(element("p", "No applications for this job."));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const value = Number(threshold.value);
+      if (threshold.value === "" || !Number.isInteger(value) || value < 0 || value > 100) {
+        message.textContent = "Enter a whole number from 0 to 100.";
+        return;
+      }
+      save.disabled = true; threshold.disabled = true; reload.disabled = true;
+      let uncertain = false;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(jobId)}/rubric/triage-threshold`,
+          jsonPut({threshold: value, expected_version: data.version}));
+        if (target.isConnected) await loadRubricTriage(target, jobId);
+      } catch (error) {
+        uncertain = error instanceof TypeError;
+        if (!isStale(error) && target.isConnected) {
+          message.textContent = (uncertain
+            ? "Could not connect. Refresh recommendations to verify before retrying."
+            : error.message);
+        }
+      } finally {
+        save.disabled = uncertain; threshold.disabled = uncertain; reload.disabled = false;
+      }
+    });
+    target.replaceChildren(element("h4", "Review application priorities"),
+      element("p", data.notice), message, form, reload, listing);
+  } catch (error) {
+    if (!isStale(error) && target.isConnected) {
+      target.replaceChildren(element("p", error instanceof TypeError
+        ? "Could not connect to the server." : error.message));
+    }
+  }
+}
+
 const workflowStepLabels = {
   screen: "Screen résumé",
   human_review: "Human review",
@@ -2017,6 +2102,15 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
       criteriaPanel.replaceChildren(...content, form);
     }
     row.append(button('Manage rubric criteria', renderCriteria), criteriaPanel);
+    if (user.role === 'hr') {
+      const triagePanel = element('div');
+      const triageButton = button('Review application priorities', async () => {
+        triageButton.disabled = true;
+        try { await loadRubricTriage(triagePanel, job.id); }
+        finally { triageButton.disabled = false; }
+      });
+      row.append(triageButton, triagePanel);
+    }
     return row;
   });
   $("hr-job-list").replaceChildren(...rows);

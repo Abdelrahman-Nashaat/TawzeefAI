@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 114 PostgreSQL-demo
-operations. Sixty-two operation pairs have the same method and path; 59 SQLite
+The current source returns 121 SQLite operations and 117 PostgreSQL-demo
+operations. Sixty-five operation pairs have the same method and path; 56 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -141,6 +141,19 @@ These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,
 and review data in SQLite.
+
+The PostgreSQL demo now also implements the SQLite-compatible HR rubric
+priority endpoints: `GET /api/jobs/{job_id}/rubric/triage-threshold`,
+`PUT /api/jobs/{job_id}/rubric/triage-threshold`, and
+`GET /api/jobs/{job_id}/rubric/triage`. Threshold updates are version-checked
+and audited. Triage requires current, integrity-checked rubric reviews, uses
+assessment ranges and coverage, and labels results for human review only; it
+does not make hiring or rejection decisions. Closed applications are excluded
+from priority. The HR panel supports threshold updates and English/Arabic
+language switching. Focused PostgreSQL integration tests, a DOM interaction
+test, and an isolated browser check passed, including both language directions.
+This closes two route-level gaps and adds a threshold history table, but does
+not materially close the broader SQLite parity or primary-store cutover gap.
 
 ## Current initialized schema comparison observed 4 December 2026
 

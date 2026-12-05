@@ -89,6 +89,16 @@ application list, status request payload, and current-stage rendering. This
 feature closes one behavior gap only and does not close the broader PostgreSQL
 parity or cutover requirement.
 
+**PostgreSQL HR rubric triage (5 December 2026):** The PostgreSQL demo now
+supports per-job, versioned and audited review thresholds plus an HR-only
+recommendation list based on current rubric assessment ranges. It explicitly
+keeps all decisions with HR, revalidates review integrity, and excludes closed
+applications from the priority list. Two focused PostgreSQL integration tests,
+the mocked-DOM test, Ruff/compile/syntax checks, and a live isolated browser
+check passed. The HR panel was verified to switch English → Arabic → English
+without stale copy. This adds limited PostgreSQL rubric parity only; broader
+SQLite parity and the primary-store cutover remain open.
+
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
 dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
