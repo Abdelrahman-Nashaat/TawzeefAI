@@ -95,6 +95,17 @@ def source(tmp_path, monkeypatch):
         db.execute('''INSERT INTO conversation_messages(conversation_id,question,answer,sources_json,mode,
             context_role,status_application_id) VALUES (?,?,?,?,?,?,?)''',
             (conversation, 'Synthetic question?', 'Synthetic answer.', '[]', 'lexical', 'candidate', app))
+        document = db.execute('''INSERT INTO knowledge_documents(title,audience,filename,text,active,created_by,
+            pages_json,collection,job_id,sections_json,ocr_pages_json)
+            VALUES ('Synthetic handbook','staff','fictional.txt','Synthetic policy text',1,?,'[]',
+                    'handbook','job-backend-python','[]','[]')''', (hr,)).lastrowid
+        db.execute("INSERT INTO knowledge_document_audit(document_id,actor_id,action) VALUES (?,?,'created')",
+                   (document, hr))
+        db.execute('UPDATE knowledge_settings SET include_sample_policies=0 WHERE id=1')
+        db.execute('INSERT INTO knowledge_settings_audit(actor_id,include_sample_policies) VALUES (?,0)', (hr,))
+        db.execute("INSERT INTO job_audit_events(job_id,actor_id,action) VALUES ('job-backend-python',?,'updated')",
+                   (hr,))
+        db.execute("INSERT INTO recruitment_workflows(application_id,last_step) VALUES (?,'screening')", (app,))
     return path
 
 
@@ -291,6 +302,13 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         (conversation_id, 'Another synthetic question?', 'Another synthetic answer.', '[]', 'lexical',
          'synthetic-time', 'candidate')).fetchone()[0]
     assert message_id > 1
+    document_id = connection.execute(sql.SQL('''INSERT INTO {}.knowledge_documents
+        (title,audience,text,created_by,created_at) VALUES (%s,%s,%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
+        ('Another synthetic handbook', 'staff', 'Synthetic policy text', hr_id, 'synthetic-time')).fetchone()[0]
+    audit_id = connection.execute(sql.SQL('''INSERT INTO {}.knowledge_document_audit
+        (document_id,actor_id,action,created_at) VALUES (%s,%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
+        (document_id, hr_id, 'created', 'synthetic-time')).fetchone()[0]
+    assert document_id > 1 and audit_id > 1
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

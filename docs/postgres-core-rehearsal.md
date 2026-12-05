@@ -10,12 +10,13 @@ their history. It also copies résumé mask revisions, prior scores, and field
 reviews. It copies rubric criteria, evidence, assessments, publication state,
 audit records, and triage thresholds, and installs the résumé-source and
 publication-invalidation triggers. It copies persisted conversation threads
-and turns, then resets copied identity sequences before enabling triggers. The
-application continues to use SQLite; neither option produces a complete
-migration or operational database. Admin
-capabilities, knowledge documents, graph checkpoints, and other data and
-behavior remain excluded. Do not use the resulting schema as an operational
-database or run this experiment on real candidate or employee data.
+and turns, knowledge documents and settings, job audit events, and recruitment
+workflow state, then resets copied identity sequences before enabling triggers.
+The application continues to use SQLite; neither option produces a complete
+migration or operational database. Admin capabilities, provider delivery
+state, graph checkpoints, and other data and behavior remain excluded. Do not
+use the resulting schema as an operational database or run this experiment on
+real candidate or employee data.
 
 The offer recipient column is copied as stored, including nulls for legacy
 offers whose original recipient has not been established. See
@@ -32,8 +33,8 @@ the transaction. The process may hold a SQLite read transaction for the duration
 of the copy; run offline with a disposable database. Timestamps and JSON fields
 remain text to preserve the source values rather than guess conversions.
 
-The tables include password hashes, résumé text, review excerpts, source
-context, and conversation content if present in the source.
+The tables include password hashes, résumé text, review excerpts, knowledge
+documents, source context, and conversation content if present in the source.
 The command prints only counts and a partial-rehearsal marker, but PostgreSQL
 stores copied values in full. Use synthetic data and a private disposable test
 database, restrict access, and never place a database connection string in the
