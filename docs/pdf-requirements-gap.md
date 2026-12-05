@@ -63,6 +63,17 @@ segments without explicit heading selection, so that preparation step remains
 unverified. No provider, email, or external Calendar event was used. These
 synthetic results do not establish hiring quality, fairness, or anonymity.
 
+**Human screening-time study preparation (5 December 2026):** The reproducible
+study manifest and reviewer packets were validated against the 30 fictional
+source cases. Two separate local SQLite HR apps were prepared outside the
+repository, each with only that reviewer's 15 assisted cases; reviewer-specific
+share folders contain the matching packet, blank timing sheet, application map,
+and protocol. The database and share-folder checks confirmed 15 applications
+per app, 30 assigned trials per reviewer, no cross-reviewer files, and blank
+observations. Groq and Google integrations are disabled for these apps. No
+reviewer consent, completed judgments, or timing observations have been
+recorded. Human participation and the actual study remain outstanding.
+
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
 dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
