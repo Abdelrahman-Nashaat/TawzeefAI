@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -89,6 +90,11 @@ def source(tmp_path, monkeypatch):
                    ('job-backend-python', 70, 1))
         db.execute('INSERT INTO rubric_triage_audit(job_id,actor_id,threshold,version) VALUES (?,?,?,?)',
                    ('job-backend-python', hr, 70, 1))
+        conversation = db.execute('INSERT INTO conversations(owner_id,title) VALUES (?,?)',
+                                  (candidate, 'Synthetic policy chat')).lastrowid
+        db.execute('''INSERT INTO conversation_messages(conversation_id,question,answer,sources_json,mode,
+            context_role,status_application_id) VALUES (?,?,?,?,?,?,?)''',
+            (conversation, 'Synthetic question?', 'Synthetic answer.', '[]', 'lexical', 'candidate', app))
     return path
 
 
@@ -184,12 +190,14 @@ def test_cli_reports_only_counts_and_generic_failure(pg, source):
     env = os.environ.copy()
     env['TAWZEEF_POSTGRES_REHEARSAL_DSN'] = env['TAWZEEF_TEST_POSTGRES_DSN']
     command = [sys.executable, '-m', 'app.postgres_core_rehearsal', '--source', str(source), '--schema', schema]
-    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=120, check=False)
+    result = subprocess.run(command, cwd=Path(__file__).resolve().parents[1], env=env,
+                            capture_output=True, text=True, timeout=120, check=False)
     assert result.returncode == 0
     assert 'partial_rehearsal_only' in result.stdout and 'sensitive data' in result.stdout
     assert 'synthetic-test-only' not in result.stdout + result.stderr
     assert 'Skills: Python' not in result.stdout + result.stderr
-    failure = subprocess.run(command, env=env, capture_output=True, text=True, timeout=120, check=False)
+    failure = subprocess.run(command, cwd=Path(__file__).resolve().parents[1], env=env,
+                             capture_output=True, text=True, timeout=120, check=False)
     assert failure.returncode == 1
     assert 'no new schema was committed' in failure.stderr
     assert 'synthetic-test-only' not in failure.stdout + failure.stderr
@@ -275,6 +283,14 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
                        (application_id, 'S', hr_id, 'synthetic-time'))
     assert connection.execute(publication, (application_id,)).fetchone() is None
     assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 6
+    conversation_id = connection.execute(sql.SQL('SELECT id FROM {}.conversations LIMIT 1').format(sql.Identifier(schema))).fetchone()[0]
+    message_id = connection.execute(sql.SQL('''INSERT INTO {}.conversation_messages
+        (conversation_id,question,answer,sources_json,mode,created_at,context_role)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id''').format(sql.Identifier(schema)),
+        (conversation_id, 'Another synthetic question?', 'Another synthetic answer.', '[]', 'lexical',
+         'synthetic-time', 'candidate')).fetchone()[0]
+    assert message_id > 1
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

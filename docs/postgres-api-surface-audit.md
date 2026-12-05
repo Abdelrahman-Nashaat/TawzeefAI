@@ -81,18 +81,19 @@ review. Matching table or column names do not establish schema equivalence.
 This evidence makes the migration scope more concrete; it does not make the
 PostgreSQL demo ready to replace the SQLite application.
 
-The offline core-data rehearsal currently maps 30 of these 57 SQLite table
+The offline core-data rehearsal currently maps 32 of these 57 SQLite table
 names. Its default copy handles users, sessions, jobs, applications, and audit
 events. The optional lifecycle copy adds interview/offer/notification state,
 screening snapshots and thresholds, and résumé mask/field-review records; it
 also reproduces the résumé-source revision trigger and invalidation/revision
-triggers for weighted-rubric publications. The other 27 initialized tables are
+triggers for weighted-rubric publications, and includes persisted conversation
+threads and turns. The other 25 initialized tables are
 still outside this rehearsal: `auto_provisional_backfill`,
 `auto_provisional_jobs`, `auto_provisional_workers`, `cancellation_notices`,
 `candidate_interview_booking_reads`, `candidate_interview_bookings`,
 `candidate_interview_cancellation_reads`, `candidate_interview_cancellations`,
-`conversation_messages`, `conversations`, `google_calendar_removals`,
-`google_context_revisions`, `google_deliveries`, `google_delivery_context`,
+`google_calendar_removals`, `google_context_revisions`, `google_deliveries`,
+`google_delivery_context`,
 `google_rejected_attempts`, `hr_interview_cancellations`, `hr_review_references`,
 `hr_review_status_revisions`, `job_audit_events`, `knowledge_document_audit`,
 `knowledge_documents`, `knowledge_settings`, `knowledge_settings_audit`,
