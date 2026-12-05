@@ -76,8 +76,14 @@ from app.postgres_resume_mask import DDL as RESUME_MASK_DDL
 from app.postgres_resume_mask import install_routes as install_resume_mask_routes
 from app.postgres_resume_mask import masked_source as postgres_masked_source
 from app.postgres_resume_structure import install_routes as install_resume_structure_routes
+from app.postgres_rubric import (
+    CRITERIA_DDL,
+    EVIDENCE_DDL,
+    HISTORY_DDL,
+    HISTORY_INDEX,
+    seed_job_criteria,
+)
 from app.postgres_rubric import DDL as RUBRIC_DDL
-from app.postgres_rubric import HISTORY_DDL, HISTORY_INDEX
 from app.postgres_rubric import install_routes as install_rubric_routes
 from app.postgres_scheduling import DDL as SCHEDULING_DDL
 from app.postgres_scheduling import install_routes
@@ -237,8 +243,15 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                             db.execute(statement)
                         db.execute(SUBMISSION_NOTICE_DDL)
                         db.execute(RUBRIC_DDL)
+                        db.execute(CRITERIA_DDL)
+                        db.execute(EVIDENCE_DDL)
                         db.execute(HISTORY_DDL)
                         db.execute(HISTORY_INDEX)
+                        hr_actor = db.execute("SELECT id FROM users WHERE role='hr' ORDER BY id LIMIT 1").fetchone()
+                        if hr_actor:
+                            for job in db.execute('SELECT * FROM jobs ORDER BY id').fetchall():
+                                seed_job_criteria(db, job['id'], hr_actor['id'], json.loads(job['required_skills']),
+                                                  json.loads(job['preferred_skills']), json.loads(job['responsibilities']))
                         for statement in FEEDBACK_DDL:
                             db.execute(statement)
                         db.execute(KNOWLEDGE_DDL)

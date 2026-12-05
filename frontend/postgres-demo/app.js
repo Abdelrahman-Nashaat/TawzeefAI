@@ -427,7 +427,7 @@ async function showRubric(application, container) {
   const source = await api(`/api/applications/${application.id}/rubric-source`);
   ensureCurrent(generation);
   const panel = element("div");
-  panel.append(element("p", "HR judgment only. Masking is incomplete; evidence does not verify qualifications. Leave a score blank when unknown. Select evidence in the CV and use the corresponding button."));
+  panel.append(element("p", "Assess each job criterion as met, missing from the available source, or unknown. HR must review every judgment. Missing means not demonstrated in this source, not inability. Masking is incomplete; evidence does not verify qualifications."));
   panel.append(element("pre", JSON.stringify(source.job, null, 2)));
   const cv = element("textarea");
   cv.readOnly = true; cv.value = source.resume_text; cv.rows = 12;
@@ -457,54 +457,70 @@ async function showRubric(application, container) {
     semanticResults.replaceChildren(...rows);
   }), semanticResults);
   const form = element("form");
-  const categories = [["mandatory_skills", "Mandatory skills (40%)"], ["preferred_skills", "Preferred skills (15%)"], ["experience", "Experience (20%)"], ["projects", "Projects (15%)"], ["education", "Education (10%)"]];
+  const labels = {mandatory: "Mandatory", preferred: "Preferred", experience: "Experience", projects: "Projects", education: "Education"};
   const fields = [];
-  for (const [category, labelText] of categories) {
-    const row = element("div");
-    const label = element("label", `${labelText} score (0-100, blank if unknown) `);
-    const score = element("input"); score.type = "number"; score.min = "0"; score.max = "100"; score.step = "1";
-    label.append(score); const evidence = element("span", "No evidence selected");
-    let selection = null;
-    row.append(label, button("Use selected evidence", async () => {
-      ensureCurrent(generation);
-      const start = cv.selectionStart, end = cv.selectionEnd;
-      if (cv.value !== source.resume_text.replace(/\r\n?/g, "\n")) throw new Error("CV display changed; reopen the rubric.");
-      if (start === end || !cv.value.slice(start, end).trim()) throw new Error("Select nonempty CV evidence first.");
-      const sourceOffset = (position) => {
-        let offset = 0, display = 0;
-        while (display < position && offset < source.resume_text.length) {
-          if (source.resume_text[offset] === "\r" && source.resume_text[offset + 1] === "\n") offset++;
-          offset++; display++;
-        }
-        return offset;
-      };
-      const originalStart = sourceOffset(start), originalEnd = sourceOffset(end);
-      const splitsSurrogate = (i) => i > 0 && i < source.resume_text.length && /[\uD800-\uDBFF]/.test(source.resume_text[i - 1]) && /[\uDC00-\uDFFF]/.test(source.resume_text[i]);
-      if (splitsSurrogate(originalStart) || splitsSurrogate(originalEnd)) throw new Error("Select complete characters.");
-      // DOM selections use UTF-16 units; the API uses Unicode code-point offsets.
-      selection = { start: Array.from(source.resume_text.slice(0, originalStart)).length,
-        end: Array.from(source.resume_text.slice(0, originalEnd)).length };
-      if (selection.end - selection.start > 1000) { selection = null; throw new Error("Evidence exceeds 1000 characters."); }
-      evidence.textContent = `Selected: ${source.resume_text.slice(originalStart, originalEnd)}`;
-    }), evidence);
-    fields.push({ category, score, selected: () => selection }); form.append(row);
+  async function saveEvidence() {
+    ensureCurrent(generation);
+    const start = cv.selectionStart, end = cv.selectionEnd;
+    if (cv.value !== source.resume_text.replace(/\r\n?/g, "\n")) throw new Error("CV display changed; reopen the rubric.");
+    if (start === end || !cv.value.slice(start, end).trim()) throw new Error("Select nonempty CV evidence first.");
+    const sourceOffset = (position) => {
+      let offset = 0, display = 0;
+      while (display < position && offset < source.resume_text.length) {
+        if (source.resume_text[offset] === "\r" && source.resume_text[offset + 1] === "\n") offset++;
+        offset++; display++;
+      }
+      return offset;
+    };
+    const originalStart = sourceOffset(start), originalEnd = sourceOffset(end);
+    const splitsSurrogate = (i) => i > 0 && i < source.resume_text.length && /[\uD800-\uDBFF]/.test(source.resume_text[i - 1]) && /[\uDC00-\uDFFF]/.test(source.resume_text[i]);
+    if (splitsSurrogate(originalStart) || splitsSurrogate(originalEnd)) throw new Error("Select complete characters.");
+    const span = {start: Array.from(source.resume_text.slice(0, originalStart)).length,
+      end: Array.from(source.resume_text.slice(0, originalEnd)).length};
+    if (span.end - span.start > 1000) throw new Error("Evidence exceeds 1000 characters.");
+    return api(`/api/applications/${application.id}/rubric/evidence`, jsonPost({source_digest: source.source_digest, ...span}));
   }
+  for (const criterion of source.criteria || []) {
+    const row = element("div");
+    row.append(element("strong", `${labels[criterion.category] || criterion.category} · ${criterion.label} `));
+    const statusLabel = element("label", "Assessment ");
+    const status = element("select");
+    for (const [value, text] of [["unknown", "Unknown"], ["met", "Met"], ["missing", "Not demonstrated"]]) {
+      const option = element("option", text); option.value = value; status.append(option);
+    }
+    statusLabel.append(status);
+    const evidence = element("span", "No evidence selected");
+    const evidenceRefs = [];
+    const attestationLabel = element("label", "I reviewed the available source for absence ");
+    const absenceAttestation = element("input"); absenceAttestation.type = "checkbox";
+    attestationLabel.prepend(absenceAttestation);
+    attestationLabel.hidden = true;
+    status.addEventListener("change", () => { attestationLabel.hidden = status.value !== "missing"; });
+    row.append(statusLabel, button("Add selected evidence", async () => {
+      const saved = await saveEvidence();
+      ensureCurrent(generation);
+      evidenceRefs.push(saved.evidence_ref);
+      evidence.textContent = `${evidenceRefs.length} evidence reference(s); latest: ${saved.excerpt}`;
+    }), evidence, attestationLabel);
+    fields.push({criterion, status, evidenceRefs, absenceAttestation}); form.append(row);
+  }
+  if (!fields.length) form.append(element("p", "No criteria are configured for this job. Add job requirements before applicants are submitted."));
   const submit = element("button", "Save HR rubric review"); submit.type = "submit"; form.append(submit);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     action(event.submitter, async () => {
       ensureCurrent(generation);
-      const items = fields.map(({category, score, selected}) => {
-        if (!score.value.trim()) return {category, score: null, start: null, end: null};
-        const value = Number(score.value), span = selected();
-        if (!Number.isInteger(value) || value < 0 || value > 100 || !span) throw new Error(`Enter a valid score and select evidence for ${category}.`);
-        return {category, score: value, ...span};
-      });
-      const review = await api(`/api/applications/${application.id}/rubric-assessment`, jsonPost({source_digest: source.source_digest, items}));
+      if (!fields.length) throw new Error("This job has no rubric criteria.");
+      const judgments = fields.map(({criterion, status, evidenceRefs, absenceAttestation}) => ({
+        criterion_ref: criterion.criterion_ref, status: status.value, evidence_refs: evidenceRefs,
+        reviewed_by_hr: status.value !== "unknown",
+        absence_review_attested: status.value === "missing" && absenceAttestation.checked
+      }));
+      const review = await api(`/api/applications/${application.id}/rubric-assessment`, jsonPost({source_digest: source.source_digest, judgments}));
       ensureCurrent(generation);
       const result = element("div");
       result.append(element("p", `HR assessment range: ${review.lower} - ${review.upper}. This is not an automatic decision.`));
-      if (Number.isInteger(review.audit_event_id) && items.some((item) => item.score !== null)) {
+      if (Number.isInteger(review.audit_event_id) && judgments.some((item) => item.status !== "unknown")) {
         const feedbackForm = element("form");
         const feedbackLabel = element("label", "Candidate-facing explanation ");
         const feedback = element("textarea"); feedback.required = true; feedback.maxLength = 2000;
@@ -636,6 +652,18 @@ function renderApplications(applications, jobs) {
           const labels = {mandatory_skills: "Required skills", preferred_skills: "Preferred skills",
             experience: "Experience", projects: "Projects", education: "Education"};
           category.append(element("h4", `${translate(labels[item.category] || item.category)} (${item.weight}%)`));
+          if (Array.isArray(item.criteria)) {
+            category.append(element("p", `${translate("Evidence-supported range")}: ${item.minimum_points} - ${item.maximum_points}`));
+            for (const criterion of item.criteria) {
+              const detail = element("div");
+              const statusLabels = {met: "Met", missing: "Not demonstrated", unknown: "Unknown"};
+              detail.append(element("strong", `${criterion.criterion}: ${translate(statusLabels[criterion.status] || criterion.status)}`));
+              for (const excerpt of criterion.evidence || []) detail.append(element("p", `${translate("Evidence")}:`), rawElement("p", excerpt));
+              category.append(detail);
+            }
+            content.push(category);
+            continue;
+          }
           const reviewerScore = item.reviewer_score === null ? translate("Unknown / not reviewed") : `${item.reviewer_score}/100`;
           const scoreLine = element("p");
           scoreLine.append(element("span", translate("Reviewer score:")), document.createTextNode(` ${reviewerScore}`));
@@ -1845,7 +1873,8 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
   const generation = sessionGeneration, jobs = await api('/api/hr/jobs');
   ensureCurrent(generation);
   const rows = jobs.map((job) => {
-    const row = element('p', `${job.title} (${job.id}) `);
+    const row = element('article');
+    row.append(element('p', job.title + ' (' + job.id + ')'));
     row.append(button('Edit', async () => {
       ensureCurrent(generation); jobRevision = job.revision;
       $("hr-job-id").value = job.id; $("hr-job-id").disabled = true;
@@ -1854,6 +1883,37 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
       $("hr-job-preferred").value = job.preferred_skills.join('\n');
       $("hr-job-responsibilities").value = job.responsibilities.join('\n');
     }));
+    const criteriaPanel = element('div');
+    async function renderCriteria() {
+      ensureCurrent(generation);
+      const criteria = await api('/api/hr/jobs/' + encodeURIComponent(job.id) + '/rubric/criteria');
+      ensureCurrent(generation);
+      const content = [element('p', 'Requirements seed the initial rubric. Add project or education criteria before the first application is submitted.')];
+      for (const item of criteria) content.push(element('p', item.category + ': ' + item.label));
+      const form = element('form');
+      const categoryLabel = element('label', 'Category ');
+      const category = element('select');
+      for (const [value, title] of [['mandatory', 'Mandatory'], ['preferred', 'Preferred'], ['experience', 'Experience'], ['projects', 'Projects'], ['education', 'Education']]) {
+        const option = element('option', title); option.value = value; category.append(option);
+      }
+      categoryLabel.append(category);
+      const criterionLabel = element('label', 'Criterion ');
+      const input = element('input'); input.required = true; input.maxLength = 200; criterionLabel.append(input);
+      const add = element('button', 'Add criterion'); add.type = 'submit';
+      form.append(categoryLabel, criterionLabel, add);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        action(event.submitter || add, async () => {
+          ensureCurrent(generation);
+          await api('/api/hr/jobs/' + encodeURIComponent(job.id) + '/rubric/criteria',
+            jsonPost({category: category.value, label: input.value}));
+          ensureCurrent(generation);
+          await renderCriteria();
+        });
+      });
+      criteriaPanel.replaceChildren(...content, form);
+    }
+    row.append(button('Manage rubric criteria', renderCriteria), criteriaPanel);
     return row;
   });
   $("hr-job-list").replaceChildren(...rows);

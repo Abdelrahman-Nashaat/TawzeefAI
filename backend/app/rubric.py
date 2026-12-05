@@ -40,7 +40,7 @@ class Claim(BaseModel):
     """
 
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     status: Literal['met', 'missing', 'unknown']
     evidence_refs: list[str] = Field(default_factory=list, max_length=20)
     reviewed_by_hr: StrictBool = False
@@ -51,7 +51,7 @@ class Claim(BaseModel):
     def valid_refs(cls, value: list[str]) -> list[str]:
         import re
 
-        if any(not re.fullmatch(r'e-[1-9][0-9]{0,3}', ref) for ref in value):
+        if any(not re.fullmatch(r'e-[1-9][0-9]{0,18}', ref) for ref in value):
             raise ValueError('Evidence references must use the e-N format')
         if len(value) != len(set(value)):
             raise ValueError('Duplicate evidence references are not allowed')

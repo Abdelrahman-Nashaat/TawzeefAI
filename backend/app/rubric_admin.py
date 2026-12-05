@@ -193,7 +193,7 @@ class CriterionCreate(BaseModel):
 
 class ExpectedCriterion(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     category: Category
     label: str = Field(min_length=1, max_length=200)
 
@@ -215,7 +215,7 @@ class EvidenceCreate(BaseModel):
 
 class Judgment(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     status: Literal['met', 'missing', 'unknown']
     evidence_refs: list[str] = Field(default_factory=list, max_length=20)
     absence_review_attested: StrictBool = False
@@ -224,7 +224,7 @@ class Judgment(BaseModel):
     @classmethod
     def validate_evidence_refs(cls, refs: list[str]) -> list[str]:
         import re
-        if len(refs) != len(set(refs)) or any(not re.fullmatch(r'e-[1-9][0-9]{0,3}', ref) for ref in refs):
+        if len(refs) != len(set(refs)) or any(not re.fullmatch(r'e-[1-9][0-9]{0,18}', ref) for ref in refs):
             raise ValueError('Invalid or duplicated evidence references')
         return refs
 

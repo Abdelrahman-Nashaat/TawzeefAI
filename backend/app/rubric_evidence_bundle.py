@@ -24,7 +24,7 @@ HR = Annotated[User, Depends(require_roles('hr'))]
 
 class ReviewedPassage(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     start: int = Field(ge=0, strict=True)
     end: int = Field(gt=0, strict=True)
     excerpt: str = Field(min_length=1, max_length=500)

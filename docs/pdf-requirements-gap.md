@@ -20,6 +20,17 @@ passed 31 tests in 116.63 seconds (one OpenTelemetry deprecation warning).
 This creates a no-seed operating path only: the PostgreSQL feature slice is
 still incomplete, and the main SQLite application has not been migrated.
 
+**PostgreSQL criterion-level rubric (working branch):** Reviews now bind HR
+judgments to each job-specific criterion and exact excerpts from the currently
+reviewed masked résumé. Missing evidence requires explicit HR attestation;
+unknown criteria remain visible in the weighted uncertainty range. HR can add
+project and education criteria before applications arrive. Candidate-facing
+details are opt-in, and interview prompts and comparisons revalidate saved
+reviews. Legacy five-category submissions remain compatible. Fifteen focused
+PostgreSQL integration tests, the browser rubric unit test, Ruff, and
+JavaScript syntax checks passed locally. Full CI and the complete acceptance
+gates remain outstanding.
+
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
 full backend suite (`1,566 passed, 13 skipped`), and Docker hardening smoke.

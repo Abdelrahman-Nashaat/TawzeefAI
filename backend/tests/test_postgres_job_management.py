@@ -26,16 +26,26 @@ def test_create_edit_and_preserve_review_basis_after_application(mode):  # noqa:
         response = hr.post('/api/hr/jobs', json=job)
         assert response.status_code == 201, response.text
         old = response.json()['revision']
+        rubric_url = '/api/hr/jobs/synthetic-analyst/rubric/criteria'
+        criteria = hr.get(rubric_url).json()
+        assert {(item['category'], item['label']) for item in criteria} == {
+            ('mandatory', 'Python'), ('preferred', 'SQL'), ('experience', 'Review data')}
+        assert hr.post(rubric_url, json={'category': 'projects', 'label': 'Deployment project'}).status_code == 201
+        assert hr.post(rubric_url, json={'category': 'education', 'label': 'Relevant coursework'}).status_code == 201
         assert hr.post('/api/hr/jobs', json=job).status_code == 409
         job['required_skills'] = ['Python', 'Pandas']
         edited = hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': old})
         assert edited.status_code == 200, edited.text
         assert edited.json()['revision'] != old
+        criteria = hr.get(rubric_url).json()
+        assert {item['label'] for item in criteria if item['category'] == 'mandatory'} == {'Python', 'Pandas'}
+        assert {item['label'] for item in criteria if item['category'] == 'projects'} == {'Deployment project'}
         assert hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': old}).status_code == 409
         visible = next(j for j in candidate.get('/api/jobs').json() if j['id'] == job['id'])
         assert visible['required_skills'] == ['Python', 'Pandas']
         submitted = candidate.post('/api/applications', params={'job_id': job['id'], 'filename': 'resume.docx'}, content=resume_bytes())
         assert submitted.status_code == 201, submitted.text
+        assert hr.post(rubric_url, json={'category': 'education', 'label': 'Another course'}).status_code == 409
         revision = edited.json()['revision']
         job['title'] = 'Changed role'
         assert hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': revision}).status_code == 409

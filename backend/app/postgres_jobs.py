@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from app.auth import User
+from app.postgres_rubric import seed_job_criteria, sync_job_criteria
 from app.recruitment import job_data
 
 DDL = '''CREATE TABLE IF NOT EXISTS job_audit (
@@ -79,6 +80,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if row is None:
                 raise HTTPException(status_code=409, detail='Job ID already exists')
             digest = revision(row)
+            seed_job_criteria(db, payload.id, user.id, payload.required_skills,
+                              payload.preferred_skills, payload.responsibilities)
             db.execute("INSERT INTO job_audit(job_id,actor_id,action,revision) VALUES (%s,%s,'created',%s)",
                        (payload.id,user.id,digest))
             authorize_locked(db, request, user, 'content_manager')
@@ -103,6 +106,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             updated = db.execute('''UPDATE jobs SET title=%s,location=%s,required_skills=%s,
                 preferred_skills=%s,responsibilities=%s WHERE id=%s RETURNING *''',
                 (*values(payload.job), job_id)).fetchone()
+            sync_job_criteria(db, job_id, user.id, row, payload.job)
             digest = revision(updated)
             db.execute("INSERT INTO job_audit(job_id,actor_id,action,revision) VALUES (%s,%s,'updated',%s)",
                        (job_id,user.id,digest))

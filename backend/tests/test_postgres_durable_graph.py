@@ -24,6 +24,11 @@ def create_application(candidate):
 
 
 def assess(hr, app_id):
+    mask_url = f'/api/applications/{app_id}/resume/mask'
+    mask = hr.get(mask_url).json()
+    reviewed = hr.put(mask_url, json={'source_sha256': mask['source_sha256'],
+        'expected_source_revision': mask['source_revision'], 'expected_revision': mask['revision'], 'spans': []})
+    assert reviewed.status_code == 200, reviewed.text
     source = hr.get(f'/api/applications/{app_id}/rubric-source').json()
     start = next(i for i, char in enumerate(source['resume_text']) if not char.isspace())
     categories = ('mandatory_skills', 'preferred_skills', 'experience', 'projects', 'education')

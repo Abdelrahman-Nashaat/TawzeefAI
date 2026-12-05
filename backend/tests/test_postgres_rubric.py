@@ -5,6 +5,14 @@ from test_postgres_experimental_api import db_for, login, mode, resume_bytes  # 
 from app.main import create_app
 
 
+def review_mask(hr, app_id):
+    url = f'/api/applications/{app_id}/resume/mask'
+    source = hr.get(url).json()
+    response = hr.put(url, json={'source_sha256': source['source_sha256'],
+        'expected_source_revision': source['source_revision'], 'expected_revision': source['revision'], 'spans': []})
+    assert response.status_code == 200, response.text
+
+
 def test_hr_review_and_stale_source(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
         login(candidate, 'candidate')
@@ -13,6 +21,7 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         created = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes())
         assert created.status_code == 201
         app_id = created.json()['id']
+        review_mask(hr, app_id)
         source_url = f'/api/applications/{app_id}/rubric-source'
         review_url = f'/api/applications/{app_id}/rubric-assessment'
         assert candidate.get(source_url).status_code == 403
@@ -42,12 +51,66 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         assert candidate.get('/api/applications').json()[0]['status'] == 'submitted'
 
 
+def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                                content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
+        source_url = f'/api/applications/{app_id}/rubric-source'
+        source = hr.get(source_url).json()
+        criteria = source['criteria']
+        assert criteria and candidate.get(f'/api/hr/jobs/{job}/rubric/criteria').status_code == 403
+        assert hr.post(f'/api/hr/jobs/{job}/rubric/criteria', json={'category': 'education', 'label': 'Coursework'}).status_code == 409
+
+        text = source['resume_text']
+        start = next(index for index, character in enumerate(text) if not character.isspace())
+        evidence_url = f'/api/applications/{app_id}/rubric/evidence'
+        evidence = hr.post(evidence_url, json={'source_digest': source['source_digest'], 'start': start, 'end': start + 1})
+        assert evidence.status_code == 201, evidence.text
+        ref = evidence.json()['evidence_ref']
+        judgments = [{'criterion_ref': item['criterion_ref'], 'status': 'unknown'} for item in criteria]
+        judgments[0] = {'criterion_ref': criteria[0]['criterion_ref'], 'status': 'met', 'reviewed_by_hr': True,
+                        'evidence_refs': [ref]}
+        review_url = f'/api/applications/{app_id}/rubric-assessment'
+        malformed = [dict(item) for item in judgments]
+        malformed[0] = {'criterion_ref': criteria[0]['criterion_ref'], 'status': 'missing', 'reviewed_by_hr': True,
+                        'evidence_refs': [ref], 'absence_review_attested': False}
+        assert hr.post(review_url, json={'source_digest': source['source_digest'], 'judgments': malformed}).status_code == 422
+        response = hr.post(review_url, json={'source_digest': source['source_digest'], 'judgments': judgments})
+        assert response.status_code == 200, response.text
+        assert response.json()['version'] == 2
+        assert response.json()['lower'] <= response.json()['upper']
+        assert hr.get(review_url).json()['assessment'] == response.json()['assessment']
+        history = hr.get(f'/api/applications/{app_id}/rubric-history').json()['items'][0]
+        assert history['version'] == 2 and not history['is_stale']
+        guide = hr.get(f'/api/applications/{app_id}/interview-guide')
+        assert guide.status_code == 200, guide.text
+        assert any(item['criterion'] == criteria[0]['label'] for item in guide.json()['questions'])
+        publication = hr.post(f'/api/applications/{app_id}/candidate-feedback', json={
+            'audit_event_id': response.json()['audit_event_id'], 'explanation': 'Synthetic review summary',
+            'include_details': True,
+        })
+        assert publication.status_code == 200, publication.text
+        shared = candidate.get(f'/api/applications/{app_id}/candidate-assessment')
+        assert shared.status_code == 200, shared.text
+        assessment = shared.json()
+        assert assessment['status'] == 'current'
+        detail = next(item for item in assessment['categories']
+                      if any(claim['criterion'] == criteria[0]['label'] for claim in item['criteria']))
+        claim = next(item for item in detail['criteria'] if item['criterion'] == criteria[0]['label'])
+        assert claim['status'] == 'met' and claim['evidence'] == [text[start:start + 1]]
+
+
 def test_audit_failure_rolls_back_and_job_change_invalidates(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True), raise_server_exceptions=False) as candidate, TestClient(create_app(seed_demo=True), raise_server_exceptions=False) as hr:
         login(candidate, 'candidate')
         login(hr, 'hr')
         job = candidate.get('/api/jobs').json()[0]['id']
         app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
         source_url = f'/api/applications/{app_id}/rubric-source'
         review_url = f'/api/applications/{app_id}/rubric-assessment'
         source = hr.get(source_url).json()
@@ -81,6 +144,7 @@ def test_review_expiring_during_lock_wait_rolls_back(mode, monkeypatch):  # noqa
         login(hr, 'hr')
         job = candidate.get('/api/jobs').json()[0]['id']
         app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
         source = hr.get(f'/api/applications/{app_id}/rubric-source').json()
         items = [{'category': key, 'score': None} for key in ['mandatory_skills', 'preferred_skills', 'experience', 'projects', 'education']]
         body = {'source_digest': source['source_digest'], 'items': items}
@@ -103,6 +167,7 @@ def test_history_retains_reviews_and_checks_integrity(mode):  # noqa: F811
         login(hr, 'hr')
         job = candidate.get('/api/jobs').json()[0]['id']
         app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
         source = hr.get(f'/api/applications/{app_id}/rubric-source').json()
         review_url = f'/api/applications/{app_id}/rubric-assessment'
         history_url = f'/api/applications/{app_id}/rubric-history'

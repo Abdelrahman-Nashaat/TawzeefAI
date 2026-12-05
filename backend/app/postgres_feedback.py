@@ -7,7 +7,12 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from app.auth import User
-from app.postgres_rubric import WEIGHTS, AssessmentItem, _source
+from app.postgres_rubric import (
+    WEIGHTS,
+    _source,
+    criterion_ref,
+    validate_saved_review,
+)
 
 DDL = ('''CREATE TABLE IF NOT EXISTS candidate_rubric_feedback (
     application_id bigint PRIMARY KEY REFERENCES applications(id),
@@ -39,18 +44,15 @@ def current_review_record(db, application_id, event_id, digest):
     try:
         details = json.loads(row['details'])
         data = json.loads(row['review_json'])
-        items = [AssessmentItem.model_validate(item) for item in data['items']]
+        validated = validate_saved_review(db, application_id, data, digest)
         valid = (row['source_digest'] == digest and row['action'] == 'rubric_reviewed'
                  and row['actor_id'] == row['reviewer_id'] and row['audit_application'] == application_id
                  and details.get('source_digest') == digest
                  and details.get('review_digest') == hashlib.sha256(row['review_json'].encode()).hexdigest()
-                 and len(items) == 5 and {item.category for item in items} == set(WEIGHTS)
-                 and any(item.score is not None for item in items))
+                 and validated is not None)
         if not valid:
             return None
-        lower = sum(WEIGHTS[i.category] * i.score for i in items if i.score is not None) / 100
-        upper = lower + sum(WEIGHTS[i.category] for i in items if i.score is None)
-        return {'lower': lower, 'upper': upper, 'items': items}
+        return validated
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
 
@@ -148,15 +150,28 @@ def install_routes(app, connect, authenticate, authorize_locked):
                       'notice': 'HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.'}
             if feedback['include_details']:
                 categories = []
-                for item in review['items']:
-                    excerpt = None
-                    if item.score is not None:
-                        if item.end > len(masked) or not masked[item.start:item.end].strip():
-                            authorize_locked(db, request, user, 'candidate')
-                            return {'status': 'unavailable'}
-                        excerpt = masked[item.start:item.end]
-                    categories.append({'category': item.category, 'weight': WEIGHTS[item.category],
-                                       'reviewer_score': item.score, 'evidence': excerpt})
+                if review['version'] == 1:
+                    for item in review['items']:
+                        excerpt = None
+                        if item.score is not None:
+                            if item.end > len(masked) or not masked[item.start:item.end].strip():
+                                authorize_locked(db, request, user, 'candidate')
+                                return {'status': 'unavailable'}
+                            excerpt = masked[item.start:item.end]
+                        categories.append({'category': item.category, 'weight': WEIGHTS[item.category],
+                                           'reviewer_score': item.score, 'evidence': excerpt})
+                else:
+                    criterion_labels = {criterion_ref(item): item['label'] for item in review['criteria']}
+                    evidence_by_ref = {f"e-{item['id']}": item['excerpt'] for item in review['evidence']}
+                    for component in review['result']['components']:
+                        details = []
+                        for claim in component['claims']:
+                            details.append({'criterion': criterion_labels[claim['criterion_ref']],
+                                'status': claim['status'],
+                                'evidence': [evidence_by_ref[ref] for ref in claim['evidence_refs']]})
+                        categories.append({'category': component['category'], 'weight': component['weight'],
+                            'minimum_points': component['minimum_points'], 'maximum_points': component['maximum_points'],
+                            'criteria': details})
                 result['categories'] = categories
                 result['notice'] = ('This is an HR-reviewed summary of available evidence, not verified ability or a hiring decision. '
                                     'Scores do not establish qualifications; an unknown score indicates insufficient evidence.')

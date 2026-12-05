@@ -22,9 +22,9 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 108 PostgreSQL-demo
-operations. Fifty-eight operation pairs have the same method and path; 63
-SQLite operations and 50 PostgreSQL-demo operations do not overlap exactly. The
+The current source returns 121 SQLite operations and 111 PostgreSQL-demo
+operations. Fifty-nine operation pairs have the same method and path; 62
+SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
@@ -37,6 +37,17 @@ and `GET /api/dashboard/screenings/daily` time series with repeatable-read
 snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
 while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
+
+PostgreSQL rubric review now supports job-specific criteria, HR-entered
+project and education criteria before applications arrive, and per-criterion
+met, missing, or unknown judgments with evidence references bound to the
+current masked résumé. Weighted category ranges are recalculated and checked
+when reviews are read, compared, published to candidates, or used to suggest
+interview questions. Candidate details remain opt-in. The previous five
+category-level submission format remains accepted for compatibility. Fifteen
+focused PostgreSQL checks and the browser rubric unit test passed locally;
+full CI for this change is pending. These additions improve the rubric slice,
+not PostgreSQL semantic parity or primary-store readiness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The
