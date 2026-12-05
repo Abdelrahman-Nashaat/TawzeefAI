@@ -58,6 +58,41 @@ def test_create_edit_and_preserve_review_basis_after_application(mode):  # noqa:
         assert next(j for j in restarted.get('/api/hr/jobs').json() if j['id'] == job['id'])['required_skills'] == ['Python', 'Pandas']
 
 
+def test_sqlite_compatible_job_create_and_revision_checked_edit_paths(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as hr, TestClient(create_app(seed_demo=True)) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        job = payload()
+
+        assert candidate.post('/api/jobs', json=job).status_code == 403
+        assert candidate.put('/api/jobs/synthetic-analyst', json={
+            **job, 'expected_revision': 'a' * 64,
+        }).status_code == 403
+
+        created = hr.post('/api/jobs', json=job)
+        assert created.status_code == 201, created.text
+        assert created.json() == job
+        managed = hr.get('/api/jobs/managed').json()
+        assert managed == hr.get('/api/hr/jobs').json()
+        revision = next(item['revision'] for item in managed if item['id'] == job['id'])
+
+        updated_job = {**job, 'title': 'Senior analyst'}
+        edited = hr.put('/api/jobs/synthetic-analyst', json={
+            **updated_job, 'expected_revision': revision,
+        })
+        assert edited.status_code == 200, edited.text
+        assert edited.json()['title'] == 'Senior analyst'
+        assert edited.json()['revision'] != revision
+        assert hr.put('/api/jobs/synthetic-analyst', json={
+            **updated_job, 'expected_revision': revision,
+        }).status_code == 409
+
+        with db_for(mode) as db:
+            assert [row['action'] for row in db.execute(
+                "SELECT action FROM job_audit WHERE job_id='synthetic-analyst' ORDER BY id"
+            ).fetchall()] == ['created', 'updated']
+
+
 def test_job_validation_and_audit_failure_are_atomic(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True), raise_server_exceptions=False) as hr:
         login(hr, 'hr')

@@ -56,7 +56,8 @@ This CI run includes the versioned PostgreSQL provisional queue API and its
 integration tests. It does not include a human hiring-quality, fairness, or
 timing evaluation.
 
-**Latest GitHub full CI (5 December 2026):** Workflow run [47561841604](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47561841604)
+**GitHub full CI after the PostgreSQL audit timeline (5 December 2026):**
+Workflow run [47561841604](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47561841604)
 passed on commit `6d48e88` with Ruff and the Docker hardening smoke. The
 PostgreSQL/pgvector all-extras backend suite reported 1,586 passed and 13
 skipped in 756.34 seconds, with two warnings (OpenTelemetry logging
@@ -64,6 +65,14 @@ deprecation and a Pydantic alias warning). This run includes the PostgreSQL
 HR global audit timeline endpoint and UI. It remains automated synthetic
 coverage; human ranking, policy, fairness, timing, provider, parity, and
 release-readiness gates remain open.
+
+**Latest GitHub full CI (5 December 2026):** Workflow run [47564542335](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47564542335)
+passed on commit `f659489` with Ruff and the Docker hardening smoke. The
+PostgreSQL/pgvector all-extras backend suite reported 1,586 passed and 13
+skipped in 682.96 seconds, with two warnings (OpenTelemetry logging
+deprecation and a Pydantic alias warning). It includes the HR managed-job
+listing alias, not the later create/edit compatibility routes, which have
+focused local PostgreSQL coverage and are awaiting full CI.
 
 **Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
 schema completed the English employee retrieval, two candidate submissions,
@@ -143,12 +152,14 @@ rubric and account audit records remain separate, and the main app is still
 SQLite-backed.
 
 **PostgreSQL managed-job route compatibility (5 December 2026):** The
-experimental HR app now serves managed-job listing at the SQLite-compatible
-`GET /api/jobs/managed` path as well as its existing `GET /api/hr/jobs` path.
-Both are the same HR/content-manager-authorized handler. Six integration tests
-passed against isolated PostgreSQL schemas; they verify candidate denial and
-identical HR results from both paths. This verifies the listing alias only;
-job creation/editing contracts and the primary-store cutover remain open.
+experimental HR app now supports the SQLite-compatible paths `GET
+/api/jobs/managed`, `POST /api/jobs`, and `PUT /api/jobs/{job_id}`, alongside its
+existing `/api/hr/jobs` routes. Creation and flat revision-checked editing use
+the SQLite field limits, content-manager authorization, criterion seeding,
+revision checks, and audit writes. Seven integration tests passed against
+isolated PostgreSQL schemas for role denial, equivalent listing output,
+create/edit, stale revisions, and audit behavior. This verifies job management
+only; general route/workflow parity and the primary-store cutover remain open.
 
 **PostgreSQL Groq review preparation (5 December 2026):** Three integration
 tests passed against the disposable PostgreSQL database. Mocked provider

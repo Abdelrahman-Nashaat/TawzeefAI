@@ -3,6 +3,7 @@
 import io
 import os
 import uuid
+from dataclasses import dataclass, field
 
 import pytest
 from docx import Document
@@ -13,6 +14,27 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from app.main import create_app
+
+
+@dataclass(frozen=True)
+class PostgresTestDatabase:
+    dsn: str = field(repr=False)
+    schema: str
+
+    def __iter__(self):
+        return iter((self.dsn, self.schema))
+
+    def __repr__(self):
+        return f'PostgresTestDatabase(schema={self.schema!r})'
+
+
+def test_postgres_test_database_repr_redacts_connection_credentials():
+    database = PostgresTestDatabase(
+        'postgresql://test-user:sentinel-password@localhost/test-db', 'isolated_schema')
+    rendered = repr(database)
+    assert 'sentinel-password' not in rendered
+    assert 'test-user' not in rendered
+    assert 'isolated_schema' in rendered
 
 
 @pytest.fixture
@@ -28,7 +50,7 @@ def mode(monkeypatch):
     import app.db
     monkeypatch.setattr(app.db.sqlite3, 'connect', lambda *args, **kwargs: pytest.fail('SQLite was opened'))
     try:
-        yield dsn, schema
+        yield PostgresTestDatabase(dsn, schema)
     finally:
         with psycopg.connect(dsn, autocommit=True) as db:
             db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))

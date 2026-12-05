@@ -5,7 +5,7 @@ import re
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth import User
 from app.postgres_rubric import seed_job_criteria, sync_job_criteria
@@ -50,6 +50,40 @@ class JobEdit(BaseModel):
     expected_revision: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
+class CompatibleJob(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    id: str = Field(min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+    title: str = Field(min_length=1, max_length=200)
+    location: str = Field(min_length=1, max_length=200)
+    required_skills: list[str] = Field(min_length=1, max_length=50)
+    preferred_skills: list[str] = Field(max_length=50)
+    responsibilities: list[str] = Field(min_length=1, max_length=50)
+
+    @field_validator('title', 'location')
+    @classmethod
+    def clean_text(cls, value):
+        return _clean_item(value)
+
+    @field_validator('required_skills', 'preferred_skills', 'responsibilities')
+    @classmethod
+    def clean_entries(cls, values):
+        return [_clean_item(value) for value in values]
+
+
+class CompatibleJobEdit(CompatibleJob):
+    expected_revision: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+def _clean_item(value: str, *, limit: int = 200) -> str:
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError('Control characters are not allowed')
+    cleaned = ' '.join(value.split())
+    if not cleaned or len(cleaned) > limit:
+        raise ValueError('Value must be non-empty and within the length limit')
+    return cleaned
+
+
 def revision(row):
     content = json.dumps(job_data(row), ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     return hashlib.sha256(content.encode()).hexdigest()
@@ -71,8 +105,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'content_manager')
             return result
 
-    @app.post('/api/hr/jobs', status_code=201)
-    def create_job(payload: Job, request: Request, user: Annotated[User, Depends(authenticate)]):
+    def _create_job(payload, request: Request, user: User):
         with connect() as db:
             authorize_locked(db, request, user, 'content_manager')
             row = db.execute('''INSERT INTO jobs(id,title,location,required_skills,preferred_skills,responsibilities)
@@ -88,28 +121,46 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'content_manager')
             return {**job_data(row), 'revision': digest}
 
-    @app.put('/api/hr/jobs/{job_id}')
-    def edit_job(job_id: str, payload: JobEdit, request: Request, user: Annotated[User, Depends(authenticate)]):
-        if job_id != payload.job.id or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', job_id):
+    @app.post('/api/hr/jobs', status_code=201)
+    def create_job(payload: Job, request: Request, user: Annotated[User, Depends(authenticate)]):
+        return _create_job(payload, request, user)
+
+    @app.post('/api/jobs', status_code=201)
+    def create_compatible_job(payload: CompatibleJob, request: Request,
+                              user: Annotated[User, Depends(authenticate)]):
+        result = _create_job(payload, request, user)
+        result.pop('revision')
+        return result
+
+    def _edit_job(job_id: str, job: Job, expected_revision: str,
+                  request: Request, user: User):
+        if job_id != job.id or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', job_id):
             raise HTTPException(status_code=422, detail='Job ID does not match')
         with connect() as db:
             authorize_locked(db, request, user, 'content_manager')
             row = db.execute('SELECT * FROM jobs WHERE id=%s FOR UPDATE', (job_id,)).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail='Job not found')
-            if revision(row) != payload.expected_revision:
+            if revision(row) != expected_revision:
                 raise HTTPException(status_code=409, detail='Job changed; reload before editing')
-            # Submissions take a SHARE lock on the same job before insertion.
-            # Once applications exist, use a new job ID to preserve the basis of
-            # previous keyword screenings, reviews, and decisions.
             if db.execute('SELECT 1 FROM applications WHERE job_id=%s LIMIT 1', (job_id,)).fetchone():
                 raise HTTPException(status_code=409, detail='Job has applications; create a new job instead')
             updated = db.execute('''UPDATE jobs SET title=%s,location=%s,required_skills=%s,
                 preferred_skills=%s,responsibilities=%s WHERE id=%s RETURNING *''',
-                (*values(payload.job), job_id)).fetchone()
-            sync_job_criteria(db, job_id, user.id, row, payload.job)
+                (*values(job), job_id)).fetchone()
+            sync_job_criteria(db, job_id, user.id, row, job)
             digest = revision(updated)
             db.execute("INSERT INTO job_audit(job_id,actor_id,action,revision) VALUES (%s,%s,'updated',%s)",
                        (job_id,user.id,digest))
             authorize_locked(db, request, user, 'content_manager')
             return {**job_data(updated), 'revision': digest}
+
+    @app.put('/api/hr/jobs/{job_id}')
+    def edit_job(job_id: str, payload: JobEdit, request: Request, user: Annotated[User, Depends(authenticate)]):
+        return _edit_job(job_id, payload.job, payload.expected_revision, request, user)
+
+    @app.put('/api/jobs/{job_id}')
+    def edit_compatible_job(job_id: str, payload: CompatibleJobEdit, request: Request,
+                            user: Annotated[User, Depends(authenticate)]):
+        job = CompatibleJob(**payload.model_dump(exclude={'expected_revision'}))
+        return _edit_job(job_id, job, payload.expected_revision, request, user)
