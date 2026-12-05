@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 124 PostgreSQL-demo
-operations. Seventy-two operation pairs have the same method and path; 49 SQLite
+The current source returns 121 SQLite operations and 126 PostgreSQL-demo
+operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -251,3 +251,11 @@ make the rehearsal a production migration.
 
 Until these items pass, the PostgreSQL demo is not a replacement for the full
 application and the project must not be described as PostgreSQL-primary.
+
+PostgreSQL HR rubric criteria are also available through the main-app paths
+`GET` and `POST /api/jobs/{job_id}/rubric/criteria`, alongside the existing
+`/api/hr/jobs/...` routes. Both route forms use the same HR authorization,
+criterion validation, and rule that criteria cannot change after applications
+exist. Five isolated-schema PostgreSQL rubric tests passed, including candidate
+denial and the existing-job conflict through the compatibility paths. This adds
+route compatibility only; it does not establish broader semantic parity.

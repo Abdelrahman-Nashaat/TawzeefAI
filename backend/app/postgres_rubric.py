@@ -261,6 +261,7 @@ def _inference_revisions(db, request, application_id):
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/jobs/{job_id}/rubric/criteria')
     @app.get('/api/hr/jobs/{job_id}/rubric/criteria')
     def list_criteria(job_id: str, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
@@ -272,6 +273,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'hr')
             return [public_criterion(row) for row in rows]
 
+    @app.post('/api/jobs/{job_id}/rubric/criteria', status_code=201)
     @app.post('/api/hr/jobs/{job_id}/rubric/criteria', status_code=201)
     def add_criterion(job_id: str, payload: CriterionCreate, request: Request,
                       user: Annotated[User, Depends(authenticate)]):

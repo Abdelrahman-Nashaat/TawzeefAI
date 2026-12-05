@@ -64,6 +64,11 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         criteria = source['criteria']
         assert criteria and candidate.get(f'/api/hr/jobs/{job}/rubric/criteria').status_code == 403
         assert hr.post(f'/api/hr/jobs/{job}/rubric/criteria', json={'category': 'education', 'label': 'Coursework'}).status_code == 409
+        assert candidate.get(f'/api/jobs/{job}/rubric/criteria').status_code == 403
+        assert hr.get(f'/api/jobs/{job}/rubric/criteria').json() == criteria
+        assert hr.post(f'/api/jobs/{job}/rubric/criteria', json={
+            'category': 'education', 'label': 'Coursework'
+        }).status_code == 409
 
         text = source['resume_text']
         start = next(index for index, character in enumerate(text) if not character.isspace())
