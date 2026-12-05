@@ -9,7 +9,7 @@ import hashlib
 import json
 import secrets
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StrictBool, StrictInt
@@ -107,8 +107,8 @@ DDL += OFFER_DDL + GOOGLE_CALENDAR_DDL + GOOGLE_EMAIL_DDL + CANCELLATION_EMAIL_D
 
 
 class Advance(BaseModel):
-    decision: str
-    note: str = ''
+    decision: Literal['advance', 'reject', 'hire']
+    note: str = Field(default='', max_length=1000)
     rubric_event_id: StrictInt | None = Field(default=None, gt=0)
 
 
@@ -456,8 +456,33 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return [dict(row) for row in rows]
 
     @app.get('/api/slots')
-    def list_slots(request: Request, user: Annotated[User, Depends(authenticate)], application_id: int):
+    def list_slots(request: Request, user: Annotated[User, Depends(authenticate)],
+                   application_id: int | None = Query(default=None),
+                   target_application_id: int | None = Query(default=None)):
         with connect() as db:
+            if user.role == 'hr':
+                authorize_locked(db, request, user, 'hr')
+                if target_application_id is not None and target_application_id <= 0:
+                    raise HTTPException(status_code=422, detail='Application is invalid')
+                query = '''SELECT s.*, EXISTS (SELECT 1 FROM interviews i
+                    WHERE i.slot_id=s.id AND i.status='scheduled') AS booked
+                    FROM interview_slots s'''
+                params = ()
+                if target_application_id is not None:
+                    query += ' WHERE s.target_application_id=%s'
+                    params = (target_application_id,)
+                query += ' ORDER BY s.start_at,s.id'
+                rows = db.execute(query, params).fetchall()
+                authorize_locked(db, request, user, 'hr')
+                return [{
+                    'id': row['id'], 'start_at': row['start_at'], 'end_at': row['end_at'],
+                    'interviewer': row['interviewer'], 'target_application_id': row['target_application_id'],
+                    'booked': bool(row['booked']), 'withdrawn': bool(row['withdrawn']),
+                } for row in rows]
+            if user.role != 'candidate' or target_application_id is not None:
+                raise HTTPException(status_code=403, detail='Access denied')
+            if application_id is None or application_id <= 0:
+                raise HTTPException(status_code=422, detail='Application is required')
             authorize_locked(db, request, user, 'candidate')
             application = owner(db, application_id, user)
             if db.execute("SELECT 1 FROM interviews WHERE application_id=%s AND status='scheduled' AND NOT completed", (application_id,)).fetchone():

@@ -116,3 +116,14 @@ def test_screened_hr_decision_and_concurrent_booking(mode):  # noqa: F811
             assert db.execute("SELECT count(*) AS n FROM interviews WHERE status='scheduled'").fetchone()['n'] == 1
             assert db.execute("SELECT count(*) AS n FROM audit_events WHERE action='decision'").fetchone()['n'] == 2
             assert db.execute("SELECT count(*) AS n FROM audit_events WHERE action='interview_scheduled'").fetchone()['n'] == 1
+
+
+def test_decision_request_validation_matches_sqlite_limits(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as hr:
+        login(hr, 'hr')
+        invalid_decision = hr.post('/api/applications/1/decision', json={'decision': 'maybe'})
+        oversized_note = hr.post('/api/applications/1/decision', json={
+            'decision': 'advance', 'note': 'x' * 1001,
+        })
+        assert invalid_decision.status_code == 422
+        assert oversized_note.status_code == 422

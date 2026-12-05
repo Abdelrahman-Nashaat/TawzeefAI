@@ -26,17 +26,20 @@ implementations behave the same.
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 69 of the 74 overlapping operations;
-five differ in parameters or request-body schemas: slot-list filters,
-application decisions, rubric evidence, knowledge answers, and text-document
-ingestion. The earlier cursor-bound, daily-dashboard range, and slot-withdrawal
-differences were aligned with focused regression coverage. Some remaining
-differences are intentional design choices; review each contract and runtime
-path before claiming compatibility. Response schemas match structurally for
-this set. Focused dashboard, scheduling, audit, and screening-history suites
-passed eight PostgreSQL and eight SQLite tests. Full CI run 47568897888 passed
-on `0e1122d` with 1,589 passed, 13 skipped, and two warnings; this does not
-establish semantic parity.
+OpenAPI comparison structurally matches 70 of the 74 overlapping operations;
+four differ in request bodies: application decisions, rubric evidence, knowledge
+answers, and text-document ingestion. The slot-list parameters now match, with
+HR inspection and candidate-owned availability handled by the same route.
+PostgreSQL text ingestion accepts the SQLite `legacy_unclassified` default and
+200,000-character limit; startup upgrades the prior collection constraint
+additively. Eleven focused PostgreSQL integration tests passed on a disposable
+PostgreSQL/pgvector server, including the knowledge-constraint upgrade, slot
+visibility, and decision validation. Ruff, compilation, and the contract
+inventory passed. Some remaining differences are intentional design choices;
+review each contract and runtime path before claiming compatibility. Response
+schemas match structurally for this set. Full CI run 47568897888 passed on
+`0e1122d` with 1,589 passed, 13 skipped, and two warnings; this does not
+establish semantic parity and predates the local changes described above.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the

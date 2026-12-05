@@ -8,6 +8,19 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (5 December 2026)
 
+**PostgreSQL API alignment follow-up (5 December 2026):** The shared slot-list
+route now allows HR to inspect all slots or filter by a target application while
+keeping candidate visibility owner-scoped. Decision names and note length are
+validated at the PostgreSQL API boundary. Text knowledge ingestion accepts the
+SQLite `legacy_unclassified` default and 200,000-character limit; startup
+widens the prior PostgreSQL collection constraint without dropping existing
+data. Eleven focused PostgreSQL integration tests passed against an isolated
+temporary PostgreSQL/pgvector server, including the schema upgrade, retrieval
+of an unclassified public document, slot visibility, and decision validation.
+Ruff, compilation, and the API contract inventory passed, with 70/74 shared
+operation contracts matching. These local changes have not run through full CI;
+the primary store remains SQLite and the PostgreSQL demo remains experimental.
+
 The PostgreSQL application can now start with `TAWZEEF_DEMO=0` and a new schema,
 without public demo users or sample jobs. Its first administrator is created by
 the existing hidden-password bootstrap command, then can provision HR and

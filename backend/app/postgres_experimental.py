@@ -385,6 +385,15 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')
+                        collection_check = db.execute('''SELECT pg_get_constraintdef(oid) AS definition
+                            FROM pg_constraint WHERE conrelid='knowledge_documents'::regclass
+                            AND conname='knowledge_documents_collection_check' ''').fetchone()
+                        if not collection_check:
+                            raise RuntimeError('Missing knowledge collection constraint')
+                        if 'legacy_unclassified' not in collection_check['definition']:
+                            db.execute('ALTER TABLE knowledge_documents DROP CONSTRAINT knowledge_documents_collection_check')
+                            db.execute('''ALTER TABLE knowledge_documents ADD CONSTRAINT knowledge_documents_collection_check
+                                CHECK (collection IN ('legacy_unclassified','handbook','job_description','past_hire_patterns'))''')
                         db.execute(KNOWLEDGE_AUDIT_DDL)
                         for statement in CONVERSATION_DDL:
                             db.execute(statement)
