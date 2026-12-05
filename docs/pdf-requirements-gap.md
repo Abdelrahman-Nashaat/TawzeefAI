@@ -99,6 +99,19 @@ check passed. The HR panel was verified to switch English → Arabic → English
 without stale copy. This adds limited PostgreSQL rubric parity only; broader
 SQLite parity and the primary-store cutover remain open.
 
+**PostgreSQL provisional keyword queue (5 December 2026):** HR now has a
+second per-job review queue for saved keyword screens. Threshold updates are
+version checked and append an HR-attributed history row. The queue returns only
+bounded application identifiers, statuses, and aggregate mention totals; it
+omits résumé excerpts and names no skills. Recommendations never reject or
+advance candidates. Two isolated-schema PostgreSQL integration tests passed
+for HR-only access, session revocation, strict threshold validation, stale
+updates, threshold auditing, bounded output, and résumé-text exclusion. The
+mocked DOM harness verifies pagination and threshold refresh. The test and UI
+are covered by the currently running full GitHub CI workflow. This is an
+experimental PostgreSQL enhancement, not proof of full parity or hiring
+validity.
+
 **PostgreSQL Groq review preparation (5 December 2026):** Three integration
 tests passed against the disposable PostgreSQL database. Mocked provider
 responses verified that only typed, de-identified skill indicators are exposed
