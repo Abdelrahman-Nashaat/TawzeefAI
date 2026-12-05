@@ -122,6 +122,17 @@ revision passed GitHub CI run 47558946060. This is an
 experimental PostgreSQL enhancement, not proof of full parity or hiring
 validity.
 
+**PostgreSQL global HR audit timeline (5 December 2026):** The experimental
+demo now provides the HR-only filtered endpoint and browser panel for audit
+events across applications. Application, job, and action filters use bounded
+newest-first cursor pagination. Raw event details are never returned; only an
+allowlist of screening counts and decision labels is summarized. Two isolated
+PostgreSQL integration tests passed for role denial, session revocation,
+filtering, cursor traversal, and detail minimization. A browser-DOM test checks
+filter parameters and page appending. This covers recruitment events only;
+rubric and account audit records remain separate, and the main app is still
+SQLite-backed.
+
 **PostgreSQL Groq review preparation (5 December 2026):** Three integration
 tests passed against the disposable PostgreSQL database. Mocked provider
 responses verified that only typed, de-identified skill indicators are exposed

@@ -629,6 +629,19 @@ The switches may be combined; neither sends data or enables hybrid search until
 the user requests it in the interface. `-Port` selects another loopback port.
 The script restores the process environment when the server exits.
 
+## HR recruitment audit timeline
+
+HR can inspect the cross-application recruitment audit through `GET
+/api/audit/timeline`. Optional filters are `application_id`, `job_id`, and
+`action`; pages use `before` and `limit` (1–100) for newest-first keyset
+pagination. The PostgreSQL demo exposes the same view in its HR audit panel.
+The response contains event identifiers, application/job identifiers, actor,
+action, timestamp, and a bounded allowlist of summary fields for screening and
+decisions. It never returns the raw audit `details`, free-text notes, or résumé
+excerpts. Rubric, account-administration, and knowledge-document audit data
+remain separate. Candidate and employee access is denied, and the active HR
+session is rechecked while reading the timeline.
+
 ## Experimental HR rubric API
 
 HR can explicitly share the current reviewed score range and an HR-written

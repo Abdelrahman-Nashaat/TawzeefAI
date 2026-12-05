@@ -11,6 +11,9 @@ let jobRevision = null;
 let conversationId = null;
 let conversationGeneration = 0;
 let pdfReview = null;
+let auditTimelineCursor = null;
+let auditTimelineGeneration = 0;
+let auditTimelineFilters = '';
 class StaleSession extends Error {}
 function ensureCurrent(generation) { if (generation !== sessionGeneration) throw new StaleSession(); }
 
@@ -1760,6 +1763,42 @@ async function loadAdminAudit() {
   $('admin-audit').replaceChildren(...(rows.length ? rows : [element('p', 'No account changes recorded.')]));
 }
 
+async function loadRecruitmentAudit(append = false) {
+  const generation = sessionGeneration;
+  const view = append ? auditTimelineGeneration : ++auditTimelineGeneration;
+  const query = new URLSearchParams();
+  for (const [key, id] of [['application_id', 'audit-application-filter'],
+    ['job_id', 'audit-job-filter'], ['action', 'audit-action-filter']]) {
+    const value = $(id).value.trim();
+    if (value) query.set(key, value);
+  }
+  const filterKey = query.toString();
+  if (append && filterKey !== auditTimelineFilters) return loadRecruitmentAudit(false);
+  if (append && auditTimelineCursor !== null) query.set('before', String(auditTimelineCursor));
+  const panel = $('audit-timeline');
+  if (!append) {
+    auditTimelineFilters = filterKey; auditTimelineCursor = null;
+    $('more-audit-timeline').hidden = true;
+    panel.replaceChildren(element('p', 'Loading audit timeline…'));
+  }
+  const result = await api(`/api/audit/timeline?${query.toString()}`);
+  ensureCurrent(generation);
+  if (view !== auditTimelineGeneration) return;
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const events = (result.events || []).map((item) => {
+    const row = element('article');
+    row.append(element('p', translate(`#${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id} · job ${item.job_id} · actor ${item.actor_id}`)));
+    if (item.summary && Object.keys(item.summary).length) {
+      row.append(element('p', translate(`Allowlisted summary: ${JSON.stringify(item.summary)}`)));
+    }
+    return row;
+  });
+  if (append) panel.append(...events); else panel.replaceChildren(...events);
+  if (!append && !events.length) panel.append(element('p', 'No matching audit events.'));
+  auditTimelineCursor = result.next_before;
+  $('more-audit-timeline').hidden = auditTimelineCursor === null;
+}
+
 async function openWorkspace(account) {
   const generation = sessionGeneration;
   user = account;
@@ -1776,6 +1815,7 @@ async function openWorkspace(account) {
   $("hr-evaluation").hidden = user.role !== "hr";
   $("submission-notices-panel").hidden = user.role !== "hr";
   $("withdrawal-notices-panel").hidden = user.role !== "hr";
+  $("hr-audit-panel").hidden = user.role !== "hr";
   $("hr-jobs").hidden = !canManageContent;
   $("knowledge-add").hidden = !canManageContent;
   $("knowledge-pdf").hidden = !canManageContent;
@@ -2130,6 +2170,8 @@ $("load-submissions").addEventListener("click", () => action($("load-submissions
 $("more-submissions").addEventListener("click", () => action($("more-submissions"), () => loadSubmissionNotices(true)));
 $("load-withdrawals").addEventListener("click", () => action($("load-withdrawals"), () => loadWithdrawalNotices()));
 $("more-withdrawals").addEventListener("click", () => action($("more-withdrawals"), () => loadWithdrawalNotices(true)));
+$("load-audit-timeline").addEventListener("click", () => action($("load-audit-timeline"), () => loadRecruitmentAudit(false)));
+$("more-audit-timeline").addEventListener("click", () => action($("more-audit-timeline"), () => loadRecruitmentAudit(true)));
 $("new-hr-job").addEventListener("click", () => {
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
 });

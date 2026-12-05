@@ -8,7 +8,67 @@ from fastapi import Depends, HTTPException, Query, Request
 from app.auth import User
 
 
+def _summary(action: str, details: str) -> dict:
+    """Expose only allowlisted, bounded fields from recruitment audit records."""
+    try:
+        data = json.loads(details)
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    if action == 'decision':
+        decision = data.get('decision')
+        return {'decision': decision} if decision in ('advance', 'reject', 'hire') else {}
+    if action != 'screened':
+        return {}
+    result = {}
+    if data.get('method') == 'keyword_mentions_v1':
+        result['method'] = 'keyword_mentions_v1'
+    if data.get('evidence_status') in ('limited', 'insufficient'):
+        result['evidence_status'] = data['evidence_status']
+    for key in ('score', 'required_mentioned', 'required_total', 'preferred_mentioned', 'preferred_total'):
+        value = data.get(key)
+        maximum = 100 if key == 'score' else 10_000
+        if type(value) is int and 0 <= value <= maximum:
+            result[key] = value
+    return result
+
+
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/audit/timeline')
+    def audit_timeline(request: Request, user: Annotated[User, Depends(authenticate)],
+                       limit: int = Query(default=20, ge=1, le=100),
+                       before: int | None = Query(default=None, ge=1, le=9223372036854775807),
+                       application_id: int | None = Query(default=None, ge=1),
+                       job_id: str | None = Query(default=None, min_length=1, max_length=128),
+                       action: str | None = Query(default=None, min_length=1, max_length=100)):
+        """Read filtered recruitment audit metadata, never free-text details."""
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            rows = db.execute('''SELECT e.id,e.application_id,a.job_id,e.actor_id,e.action,
+                    e.details,e.created_at
+                FROM audit_events e JOIN applications a ON a.id=e.application_id
+                WHERE (%s::bigint IS NULL OR e.id < %s)
+                  AND (%s::bigint IS NULL OR e.application_id = %s)
+                  AND (%s::text IS NULL OR a.job_id = %s)
+                  AND (%s::text IS NULL OR e.action = %s)
+                ORDER BY e.id DESC LIMIT %s''',
+                (before, before, application_id, application_id, job_id, job_id,
+                 action, action, limit + 1)).fetchall()
+            more = len(rows) > limit
+            events = [
+                {key: row[key] for key in
+                 ('id', 'application_id', 'job_id', 'actor_id', 'action', 'created_at')}
+                | {'summary': _summary(row['action'], row['details'])}
+                for row in rows[:limit]
+            ]
+            authorize_locked(db, request, user, 'hr')
+            return {'events': events,
+                    'next_before': rows[limit - 1]['id'] if more else None,
+                    'notice': 'Recruitment audit events only. Free-text notes and résumé excerpts are excluded; '
+                              'other audit categories have separate records.'}
+
     @app.get('/api/applications/{application_id}/screening-history')
     def screening_history(application_id: int, request: Request,
                           user: Annotated[User, Depends(authenticate)],
