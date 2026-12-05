@@ -55,12 +55,21 @@ def source(tmp_path, monkeypatch):
         db.execute('INSERT INTO provisional_job_revisions(job_id,revision) VALUES (?,?)',
                    ('job-backend-python', 1))
         db.execute('INSERT INTO provisional_application_revisions(application_id,revision) VALUES (?,?)', (app, 1))
-        db.execute('''INSERT INTO provisional_snapshots(application_id,job_id,job_revision,assignment_revision,
+        snapshot_id = db.execute('''INSERT INTO provisional_snapshots(application_id,job_id,job_revision,assignment_revision,
             source_context,source_revision,mask_revision,source_review_status,automatic_masked,additional_masked,
             score,required_mentioned,required_total,snapshot_kind,created_by)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (app, 'job-backend-python', 1, 1, '{"source":"synthetic"}', 1, 1, 'reviewed',
-             0, 0, 42, 2, 3, 'scored', hr))
+             0, 0, 42, 2, 3, 'scored', hr)).lastrowid
+        db.execute('INSERT INTO auto_provisional_backfill(singleton,after_id) VALUES (1,0) '
+                   'ON CONFLICT(singleton) DO UPDATE SET after_id=excluded.after_id')
+        db.execute('''INSERT INTO auto_provisional_jobs(snapshot_id,state,attempts,lease_token,lease_until,
+            job_id,job_revision,assignment_revision,source_revision,mask_revision,source_review_status,
+            automatic_masked,additional_masked,score,required_mentioned,required_total,completed_at)
+            VALUES (?,? ,2,'synthetic-lease',123456.5,'job-backend-python',1,1,1,1,'reviewed',0,0,42,2,3,
+                    'synthetic-time')''', (snapshot_id, 'done'))
+        db.execute('INSERT INTO auto_provisional_workers(worker_id,last_heartbeat) VALUES (?,?)',
+                   ('synthetic-worker-1', 123456.5))
         db.execute('INSERT INTO provisional_thresholds(job_id,threshold,version) VALUES (?,?,?)',
                    ('job-backend-python', 60, 1))
         db.execute('INSERT INTO provisional_threshold_history(job_id,threshold,version,actor_id) VALUES (?,?,?,?)',

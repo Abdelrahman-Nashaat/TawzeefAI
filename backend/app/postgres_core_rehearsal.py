@@ -7,6 +7,7 @@ tables contain password hashes and résumé text; use synthetic data only.
 
 import argparse
 import json
+import math
 import os
 import re
 import sqlite3
@@ -58,6 +59,12 @@ LIFECYCLE_COLUMNS = {
                               'source_context', 'source_revision', 'mask_revision', 'source_review_status',
                               'automatic_masked', 'additional_masked', 'score', 'required_mentioned',
                               'required_total', 'snapshot_kind', 'created_by', 'created_at'),
+    'auto_provisional_backfill': ('singleton', 'after_id'),
+    'auto_provisional_jobs': ('snapshot_id', 'state', 'attempts', 'lease_token', 'lease_until', 'job_id',
+                               'job_revision', 'assignment_revision', 'source_revision', 'mask_revision',
+                               'source_review_status', 'automatic_masked', 'additional_masked', 'score',
+                               'required_mentioned', 'required_total', 'completed_at'),
+    'auto_provisional_workers': ('worker_id', 'last_heartbeat'),
     'provisional_thresholds': ('job_id', 'threshold', 'version'),
     'provisional_threshold_history': ('id', 'job_id', 'threshold', 'version', 'actor_id', 'created_at'),
     'resume_mask_state': ('application_id', 'source_revision', 'mask_revision'),
@@ -93,6 +100,8 @@ LIFECYCLE_KEYS = {
     'hr_notification_reads': ('notification_id', 'actor_id'), 'slot_audit_events': ('id',),
     'screening_history': ('audit_event_id',), 'provisional_job_revisions': ('job_id',),
     'provisional_application_revisions': ('application_id',), 'provisional_snapshots': ('id',),
+    'auto_provisional_backfill': ('singleton',), 'auto_provisional_jobs': ('snapshot_id',),
+    'auto_provisional_workers': ('worker_id',),
     'provisional_thresholds': ('job_id',), 'provisional_threshold_history': ('id',),
     'resume_mask_state': ('application_id',), 'resume_masks': ('application_id', 'revision'),
     'resume_mask_prior_scores': ('application_id', 'mask_revision'), 'resume_field_reviews': ('id',),
@@ -119,6 +128,11 @@ LIFECYCLE_INTEGERS = {
                               'source_revision', 'mask_revision', 'automatic_masked',
                               'additional_masked', 'score', 'required_mentioned',
                               'required_total', 'created_by'},
+    'auto_provisional_backfill': {'singleton', 'after_id'},
+    'auto_provisional_jobs': {'snapshot_id', 'attempts', 'job_revision', 'assignment_revision',
+                              'source_revision', 'mask_revision', 'automatic_masked',
+                              'additional_masked', 'score', 'required_mentioned', 'required_total'},
+    'auto_provisional_workers': set(),
     'provisional_thresholds': {'threshold', 'version'},
     'provisional_threshold_history': {'id', 'threshold', 'version', 'actor_id'},
     'resume_mask_state': {'application_id', 'source_revision', 'mask_revision'},
@@ -142,11 +156,19 @@ LIFECYCLE_INTEGERS = {
     'job_audit_events': {'id', 'actor_id'},
     'recruitment_workflows': {'application_id'},
 }
+LIFECYCLE_REALS = {
+    'auto_provisional_jobs': {'lease_until'},
+    'auto_provisional_workers': {'last_heartbeat'},
+}
 LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id', 'target_candidate_id'},
                       'job_offers': {'responded_at', 'recipient_id'},
                       'provisional_snapshots': {'source_context', 'source_revision', 'mask_revision',
                                                 'automatic_masked', 'additional_masked', 'score',
                                                 'required_mentioned', 'required_total'},
+                      'auto_provisional_jobs': {'lease_token', 'lease_until', 'job_id', 'job_revision',
+                                                'assignment_revision', 'source_revision', 'mask_revision',
+                                                'source_review_status', 'automatic_masked', 'additional_masked',
+                                                'score', 'required_mentioned', 'required_total', 'completed_at'},
                       'resume_field_reviews': {'source_context'}}
 LIFECYCLE_NULLABLE.update({
     'rubric_assessments': {'criteria_fingerprint', 'source_fingerprint', 'source_context'},
@@ -179,6 +201,18 @@ _LIFECYCLE_DDL = (
         required_total bigint, snapshot_kind text NOT NULL CHECK (snapshot_kind IN ('pending','scored')),
         created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)""",
     'CREATE INDEX provisional_snapshot_application ON provisional_snapshots(application_id,id)',
+    '''CREATE TABLE auto_provisional_backfill (
+        singleton smallint PRIMARY KEY CHECK (singleton = 1), after_id bigint NOT NULL)''',
+    '''CREATE TABLE auto_provisional_jobs (
+        snapshot_id bigint PRIMARY KEY REFERENCES provisional_snapshots(id),
+        state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','running','manual','done','superseded','failed')),
+        attempts bigint NOT NULL DEFAULT 0, lease_token text, lease_until double precision,
+        job_id text, job_revision bigint, assignment_revision bigint, source_revision bigint,
+        mask_revision bigint, source_review_status text, automatic_masked bigint, additional_masked bigint,
+        score bigint, required_mentioned bigint, required_total bigint, completed_at text)''',
+    'CREATE INDEX auto_provisional_state ON auto_provisional_jobs(state,snapshot_id)',
+    '''CREATE TABLE auto_provisional_workers (
+        worker_id text PRIMARY KEY, last_heartbeat double precision NOT NULL)''',
     'CREATE TABLE provisional_thresholds (job_id text PRIMARY KEY REFERENCES jobs(id), threshold bigint NOT NULL CHECK (threshold BETWEEN 0 AND 100), version bigint NOT NULL CHECK (version > 0))',
     'CREATE TABLE provisional_threshold_history (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), threshold bigint NOT NULL, version bigint NOT NULL, actor_id bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)',
     'CREATE TABLE resume_mask_state (application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE, source_revision bigint NOT NULL DEFAULT 0 CHECK (source_revision >= 0), mask_revision bigint NOT NULL DEFAULT 0 CHECK (mask_revision >= 0))',
@@ -415,7 +449,12 @@ def _validate_lifecycle_schema(db):
         keys = LIFECYCLE_KEYS[table]
         for row in actual:
             name = row[1]
-            expected_type = 'INTEGER' if name in LIFECYCLE_INTEGERS[table] else 'TEXT'
+            if name in LIFECYCLE_REALS.get(table, set()):
+                expected_type = 'REAL'
+            elif name in LIFECYCLE_INTEGERS[table]:
+                expected_type = 'INTEGER'
+            else:
+                expected_type = 'TEXT'
             expected_pk = keys.index(name) + 1 if name in keys else 0
             nullable = name in LIFECYCLE_NULLABLE.get(table, set())
             expected_not_null = int(not nullable and (not expected_pk or len(keys) > 1))
@@ -431,6 +470,9 @@ def _validate_lifecycle_row(table, row):
         elif name in LIFECYCLE_INTEGERS[table]:
             if type(value) is not int:
                 raise ValueError(f'Invalid integer in {table}.{name}; no data copied')
+        elif name in LIFECYCLE_REALS.get(table, set()):
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError(f'Invalid real number in {table}.{name}; no data copied')
         elif not isinstance(value, str) or '\x00' in value:
             raise ValueError(f'Unsupported text in {table}.{name}; no data copied')
 
