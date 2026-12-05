@@ -47,6 +47,22 @@ dropped after the run. Repository-wide Ruff, lock consistency, and whitespace
 checks also passed. Automated synthetic tests do not close independent review,
 timing, parity, or release-readiness gates.
 
+**Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
+schema completed the English employee retrieval, two candidate submissions,
+HR mask and provisional screening, evidence-linked assessments and feedback,
+comparison, one HR advancement, local interview booking, dashboard review, and
+candidate denial of an HR-only mask endpoint (403). The dashboard showed two
+applications and two screening events; candidate 1 booked successfully (201).
+The rubric ranges overlapped, so the comparison reported their order as
+indeterminate. A rejected unsupported `missing` judgment (422) was corrected
+to `unknown`. The counterfactual diagnostic reported 4/4 unreviewed screens
+blocked and equal post-mask indicators in 4/4 synthetic identity pairs. The
+automated rehearsal took 12m47s, beyond the seven-minute target; this is not a
+human-presenter timing result. The handbook was imported as 15 page-level
+segments without explicit heading selection, so that preparation step remains
+unverified. No provider, email, or external Calendar event was used. These
+synthetic results do not establish hiring quality, fairness, or anonymity.
+
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
 dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
