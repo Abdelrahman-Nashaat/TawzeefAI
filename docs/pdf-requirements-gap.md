@@ -83,9 +83,11 @@ scores, and HR notes; saved answers recalculate when read. Owner isolation,
 role denial, strict request validation, and stage changes passed a focused
 PostgreSQL integration set. The combined conversation/workflow regression run
 passed 27 tests with one integration-only test skipped. Ruff, Python
-compilation, JavaScript syntax, and whitespace checks passed. This feature
-closes one behavior gap only and does not close the broader PostgreSQL parity
-or cutover requirement.
+compilation, JavaScript syntax, and whitespace checks passed. The PostgreSQL
+demo conversation UI mock also passed after covering role gating, the owned
+application list, status request payload, and current-stage rendering. This
+feature closes one behavior gap only and does not close the broader PostgreSQL
+parity or cutover requirement.
 
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
