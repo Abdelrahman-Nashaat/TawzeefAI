@@ -142,6 +142,14 @@ filter parameters and page appending. This covers recruitment events only;
 rubric and account audit records remain separate, and the main app is still
 SQLite-backed.
 
+**PostgreSQL managed-job route compatibility (5 December 2026):** The
+experimental HR app now serves managed-job listing at the SQLite-compatible
+`GET /api/jobs/managed` path as well as its existing `GET /api/hr/jobs` path.
+Both are the same HR/content-manager-authorized handler. Six integration tests
+passed against isolated PostgreSQL schemas; they verify candidate denial and
+identical HR results from both paths. This verifies the listing alias only;
+job creation/editing contracts and the primary-store cutover remain open.
+
 **PostgreSQL Groq review preparation (5 December 2026):** Three integration
 tests passed against the disposable PostgreSQL database. Mocked provider
 responses verified that only typed, de-identified skill indicators are exposed

@@ -61,6 +61,7 @@ def values(job):
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/jobs/managed')
     @app.get('/api/hr/jobs')
     def list_hr_jobs(request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:

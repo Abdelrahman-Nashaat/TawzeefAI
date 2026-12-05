@@ -23,9 +23,11 @@ def test_create_edit_and_preserve_review_basis_after_application(mode):  # noqa:
         job = payload()
         assert candidate.post('/api/hr/jobs', json=job).status_code == 403
         assert candidate.get('/api/hr/jobs').status_code == 403
+        assert candidate.get('/api/jobs/managed').status_code == 403
         response = hr.post('/api/hr/jobs', json=job)
         assert response.status_code == 201, response.text
         old = response.json()['revision']
+        assert hr.get('/api/jobs/managed').json() == hr.get('/api/hr/jobs').json()
         rubric_url = '/api/hr/jobs/synthetic-analyst/rubric/criteria'
         criteria = hr.get(rubric_url).json()
         assert {(item['category'], item['label']) for item in criteria} == {

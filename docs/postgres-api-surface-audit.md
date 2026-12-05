@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 121 PostgreSQL-demo
-operations. Sixty-nine operation pairs have the same method and path; 52 SQLite
+The current source returns 121 SQLite operations and 122 PostgreSQL-demo
+operations. Seventy operation pairs have the same method and path; 51 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -36,7 +36,12 @@ to hidden details. It also now exposes the HR-only `GET /api/dashboard` summary
 and `GET /api/dashboard/screenings/daily` time series with repeatable-read
 snapshots and current-session reauthorization. Some remaining differences are
 intentional renames: for example, SQLite job creation is `POST /api/jobs`,
-while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`.
+while the PostgreSQL demo creates jobs at `POST /api/hr/jobs`. HR-managed job
+listing also supports the SQLite-compatible `GET /api/jobs/managed` path; both
+paths use the same HR/content-manager authorization, response and revision
+calculation. Six integration tests passed against isolated PostgreSQL schemas,
+including candidate denial and equality of the two HR listing responses. This
+verifies the listing alias only, not job create/edit contract parity.
 
 The PostgreSQL demo also exposes the matching HR-only `POST
 /api/agent/{application_id}/review` operation. It uses bounded, read-only Groq
