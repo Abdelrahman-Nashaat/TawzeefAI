@@ -236,6 +236,20 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         slot = db.execute("""INSERT INTO interview_slots(start_at,end_at,interviewer,interviewer_key,created_by,interview_id,target_application_id,target_candidate_id)
             VALUES ('2026-01-01T09:00:00Z','2026-01-01T10:00:00Z','Fictional','fictional',?,?,?,?)""", (hr, interview, app_id, candidate)).lastrowid
         db.execute("INSERT INTO slot_audit_events(slot_id,actor_id,action) VALUES (?,?,'booked')", (slot, hr))
+        booking = db.execute('INSERT INTO candidate_interview_bookings(interview_id,candidate_id) VALUES (?,?)',
+                             (interview, candidate)).lastrowid
+        db.execute('INSERT INTO candidate_interview_booking_reads(booking_id,actor_id) VALUES (?,?)',
+                   (booking, hr))
+        cancellation = db.execute(
+            'INSERT INTO candidate_interview_cancellations(interview_id,candidate_id) VALUES (?,?)',
+            (interview, candidate),
+        ).lastrowid
+        db.execute('INSERT INTO candidate_interview_cancellation_reads(cancellation_id,actor_id) VALUES (?,?)',
+                   (cancellation, hr))
+        db.execute('INSERT INTO hr_interview_cancellations(interview_id,candidate_id) VALUES (?,?)',
+                   (interview, candidate))
+        db.execute("INSERT INTO slot_batches(id,created_by,payload,fingerprint,status) "
+                   "VALUES ('synthetic-slot-batch',?,'{}','synthetic-fingerprint','pending')", (hr,))
         db.execute("INSERT INTO job_offers(application_id,recipient_id,details,status,created_by) VALUES (?,?,'Fictional offer','accepted',?)", (app_id, candidate, hr))
         notification = db.execute("INSERT INTO hr_notifications(application_id,submitted_job_id) VALUES (?,'job-backend-python')", (app_id,)).lastrowid
         db.execute('INSERT INTO hr_notification_reads(notification_id,actor_id) VALUES (?,?)', (notification, hr))
@@ -303,6 +317,19 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
                        (application_id, 'S', hr_id, 'synthetic-time'))
     assert connection.execute(publication, (application_id,)).fetchone() is None
     assert connection.execute(rubric_revision, (application_id,)).fetchone()[0] == 6
+    candidate_id = connection.execute(sql.SQL("SELECT id FROM {}.users WHERE username='candidate'").format(
+        sql.Identifier(schema))).fetchone()[0]
+    hr_id = connection.execute(sql.SQL("SELECT id FROM {}.users WHERE username='hr'").format(
+        sql.Identifier(schema))).fetchone()[0]
+    new_interview_id = connection.execute(sql.SQL('''INSERT INTO {}.interviews
+        (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,status,created_by,created_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
+        (application_id, candidate_id, 'start', 'end', 'Synthetic', 'synthetic', 'scheduled', hr_id,
+         'synthetic-time')).fetchone()[0]
+    booking_id = connection.execute(sql.SQL('''INSERT INTO {}.candidate_interview_bookings
+        (interview_id,candidate_id,created_at) VALUES (%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
+        (new_interview_id, candidate_id, 'synthetic-time')).fetchone()[0]
+    assert new_interview_id > 1 and booking_id > 1
     conversation_id = connection.execute(sql.SQL('SELECT id FROM {}.conversations LIMIT 1').format(sql.Identifier(schema))).fetchone()[0]
     message_id = connection.execute(sql.SQL('''INSERT INTO {}.conversation_messages
         (conversation_id,question,answer,sources_json,mode,created_at,context_role)

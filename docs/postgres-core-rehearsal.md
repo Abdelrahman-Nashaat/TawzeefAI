@@ -4,14 +4,15 @@ This offline rehearsal copies and verifies five core tables by default: `users`,
 `sessions`, `jobs`, `applications`, and `audit_events`. Active session token
 hashes and expiry values are copied with their user foreign keys and expiry
 index. The optional `--include-lifecycle` flag also copies interview, offer,
-and notification lifecycle data, screening history, provisional screening
-snapshots and their job/application revisions, and screening thresholds with
-their history. It also copies résumé mask revisions, prior scores, and field
-reviews. It copies rubric criteria, evidence, assessments, publication state,
+notification, candidate booking/cancellation, and slot-batch state, screening
+history, provisional screening snapshots and their job/application revisions,
+and screening thresholds with their history. It also copies résumé mask
+revisions, prior scores, and field reviews. It copies rubric criteria, evidence,
+assessments, publication state,
 audit records, and triage thresholds, and installs the résumé-source and
 publication-invalidation triggers. It copies persisted conversation threads
 and turns, knowledge documents and settings, job audit events, recruitment
-workflow state, and automatic-screening backfill and worker-lease state, then
+workflow state, automatic-screening backfill and worker-lease state, then
 resets copied identity sequences before enabling triggers.
 The application continues to use SQLite; neither option produces a complete
 migration or operational database. Admin capabilities, provider delivery
