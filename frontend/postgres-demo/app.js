@@ -115,11 +115,11 @@ async function loadRubricTriage(target, jobId) {
   }
 }
 
-async function loadProvisionalQueue(target, jobId) {
+async function loadProvisionalQueue(target, jobId, after = 0, previousItems = []) {
   const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
   target.replaceChildren(element("p", translate("Loading provisional screening queue…")));
   try {
-    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-queue`);
+    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-queue?after=${encodeURIComponent(after)}`);
     if (!target.isConnected) return;
     if (!data || !Array.isArray(data.items) || !Number.isSafeInteger(data.version)) {
       throw new Error(translate("Could not read the provisional screening queue."));
@@ -146,7 +146,7 @@ async function loadProvisionalQueue(target, jobId) {
     };
     const rank = {priority_review: 0, not_screened: 1, review_record_invalid: 2,
       threshold_not_configured: 3, needs_review: 4, finalized: 5};
-    const items = [...data.items].sort((a, b) =>
+    const items = [...previousItems, ...data.items].sort((a, b) =>
       (rank[a.recommendation] ?? 6) - (rank[b.recommendation] ?? 6)
       || (b.score ?? -1) - (a.score ?? -1));
     for (const item of items) {
@@ -175,8 +175,17 @@ async function loadProvisionalQueue(target, jobId) {
         if (!isStale(error) && target.isConnected) message.textContent = error.message;
       } finally { save.disabled = false; threshold.disabled = false; }
     });
-    target.replaceChildren(element("h4", translate("Provisional keyword screening")),
-      element("p", translate(data.notice)), message, form, listing);
+    const content = [element("h4", translate("Provisional keyword screening")),
+      element("p", translate(data.notice)), message, form, listing];
+    if (data.next_after !== null && data.next_after !== undefined) {
+      const more = button(translate("Load more applications"), async () => {
+        more.disabled = true;
+        try { await loadProvisionalQueue(target, jobId, data.next_after, items); }
+        finally { more.disabled = false; }
+      });
+      content.push(more);
+    }
+    target.replaceChildren(...content);
   } catch (error) {
       if (!isStale(error) && target.isConnected) target.replaceChildren(element("p", translate(error.message)));
   }

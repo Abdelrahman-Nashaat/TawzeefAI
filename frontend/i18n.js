@@ -1101,6 +1101,7 @@
     "اختر أحد طلباتك.": "Select one of your applications.",
     "مراجعة أولويات الطلبات": "Review application priorities",
     "مراجعة فحص الكلمات الأولي": "Review provisional keyword screening",
+    "تحميل طلبات إضافية": "Load more applications",
     "جارٍ تحميل قائمة الفحص الأولي...": "Loading provisional screening queue…",
     "تعذر قراءة قائمة الفحص الأولي.": "Could not read the provisional screening queue.",
     "حد أولوية مراجعة الكلمات (0–100)": "Keyword-review threshold (0–100)",

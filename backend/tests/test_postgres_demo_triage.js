@@ -25,6 +25,7 @@ let thresholdRequest;
 let triageReads=0;
 let provisionalReads=0;
 let provisionalThresholdRequest;
+const provisionalQueries=[];
 const fetch=async(path,options={})=>{
   if(path==='/api/auth/me')return response({},401);
   if(path==='/api/admin/access')return response({is_admin:false});
@@ -33,11 +34,14 @@ const fetch=async(path,options={})=>{
   if(path.includes('interview-cancellations'))return response({items:[],next_before:null});
   if(path==='/api/hr/jobs')return response([{id:'job-1',title:'Synthetic role',revision:1,
     required_skills:[],preferred_skills:[],responsibilities:[]}]);
-  if(path==='/api/jobs/job-1/provisional-queue'){
+  if(path.startsWith('/api/jobs/job-1/provisional-queue')){
     provisionalReads++;
-    return response({threshold:provisionalReads>1?50:null,version:provisionalReads>1?1:0,
+    provisionalQueries.push(path);
+    const secondPage=path.endsWith('after=3');
+    const applicationId=secondPage?4:3;
+    return response({threshold:provisionalReads>2?50:null,version:provisionalReads>2?1:0,
       notice:'Local keyword-mention scores are provisional evidence only, not verified ability or a hiring decision. All applications require human review; none is rejected automatically.',
-      items:[{application_id:3,application_status:'submitted',score:60,required_mentioned:3,required_total:5,recommendation:'priority_review'}],next_after:null});
+      items:[{application_id:applicationId,application_status:'submitted',score:60,required_mentioned:3,required_total:5,recommendation:'priority_review'}],next_after:secondPage?null:3});
   }
   if(path==='/api/jobs/job-1/provisional-threshold'&&options.method==='PUT'){
     provisionalThresholdRequest=JSON.parse(options.body); return response({threshold:provisionalThresholdRequest.threshold,version:1});
@@ -88,10 +92,18 @@ async function run(){
   assert(nodes.some(node=>node.textContent.includes('Keyword mentions: 60% (3/5 required skills)')));
   const provisionalPanel=nodes.find(node=>node.tag==='div'&&node.children.some(child=>child.tag==='h4'&&child.textContent==='Provisional keyword screening'));
   assert(provisionalPanel,'provisional panel should render for the selected job');
-  const provisionalForm=provisionalPanel.children.find(child=>child.tag==='form');
+  const more=nodes.find(node=>node.textContent==='Load more applications');
+  assert(more,'paginated queues should expose a load-more control');
+  more.listeners.click(); await tick(); await tick();
+  nodes=descend(ids.get('hr-job-list'));
+  assert(nodes.some(node=>node.textContent==='Application #3'));
+  assert(nodes.some(node=>node.textContent==='Application #4'));
+  assert.equal(provisionalQueries[1],'/api/jobs/job-1/provisional-queue?after=3');
+  const refreshedPanel=nodes.find(node=>node.tag==='div'&&node.children.some(child=>child.tag==='h4'&&child.textContent==='Provisional keyword screening'));
+  const provisionalForm=refreshedPanel.children.find(child=>child.tag==='form');
   provisionalForm.children[0].children[0].value='50';
   provisionalForm.listeners.submit({preventDefault(){}}); await tick(); await tick();
   assert.deepEqual(provisionalThresholdRequest,{threshold:50,expected_version:0});
-  assert.equal(provisionalReads,2);
+  assert.equal(provisionalReads,3);
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
