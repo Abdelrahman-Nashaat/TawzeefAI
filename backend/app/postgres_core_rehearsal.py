@@ -20,18 +20,20 @@ SCHEMA_PREFIX = 'tawzeef_rehearsal_'
 _SCHEMA = re.compile(r'^tawzeef_rehearsal_[a-z0-9_]{1,36}$')
 TABLE_COLUMNS = {
     'users': ('id', 'username', 'display_name', 'role', 'password_hash', 'active'),
+    'sessions': ('token_hash', 'user_id', 'expires_at'),
     'jobs': ('id', 'title', 'location', 'required_skills', 'preferred_skills', 'responsibilities'),
     'applications': ('id', 'candidate_id', 'job_id', 'filename', 'resume_text', 'status',
                      'created_at', 'updated_at', 'score_json', 'extraction_json'),
     'audit_events': ('id', 'application_id', 'actor_id', 'action', 'details', 'created_at'),
 }
 INTEGER_COLUMNS = {
-    'users': {'id', 'active'}, 'jobs': set(),
+    'users': {'id', 'active'}, 'sessions': {'user_id', 'expires_at'}, 'jobs': set(),
     'applications': {'id', 'candidate_id'}, 'audit_events': {'id', 'application_id', 'actor_id'},
 }
 NULLABLE_COLUMNS = {'applications': {'score_json', 'extraction_json'}}
-_PRIMARY_KEYS = {'users': 'id', 'jobs': 'id', 'applications': 'id', 'audit_events': 'id'}
-# This optional extension deliberately excludes sessions and all other tables.
+_PRIMARY_KEYS = {'users': 'id', 'sessions': 'token_hash', 'jobs': 'id',
+                 'applications': 'id', 'audit_events': 'id'}
+# This optional extension copies selected lifecycle tables only.
 LIFECYCLE_COLUMNS = {
     'interviews': ('id', 'application_id', 'candidate_id', 'start_at', 'end_at', 'interviewer', 'interviewer_key', 'status', 'created_by', 'created_at'),
     'interview_completions': ('interview_id', 'recorded_by', 'recorded_at'),
@@ -76,6 +78,10 @@ _DDL = (
         id bigint PRIMARY KEY, username text NOT NULL UNIQUE, display_name text NOT NULL,
         role text NOT NULL CHECK (role IN ('candidate','employee','hr')),
         password_hash text NOT NULL, active smallint NOT NULL CHECK (active IN (0,1)))''',
+    '''CREATE TABLE sessions (
+        token_hash text PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at bigint NOT NULL)''',
+    'CREATE INDEX sessions_expiry ON sessions(expires_at)',
     '''CREATE TABLE jobs (
         id text PRIMARY KEY, title text NOT NULL, location text NOT NULL,
         required_skills text NOT NULL, preferred_skills text NOT NULL, responsibilities text NOT NULL)''',
@@ -132,8 +138,9 @@ def _validate(table, row):
             raise ValueError(f'Unsupported text in {table}.{name}; no data copied')
 
 
-def _verify_rows(source_db, connection, table, columns, keys=('id',)):
+def _verify_rows(source_db, connection, table, columns, keys=None):
     """Compare every stored value without printing source data."""
+    keys = keys or (_PRIMARY_KEYS[table],)
     sqlite_columns = ', '.join(f'"{name}"' for name in columns)
     sqlite_order = ', '.join(f'"{key}"' for key in keys)
     original = source_db.execute(f'SELECT {sqlite_columns} FROM "{table}" ORDER BY {sqlite_order}')
@@ -208,7 +215,7 @@ def rehearse(source, connection, schema, *, include_lifecycle=False):
                     sql.Identifier(table), sql.SQL(', ').join(map(sql.Identifier, columns)),
                     sql.SQL(', ').join(sql.Placeholder() for _ in columns))
                 sqlite_columns = ', '.join(f'"{name}"' for name in columns)
-                keys = LIFECYCLE_KEYS.get(table, ('id',))
+                keys = LIFECYCLE_KEYS[table] if table in LIFECYCLE_KEYS else (_PRIMARY_KEYS[table],)
                 sqlite_order = ', '.join(f'"{key}"' for key in keys)
                 rows = source_db.execute(f'SELECT {sqlite_columns} FROM "{table}" ORDER BY {sqlite_order}')
                 copied = 0

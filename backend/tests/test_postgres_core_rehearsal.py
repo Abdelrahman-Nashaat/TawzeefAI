@@ -40,6 +40,8 @@ def source(tmp_path, monkeypatch):
     with TestClient(create_app(path, seed_demo=True)), connect(path) as db:
         candidate = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
         hr = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
+        db.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)',
+                   ('synthetic-test-only', candidate, 1799999999))
         app = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text,score_json)
             VALUES (?,'job-backend-python','fictional.docx','Skills: Python, SQL','{"score": 42}')''', (candidate,)).lastrowid
         db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (?,?,'submitted','{}')", (app, hr))
@@ -48,8 +50,10 @@ def source(tmp_path, monkeypatch):
 
 def table_rows(connection, schema, table):
     columns = TABLE_COLUMNS[table]
-    query = sql.SQL('SELECT {} FROM {}.{} ORDER BY id').format(
-        sql.SQL(', ').join(map(sql.Identifier, columns)), sql.Identifier(schema), sql.Identifier(table))
+    key = migration._PRIMARY_KEYS[table]
+    query = sql.SQL('SELECT {} FROM {}.{} ORDER BY {}').format(
+        sql.SQL(', ').join(map(sql.Identifier, columns)), sql.Identifier(schema),
+        sql.Identifier(table), sql.Identifier(key))
     return connection.execute(query).fetchall()
 
 
@@ -59,7 +63,8 @@ def test_copy_preserves_values_foreign_keys_and_counts(pg, source):
     with sqlite3.connect(source) as original:
         for table, columns in TABLE_COLUMNS.items():
             names = ', '.join(f'"{name}"' for name in columns)
-            rows = original.execute(f'SELECT {names} FROM "{table}" ORDER BY id').fetchall()
+            key = migration._PRIMARY_KEYS[table]
+            rows = original.execute(f'SELECT {names} FROM "{table}" ORDER BY "{key}"').fetchall()
             assert table_rows(connection, schema, table) == rows
             assert counts[table] == len(rows)
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
@@ -174,7 +179,10 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
                 sql.Identifier(table), sql.SQL(', ').join(map(sql.Identifier, keys)))
             assert connection.execute(query).fetchall() == expected
             assert counts[table] == len(expected) == 1
-    assert connection.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s AND table_name='sessions'", (schema,)).fetchone() is None
+    assert connection.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s AND table_name='sessions'", (schema,)).fetchone()
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        connection.execute(sql.SQL('INSERT INTO {}.sessions VALUES (%s,999999,1)').format(sql.Identifier(schema)),
+                           ('session-token-hash-not-real',))
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         connection.execute(sql.SQL("INSERT INTO {}.interview_completions VALUES (9999,9999,'x')").format(sql.Identifier(schema)))
 

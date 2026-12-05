@@ -1,13 +1,15 @@
 # Experimental PostgreSQL core-data rehearsal
 
-This offline rehearsal copies and verifies four core tables by default: `users`,
-`jobs`, `applications`, and `audit_events`. The optional `--include-lifecycle`
-flag also copies `interviews`, `interview_completions`, `interview_slots`,
-`job_offers`, `hr_notifications`, `hr_notification_reads`, and
-`slot_audit_events`. The application continues to use SQLite; neither option
-produces a complete migration or operational database. Sessions, admin
-capabilities, recruitment reviews, documents, graph checkpoints, and other data
-and behavior remain excluded. Do not use the resulting schema as an operational
+This offline rehearsal copies and verifies five core tables by default: `users`,
+`sessions`, `jobs`, `applications`, and `audit_events`. Active session token
+hashes and expiry values are copied with their user foreign keys and expiry
+index. The optional `--include-lifecycle` flag also copies `interviews`,
+`interview_completions`, `interview_slots`, `job_offers`, `hr_notifications`,
+`hr_notification_reads`, and `slot_audit_events`. The application continues to
+use SQLite; neither option produces a complete migration or operational
+database. Admin capabilities,
+recruitment reviews, documents, graph checkpoints, and other data and behavior
+remain excluded. Do not use the resulting schema as an operational
 database or run this experiment on real candidate or employee data.
 
 The offer recipient column is copied as stored, including nulls for legacy
