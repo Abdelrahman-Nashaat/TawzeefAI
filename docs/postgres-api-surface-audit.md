@@ -96,6 +96,16 @@ records. These are explicit schema mappings only: the rehearsal remains an
 offline synthetic-data exercise, not an application cutover. Matching all 57
 table names does not prove complete schema, query, or transaction parity.
 
+On 5 December 2026, the 10 focused rehearsal tests also ran against the already
+running local PostgreSQL demo service. Each test used a synthetic SQLite source
+and a unique, temporary `tawzeef_rehearsal_test_*` destination schema; the suite
+removed those schemas, and a follow-up catalog check found zero remaining. Both
+local demo readiness endpoints remained healthy. This verifies the rehearsal's
+DDL/copy/rollback behavior against the local PostgreSQL service without copying
+or changing the app's persistent database schema. It still does not migrate
+the existing application database or prove route, transaction, or runtime
+feature parity.
+
 ## Cutover work still required
 
 - Build PostgreSQL schema and migrations for every primary-app table, including
