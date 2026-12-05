@@ -88,6 +88,7 @@
     "حالات استرجاع السياسات التي عثرت على مصدر: ${found} من ${total}.": "Policy retrieval cases found a source: ${found} of ${total}.",
     "حالات السياسات غير المدعومة التي اجتازت الفحص: ${passed} من ${total}.": "Unsupported policy cases passed: ${passed} of ${total}.",
     "حالات تحتاج إلى مراجعة: ${retrieval} استرجاع، ${policy} سياسات، ${ranking} ترتيب.": "Cases needing review: ${retrieval} retrieval, ${policy} policy, ${ranking} ranking.",
+    "تصنيفات اصطناعية أولية لم يراجعها البشر. تطابق الاسترجاع لا يعني صحة الإجابة؛ وأزواج المقارنة لا تمثل قرارات توظيف أو إثباتًا للإنصاف.": "Synthetic draft labels, no human review. Retrieval matches are not answer accuracy; pairs are not hiring decisions or proof of fairness.",
     "البحث في المعرفة": "Knowledge search",
     "ابحث في المستندات التجريبية المتاحة لدورك. النتائج مقتطفات وليست إجابات متحققًا منها.": "Search synthetic documents available to your role. Results are excerpts, not verified answers.",
     "السؤال": "Question",

@@ -46,8 +46,12 @@ focused local API/Streamlit checks passed, along with Ruff and JavaScript
 syntax checks. GitHub Actions run `47509851260` on commit `db3de0e` passed Ruff,
 the full PostgreSQL-backed suite (`1,569 passed, 13 skipped, 2 warnings`), and
 Docker hardening smoke; the PostgreSQL route authorization test ran against
-the disposable integration database. A manual browser check of the new panel
-remains open, as do PostgreSQL-primary migration and independent evaluation.
+the disposable integration database. The PostgreSQL browser panel was then
+checked in English and Arabic: 10/10 ranking pairs, 30/30 policy-source
+retrieval cases, 4/4 unsupported-policy cases, and zero failures were displayed
+with the disclaimer translated in both languages. These are draft synthetic
+labels, not accuracy, fairness, or independent-review evidence. PostgreSQL-
+primary migration and independent evaluation remain open.
 
 The 4 December browser rehearsal is retained as historical evidence: it showed HR mask review, evidence-linked assessments, comparison and advancement, local booking, candidate-owned views, dashboard counts, and a 403 denial. That earlier dashboard contained four retained applications, five screening events, and no valid hire duration.
 

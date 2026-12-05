@@ -34,9 +34,11 @@ capstone evaluation through the authenticated `/api/evaluation/capstone` API.
 It displays aggregate ranking, policy-source retrieval, unsupported-case, and
 failure counts with a notice that draft labels are unreviewed. The API enforces
 HR access. This panel is a diagnostic over fictional data, not a hiring decision,
-answer-accuracy result, fairness assessment, or independent review. The latest
-Streamlit panel passed its focused local AppTest, but the PostgreSQL-backed UI
-path and the timed browser presentation remain pending verification.
+answer-accuracy result, fairness assessment, or independent review. The
+Streamlit panel passed its focused local AppTest. The PostgreSQL browser panel
+was manually checked in English and Arabic and displayed the aggregate results
+and disclaimer in both languages. The timed seven-minute presentation remains
+pending.
 
 For an advanced application, HR can preview and release a private slot using
 explicit UTC-offset times. HR can inspect targeted slots and explicitly withdraw
