@@ -1532,6 +1532,7 @@
     "Candidate or interview details changed while a delivery attempt was in progress. Review the provider result and audit record before further action.": "تغيرت بيانات المرشح أو المقابلة أثناء محاولة الإرسال. راجع نتيجة المزود وسجل التدقيق قبل اتخاذ أي إجراء آخر.",
     "Could not confirm the result. Refresh before retrying.": "تعذر تأكيد النتيجة. حدّث الحالة قبل المحاولة مجددًا.",
     "View workflow status": "عرض حالة سير العمل",
+    "Run next workflow step": "تنفيذ خطوة سير العمل التالية",
     "Loading workflow status...": "جارٍ تحميل حالة سير العمل...",
     "Next step: Screen résumé": "الخطوة التالية: فحص السيرة الذاتية",
     "Next step: Human review": "الخطوة التالية: المراجعة البشرية",

@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 112 PostgreSQL-demo
-operations. Sixty operation pairs have the same method and path; 61 SQLite
+The current source returns 121 SQLite operations and 113 PostgreSQL-demo
+operations. Sixty-one operation pairs have the same method and path; 60 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -50,19 +50,20 @@ GitHub Actions run 47517361008 passed on cb70715 with Ruff, 1,571 backend tests
 (13 skipped, 1 warning), and Docker hardening smoke. These additions improve the rubric slice,
 not PostgreSQL semantic parity or primary-store readiness.
 
-The PostgreSQL demo now also exposes the primary app's HR-only
-`GET /api/workflows/{application_id}` path. It derives the next supervised step
-from the current application, screening, interview, and offer records, and
-rechecks HR authorization before returning. A focused disposable-schema suite
-passed 4 PostgreSQL lifecycle tests, including role denial, missing records,
-and transitions from screening to human review and interview scheduling. Ruff
-passed, and GitHub Actions run 47520363200 passed on ef86d2c with 1,573 tests,
-13 skipped, one warning, and Docker hardening smoke. The route is read-only:
-PostgreSQL does not yet persist workflow checkpoints or implement the primary
-app's `POST /api/workflows/{id}/run`, so this overlap does not establish
-workflow parity. The PostgreSQL HR application card exposes the current next
-step in English and Arabic and states that hiring decisions remain manual; its
-interaction test passed in the mocked DOM harness.
+The PostgreSQL demo now exposes both primary HR workflow paths. `GET
+/api/workflows/{application_id}` derives the next supervised step from current
+application, screening, interview, and offer records. `POST
+/api/workflows/{application_id}/run` persists the step checkpoint and, only at
+the screening step, records a bounded score, screening-history row, and audit
+event in the same transaction. The shared HR mask review is required before
+scoring; an unreviewed mask leaves both score and checkpoint untouched. Later
+steps record progress only and keep HR decisions manual. Both routes recheck HR
+authorization. Five focused lifecycle tests passed against disposable
+PostgreSQL schemas, covering role denial, missing records, the mask gate,
+idempotent screening, and next-step transitions. Ruff and the mocked-DOM HR
+interaction test passed. The HR card exposes both viewing and running the next
+step in English and Arabic. Route overlap still does not establish full
+workflow parity or primary-store readiness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The

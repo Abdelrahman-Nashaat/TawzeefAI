@@ -112,6 +112,106 @@ def score_resume(job: dict, source: dict) -> dict:
     return score_masked_resume(job, source)
 
 
+WORKFLOW_DDL = (
+    '''CREATE TABLE IF NOT EXISTS recruitment_workflows (
+        application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+        last_step text NOT NULL CHECK (last_step IN (
+            'screen','human_review','schedule_interview','await_interview','confirm_interview',
+            'review_interview','prepare_offer','await_offer_response','review_offer',
+            'finalize_hire','complete')),
+        updated_at timestamptz NOT NULL DEFAULT clock_timestamp())''',
+)
+
+
+def _record_postgres_screening(db, application_id: int, actor_id: int) -> dict:
+    """Persist one bounded HR screening in the caller's transaction."""
+    row = db.execute('''SELECT a.*, j.required_skills, j.preferred_skills
+        FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=%s
+        FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+    if row['status'] != 'submitted':
+        raise HTTPException(status_code=409, detail='Application is not awaiting screening')
+    source = postgres_masked_source(db, application_id)
+    if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
+            or len(normalize(source['text'])) > 16000):
+        raise HTTPException(status_code=422, detail='Resume exceeds experimental screening work limit')
+    try:
+        job = {key: json.loads(row[key]) for key in ('required_skills', 'preferred_skills')}
+        if any(not isinstance(value, list) or len(value) > 20
+               or any(not isinstance(skill, str) or len(skill) > 80 for skill in value)
+               for value in job.values()):
+            raise ValueError('Job requirements exceed work limit')
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail='Job requirements invalid or exceed screening work limit') from None
+
+    score = score_resume(job, source)
+    serialized = json.dumps(score, ensure_ascii=False)
+    db.execute('''UPDATE applications SET score_json=%s,
+        updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        WHERE id=%s''', (serialized, application_id))
+    event = db.execute('''INSERT INTO audit_events(application_id,actor_id,action,details)
+        VALUES (%s,%s,'screened',%s) RETURNING id''',
+        (application_id, actor_id, screening_audit_details(score, serialized))).fetchone()
+    db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (%s,%s)',
+               (event['id'], serialized))
+    return score
+
+
+def _postgres_workflow_status(db, application_id: int) -> dict:
+    application = db.execute('''SELECT id,candidate_id,status,score_json FROM applications
+        WHERE id=%s FOR SHARE''', (application_id,)).fetchone()
+    if application is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+
+    interview = db.execute('''SELECT id,start_at,end_at,completed FROM interviews
+        WHERE application_id=%s AND status='scheduled' ORDER BY id DESC LIMIT 1''',
+        (application_id,)).fetchone()
+    offer = db.execute('''SELECT status FROM job_offers WHERE application_id=%s AND recipient_id=%s
+        ORDER BY id DESC LIMIT 1''', (application_id, application['candidate_id'])).fetchone()
+    checkpoint = db.execute('''SELECT last_step,updated_at FROM recruitment_workflows
+        WHERE application_id=%s''', (application_id,)).fetchone()
+    status = application['status']
+    screened = application['score_json'] is not None
+    if status in ('hired', 'rejected', 'withdrawn'):
+        next_step = 'complete'
+    elif status == 'offered':
+        next_step = {'presented': 'await_offer_response', 'accepted': 'finalize_hire'}.get(
+            offer['status'] if offer else None, 'review_offer')
+    elif not screened:
+        next_step = 'screen'
+    elif status == 'submitted':
+        next_step = 'human_review'
+    elif not interview:
+        next_step = 'schedule_interview'
+    elif not interview['completed']:
+        start_at, end_at = interview['start_at'], interview['end_at']
+        if (start_at.tzinfo is None or end_at.tzinfo is None
+                or start_at.utcoffset() is None or end_at.utcoffset() is None):
+            next_step = 'review_interview'
+        else:
+            next_step = 'confirm_interview' if end_at <= datetime.now(UTC) else 'await_interview'
+    elif offer and offer['status'] in ('declined', 'withdrawn'):
+        next_step = 'review_offer'
+    else:
+        next_step = 'prepare_offer'
+
+    return {
+        'application_id': application['id'],
+        'status': status,
+        'screened': screened,
+        'interview': ({**dict(interview), 'completed': bool(interview['completed'])}
+                      if interview else None),
+        'next_step': next_step,
+        'last_step': checkpoint['last_step'] if checkpoint else None,
+        'updated_at': checkpoint['updated_at'] if checkpoint else None,
+        'plan': ['screen', 'human_review', 'schedule_interview', 'await_interview',
+                 'confirm_interview', 'prepare_offer', 'await_offer_response',
+                 'finalize_hire', 'complete'],
+        'mode': 'deterministic-human-supervised',
+    }
+
+
 _DDL = (
     '''CREATE TABLE metadata (version integer NOT NULL, demo_mode boolean NOT NULL)''',
     '''CREATE TABLE users (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -240,6 +340,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                                                 *(json.dumps(job[key], ensure_ascii=False) for key in
                                                   ('required_skills','preferred_skills','responsibilities'))))
                         for statement in SCHEDULING_DDL:
+                            db.execute(statement)
+                        for statement in WORKFLOW_DDL:
                             db.execute(statement)
                         db.execute(SUBMISSION_NOTICE_DDL)
                         db.execute(RUBRIC_DDL)
@@ -773,56 +875,39 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
         with connect() as db:
             db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
             authorize_locked(db, request, user, 'hr')
-            application = db.execute('''SELECT id,candidate_id,status,score_json FROM applications
-                WHERE id=%s FOR SHARE''', (application_id,)).fetchone()
-            if application is None:
-                raise HTTPException(status_code=404, detail='Application not found')
-
-            interview = db.execute('''SELECT id,start_at,end_at,completed FROM interviews
-                WHERE application_id=%s AND status='scheduled' ORDER BY id DESC LIMIT 1''',
-                (application_id,)).fetchone()
-            offer = db.execute('''SELECT status FROM job_offers WHERE application_id=%s AND recipient_id=%s
-                ORDER BY id DESC LIMIT 1''', (application_id, application['candidate_id'])).fetchone()
-            status = application['status']
-            screened = application['score_json'] is not None
-            if status in ('hired', 'rejected', 'withdrawn'):
-                next_step = 'complete'
-            elif status == 'offered':
-                next_step = {'presented': 'await_offer_response', 'accepted': 'finalize_hire'}.get(
-                    offer['status'] if offer else None, 'review_offer')
-            elif not screened:
-                next_step = 'screen'
-            elif status == 'submitted':
-                next_step = 'human_review'
-            elif not interview:
-                next_step = 'schedule_interview'
-            elif not interview['completed']:
-                start_at, end_at = interview['start_at'], interview['end_at']
-                if (start_at.tzinfo is None or end_at.tzinfo is None
-                        or start_at.utcoffset() is None or end_at.utcoffset() is None):
-                    next_step = 'review_interview'
-                else:
-                    next_step = 'confirm_interview' if end_at <= datetime.now(UTC) else 'await_interview'
-            elif offer and offer['status'] in ('declined', 'withdrawn'):
-                next_step = 'review_offer'
-            else:
-                next_step = 'prepare_offer'
-
+            result = _postgres_workflow_status(db, application_id)
             authorize_locked(db, request, user, 'hr')
-            return {
-                'application_id': application['id'],
-                'status': status,
-                'screened': screened,
-                'interview': ({**dict(interview), 'completed': bool(interview['completed'])}
-                              if interview else None),
-                'next_step': next_step,
-                'last_step': None,
-                'updated_at': None,
-                'plan': ['screen', 'human_review', 'schedule_interview', 'await_interview',
-                         'confirm_interview', 'prepare_offer', 'await_offer_response',
-                         'finalize_hire', 'complete'],
-                'mode': 'deterministic-human-supervised',
-            }
+            return result
+
+    @app.post('/api/workflows/{application_id}/run')
+    def run_workflow(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Run the next safe step and persist its checkpoint atomically."""
+        screening_acquired = False
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            locked = db.execute('SELECT id FROM applications WHERE id=%s FOR UPDATE',
+                                (application_id,)).fetchone()
+            if locked is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+            state = _postgres_workflow_status(db, application_id)
+            if state['next_step'] == 'complete':
+                raise HTTPException(status_code=409, detail='Application is already closed')
+            step = state['next_step']
+            try:
+                if step == 'screen':
+                    screening_acquired = _SCREEN_WORKERS.acquire(blocking=False)
+                    if not screening_acquired:
+                        raise HTTPException(status_code=503, detail='Screening is busy; retry later')
+                    _record_postgres_screening(db, application_id, user.id)
+                db.execute('''INSERT INTO recruitment_workflows(application_id,last_step)
+                    VALUES (%s,%s) ON CONFLICT(application_id) DO UPDATE SET
+                    last_step=EXCLUDED.last_step,updated_at=clock_timestamp()''',
+                    (application_id, step))
+                authorize_locked(db, request, user, 'hr')
+                return _postgres_workflow_status(db, application_id)
+            finally:
+                if screening_acquired:
+                    _SCREEN_WORKERS.release()
 
     @app.post('/api/applications/{application_id}/screen')
     def screen(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
@@ -832,33 +917,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
         try:
             with connect() as db:
                 authorize_locked(db, request, user, 'hr')
-                row = db.execute('''SELECT a.*, j.required_skills, j.preferred_skills
-                    FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=%s
-                    FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
-                if row is None:
-                    raise HTTPException(status_code=404, detail='Application not found')
-                if row['status'] != 'submitted':
-                    raise HTTPException(status_code=409, detail='Application is not awaiting screening')
-                source = postgres_masked_source(db, application_id)
-                if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
-                        or len(normalize(source['text'])) > 16000):
-                    raise HTTPException(status_code=422, detail='Resume exceeds experimental screening work limit')
-                try:
-                    job = {key: json.loads(row[key]) for key in ('required_skills', 'preferred_skills')}
-                    if any(not isinstance(v, list) or len(v) > 20 or any(not isinstance(s, str) or len(s) > 80 for s in v)
-                           for v in job.values()):
-                        raise ValueError('Job requirements exceed work limit')
-                except (TypeError, ValueError):
-                    raise HTTPException(status_code=422, detail='Job requirements invalid or exceed screening work limit') from None
-                score = score_resume(job, source)
-                serialized = json.dumps(score, ensure_ascii=False)
-                db.execute('''UPDATE applications SET score_json=%s,
-                    updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-                    WHERE id=%s''', (serialized, application_id))
-                event = db.execute('''INSERT INTO audit_events(application_id,actor_id,action,details)
-                    VALUES (%s,%s,'screened',%s) RETURNING id''',
-                    (application_id, user.id, screening_audit_details(score, serialized))).fetchone()
-                db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (%s,%s)', (event['id'], serialized))
+                score = _record_postgres_screening(db, application_id, user.id)
                 authorize_locked(db, request, user, 'hr')
                 return score
         finally:

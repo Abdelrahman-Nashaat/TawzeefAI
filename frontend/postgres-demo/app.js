@@ -718,11 +718,12 @@ function renderApplications(applications, jobs) {
     if (user.role === "hr") {
       card.append(element("p", `Candidate ${application.candidate_id}`));
       const workflowPanel = element("div");
-      card.append(button("View workflow status", async () => {
+      async function loadWorkflowStatus(runNextStep) {
         const generation = sessionGeneration;
         workflowPanel.replaceChildren(element("p", "Loading workflow status..."));
         try {
-          const workflow = await api(`/api/workflows/${application.id}`);
+          const workflow = await api(`/api/workflows/${application.id}`,
+            runNextStep ? {method: "POST"} : {});
           ensureCurrent(generation);
           const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
           const step = workflowStepLabels[workflow.next_step] || workflow.next_step;
@@ -735,7 +736,9 @@ function renderApplications(applications, jobs) {
           workflowPanel.replaceChildren(element("p", "Could not load workflow status. Refresh and try again."));
           throw error;
         }
-      }), workflowPanel);
+      }
+      card.append(button("View workflow status", () => loadWorkflowStatus(false)),
+        button("Run next workflow step", () => loadWorkflowStatus(true)), workflowPanel);
       const auditPanel = element("div");
       const auditRows = element("div");
       let auditCursor = null;

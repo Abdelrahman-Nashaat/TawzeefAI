@@ -32,21 +32,19 @@ JavaScript syntax checks passed locally. GitHub Actions run 47517361008 passed
 on cb70715: 1,571 tests, 13 skipped, 1 warning, and Docker hardening smoke. The
 complete project acceptance gates remain outstanding.
 
-**PostgreSQL HR workflow view:** The experimental app now implements the
-primary app's read-only HR route for deriving the next supervised step from
-current application, screening, interview, and offer records. Four focused
-PostgreSQL lifecycle tests passed against disposable schemas, and Ruff passed.
-The PostgreSQL HR card displays its current next step in both languages and
-states that decisions remain manual; its interaction test passed in the
-mocked DOM harness.
-The workflow execution endpoint and persisted checkpoint are still absent, so
-this route overlap does not establish workflow parity. The route inventory is
-121 SQLite operations, 112 PostgreSQL operations, and 60 exact path overlaps.
-
-GitHub Actions run `47520363200` passed on `ef86d2c`: Ruff, the full backend
-suite (`1,573 passed, 13 skipped, 1 warning` in 435.19 seconds), and Docker
-hardening smoke. The full suite includes the PostgreSQL workflow route and
-mocked-DOM interaction coverage.
+**PostgreSQL HR workflow execution:** The experimental app now implements the
+primary `GET /api/workflows/{application_id}` and `POST
+/api/workflows/{application_id}/run` paths. It derives the next supervised step
+from saved application, screening, interview, and offer records. Running the
+screen step records the bounded score, screening history, audit event, and
+workflow checkpoint atomically; it refuses to score until HR has reviewed the
+résumé mask. Later steps only persist a checkpoint, leaving hiring decisions
+with HR. The PostgreSQL HR card exposes both status and the run action in
+English and Arabic. Five focused lifecycle tests passed against disposable
+schemas, as did Ruff and the mocked-DOM interaction test. The current route
+inventory is 121 SQLite operations, 113 PostgreSQL operations, and 61 exact
+path overlaps. This is still not full workflow parity or a primary-store
+migration; CI for this increment is pending.
 
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
