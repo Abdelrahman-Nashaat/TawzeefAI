@@ -22,9 +22,9 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 111 PostgreSQL-demo
-operations. Fifty-nine operation pairs have the same method and path; 62
-SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly. The
+The current source returns 121 SQLite operations and 112 PostgreSQL-demo
+operations. Sixty operation pairs have the same method and path; 61 SQLite
+operations and 52 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
@@ -49,6 +49,16 @@ focused PostgreSQL checks and the browser rubric unit test passed locally.
 GitHub Actions run 47517361008 passed on cb70715 with Ruff, 1,571 backend tests
 (13 skipped, 1 warning), and Docker hardening smoke. These additions improve the rubric slice,
 not PostgreSQL semantic parity or primary-store readiness.
+
+The PostgreSQL demo now also exposes the primary app's HR-only
+`GET /api/workflows/{application_id}` path. It derives the next supervised step
+from the current application, screening, interview, and offer records, and
+rechecks HR authorization before returning. A focused disposable-schema suite
+passed 4 PostgreSQL lifecycle tests, including role denial, missing records,
+and transitions from screening to human review and interview scheduling; Ruff
+passed. The route is read-only: PostgreSQL does not yet persist workflow
+checkpoints or implement the primary app's `POST /api/workflows/{id}/run`, so
+this overlap does not establish workflow parity.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The

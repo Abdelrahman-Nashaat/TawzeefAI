@@ -767,6 +767,63 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             authorize_locked(db, request, user, 'candidate')
             return {'application_id': application_id, 'stage': stage}
 
+    @app.get('/api/workflows/{application_id}')
+    def workflow_status(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Return the deterministic HR workflow view without candidate-private fields."""
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            application = db.execute('''SELECT id,candidate_id,status,score_json FROM applications
+                WHERE id=%s FOR SHARE''', (application_id,)).fetchone()
+            if application is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+
+            interview = db.execute('''SELECT id,start_at,end_at,completed FROM interviews
+                WHERE application_id=%s AND status='scheduled' ORDER BY id DESC LIMIT 1''',
+                (application_id,)).fetchone()
+            offer = db.execute('''SELECT status FROM job_offers WHERE application_id=%s AND recipient_id=%s
+                ORDER BY id DESC LIMIT 1''', (application_id, application['candidate_id'])).fetchone()
+            status = application['status']
+            screened = application['score_json'] is not None
+            if status in ('hired', 'rejected', 'withdrawn'):
+                next_step = 'complete'
+            elif status == 'offered':
+                next_step = {'presented': 'await_offer_response', 'accepted': 'finalize_hire'}.get(
+                    offer['status'] if offer else None, 'review_offer')
+            elif not screened:
+                next_step = 'screen'
+            elif status == 'submitted':
+                next_step = 'human_review'
+            elif not interview:
+                next_step = 'schedule_interview'
+            elif not interview['completed']:
+                start_at, end_at = interview['start_at'], interview['end_at']
+                if (start_at.tzinfo is None or end_at.tzinfo is None
+                        or start_at.utcoffset() is None or end_at.utcoffset() is None):
+                    next_step = 'review_interview'
+                else:
+                    next_step = 'confirm_interview' if end_at <= datetime.now(UTC) else 'await_interview'
+            elif offer and offer['status'] in ('declined', 'withdrawn'):
+                next_step = 'review_offer'
+            else:
+                next_step = 'prepare_offer'
+
+            authorize_locked(db, request, user, 'hr')
+            return {
+                'application_id': application['id'],
+                'status': status,
+                'screened': screened,
+                'interview': ({**dict(interview), 'completed': bool(interview['completed'])}
+                              if interview else None),
+                'next_step': next_step,
+                'last_step': None,
+                'updated_at': None,
+                'plan': ['screen', 'human_review', 'schedule_interview', 'await_interview',
+                         'confirm_interview', 'prepare_offer', 'await_offer_response',
+                         'finalize_hire', 'complete'],
+                'mode': 'deterministic-human-supervised',
+            }
+
     @app.post('/api/applications/{application_id}/screen')
     def screen(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         """Record a bounded keyword screen in the PostgreSQL demo transaction."""

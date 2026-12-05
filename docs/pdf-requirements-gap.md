@@ -32,6 +32,14 @@ JavaScript syntax checks passed locally. GitHub Actions run 47517361008 passed
 on cb70715: 1,571 tests, 13 skipped, 1 warning, and Docker hardening smoke. The
 complete project acceptance gates remain outstanding.
 
+**PostgreSQL HR workflow view:** The experimental app now implements the
+primary app's read-only HR route for deriving the next supervised step from
+current application, screening, interview, and offer records. Four focused
+PostgreSQL lifecycle tests passed against disposable schemas, and Ruff passed.
+The workflow execution endpoint and persisted checkpoint are still absent, so
+this route overlap does not establish workflow parity. The route inventory is
+121 SQLite operations, 112 PostgreSQL operations, and 60 exact path overlaps.
+
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
 full backend suite (`1,566 passed, 13 skipped`), and Docker hardening smoke.

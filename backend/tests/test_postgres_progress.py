@@ -65,6 +65,35 @@ def test_rejection_stage_hides_hr_reason(mode):  # noqa: F811
         assert response.json() == {'application_id': app, 'stage': 'rejected'}
 
 
+def test_hr_workflow_view_tracks_safe_next_step_without_exposing_candidate_data(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                             content=resume_bytes()).json()['id']
+        path = f'/api/workflows/{app}'
+        assert candidate.get(path).status_code == 403
+        assert hr.get('/api/workflows/999999999').status_code == 404
+
+        initial = hr.get(path)
+        assert initial.status_code == 200, initial.text
+        assert initial.json()['next_step'] == 'screen'
+        assert initial.json()['mode'] == 'deterministic-human-supervised'
+        assert initial.json()['interview'] is None
+        assert 'resume_text' not in initial.json()
+
+        assert hr.post(f'/api/applications/{app}/screen').status_code == 200
+        screened = hr.get(path).json()
+        assert screened['next_step'] == 'human_review'
+        assert screened['screened'] is True
+
+        assert hr.post(f'/api/applications/{app}/decision', json={'decision': 'advance'}).status_code == 200
+        advanced = hr.get(path).json()
+        assert advanced['next_step'] == 'schedule_interview'
+        assert advanced['status'] == 'advanced'
+
+
 def test_expired_session_during_application_lock_returns_no_progress(mode, monkeypatch):  # noqa: F811
     import app.postgres_experimental as pg_app
 
