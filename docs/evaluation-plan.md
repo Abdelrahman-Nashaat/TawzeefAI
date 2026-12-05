@@ -176,6 +176,8 @@ On 4 December 2026, GitHub Actions run [47386438379](https://github.com/Abdelrah
 
 The subsequent GitHub Actions run [47400737806](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47400737806) for commit 0676fd4 also completed successfully on 4 December 2026. Ruff passed; the PostgreSQL-backed all-extras suite reported 1,560 passed and 13 skipped in 712.03 seconds; the Docker hardening smoke passed. This run also includes the bilingual candidate status and feedback changes. Backend CI does not substitute for final browser verification of those frontend labels. The skips are not passing cases, and this run does not complete independent HR review, the manual timing study, PostgreSQL-primary migration, or release readiness.
 
+On 5 December 2026, GitHub Actions push run [47477837044](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47477837044) passed on commit `8da666c`. Ruff passed; the PostgreSQL-backed all-extras suite reported `1,563 passed, 13 skipped` in 487.74 seconds; the Docker hardening smoke passed. This includes endpoint coverage for the opt-in PostgreSQL OCR route. The endpoint test stubs the OCR extractor, and the Docker hardening smoke builds the SQLite demo image; the separate PostgreSQL OCR image was built and exercised locally. This remains synthetic automated coverage and does not complete the timed demo, independent hiring/fairness review, or release validation.
+
 ### 2026-12-04 full synthetic PostgreSQL browser rehearsal
 
 | Scenario | Data and procedure | Observed | Status and limits |
