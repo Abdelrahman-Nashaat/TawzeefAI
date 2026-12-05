@@ -27,6 +27,20 @@ OpenTelemetry logging deprecation warning in 691.09 seconds. This validates
 automated behavior for the commit; it does not establish broad SQLite parity,
 independent hiring quality, fairness, or production readiness.
 
+**Expanded role-isolation checks (6 December 2026):** The primary SQLite
+access matrix now exercises 31 synthetic role/ownership cases, up from 22. It
+adds anonymous application denial, cross-candidate structured résumé denial,
+candidate denial for HR rubric evidence/source/assessment, audit and job
+comparison data, and employee denial for rubric audit and screening metrics.
+The focused suite passed with zero failures and errors. A PostgreSQL integration
+test additionally confirms candidate denial for mask, rubric, audit, and
+dashboard routes and for another candidate's application. Full CI run
+[47577999196](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47577999196)
+passed on `6ba6c5d` with 1,591 passed, 13 skipped, Ruff, Docker hardening smoke,
+and the PostgreSQL access assertions. These fixed synthetic cases do not prove
+zero leaks across every endpoint, browser flow, concurrent request, or production
+configuration.
+
 **PostgreSQL API alignment follow-up (5 December 2026):** The shared slot-list
 route now allows HR to inspect all slots or filter by a target application while
 keeping candidate visibility owner-scoped. Decision names and note length are

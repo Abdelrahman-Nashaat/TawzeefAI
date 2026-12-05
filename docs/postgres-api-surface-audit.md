@@ -37,10 +37,13 @@ PostgreSQL/pgvector server, including the knowledge-constraint upgrade, slot
 visibility, and decision validation. Ruff, compilation, and the contract
 inventory passed. Some remaining differences are intentional design choices;
 review each contract and runtime path before claiming compatibility. Response
-schemas match structurally for this set. Full CI run [47574107492](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47574107492)
-passed on `f3e4001` with 1,591 passed, 13 skipped, one OpenTelemetry logging
-deprecation warning, Ruff, and the Docker hardening smoke. This covers the
-local changes described above, but does not establish semantic parity.
+schemas match structurally for this set. Full CI run [47577999196](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47577999196)
+passed on `6ba6c5d` with 1,591 passed, 13 skipped, one OpenTelemetry logging
+deprecation warning, Ruff, and the Docker hardening smoke. It also exercises
+candidate denial for PostgreSQL résumé mask, rubric assessment/source/history,
+application audit, global audit, dashboard, and cross-candidate application
+reads. These checks do not establish semantic parity or zero leaks across all
+roles and routes.
 
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and
