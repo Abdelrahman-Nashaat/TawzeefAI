@@ -68,11 +68,13 @@ study manifest and reviewer packets were validated against the 30 fictional
 source cases. Two separate local SQLite HR apps were prepared outside the
 repository, each with only that reviewer's 15 assisted cases; reviewer-specific
 share folders contain the matching packet, blank timing sheet, application map,
-and protocol. The database and share-folder checks confirmed 15 applications
-per app, 30 assigned trials per reviewer, no cross-reviewer files, and blank
-observations. Groq and Google integrations are disabled for these apps. No
-reviewer consent, completed judgments, or timing observations have been
-recorded. Human participation and the actual study remain outstanding.
+protocol, and a 30-page printable case-by-case PDF. A reviewer-specific ZIP
+contains those handoff files without either app database. The database and
+share-folder checks confirmed 15 applications per app, 30 assigned trials per
+reviewer, no cross-reviewer files, and blank observations. Groq and Google
+integrations are disabled for these apps. No reviewer consent, completed
+judgments, or timing observations have been recorded. Human participation and
+the actual study remain outstanding.
 
 The current Docker image also passed the local hardening smoke: health check
 ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
