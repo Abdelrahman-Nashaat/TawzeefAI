@@ -74,6 +74,8 @@ from app.postgres_jobs import install_routes as install_job_routes
 from app.postgres_knowledge import AUDIT_DDL as KNOWLEDGE_AUDIT_DDL
 from app.postgres_knowledge import DDL as KNOWLEDGE_DDL
 from app.postgres_knowledge import install_routes as install_knowledge_routes
+from app.postgres_provisional_queue import DDL as PROVISIONAL_QUEUE_DDL
+from app.postgres_provisional_queue import install_routes as install_provisional_queue_routes
 from app.postgres_resume_field_review import DDL as RESUME_FIELD_REVIEW_DDL
 from app.postgres_resume_field_review import install_routes as install_resume_field_review_routes
 from app.postgres_resume_mask import DDL as RESUME_MASK_DDL
@@ -365,6 +367,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         for statement in WORKFLOW_DDL:
                             db.execute(statement)
                         db.execute(SUBMISSION_NOTICE_DDL)
+                        for statement in PROVISIONAL_QUEUE_DDL:
+                            db.execute(statement)
                         db.execute(RUBRIC_DDL)
                         db.execute(CRITERIA_DDL)
                         db.execute(EVIDENCE_DDL)
@@ -1048,6 +1052,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     install_knowledge_routes(app, connect, authenticate, authorize_locked)
     install_conversation_routes(app, connect, authenticate, authorize_locked)
     install_submission_notice_routes(app, connect, authenticate, authorize_locked)
+    install_provisional_queue_routes(app, connect, authenticate, authorize_locked)
     install_routes(app, connect, authenticate, authorize_locked)
     install_admin_user_routes(app, connect, authenticate)
     return app

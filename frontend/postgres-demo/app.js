@@ -115,6 +115,73 @@ async function loadRubricTriage(target, jobId) {
   }
 }
 
+async function loadProvisionalQueue(target, jobId) {
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  target.replaceChildren(element("p", translate("Loading provisional screening queue…")));
+  try {
+    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-queue`);
+    if (!target.isConnected) return;
+    if (!data || !Array.isArray(data.items) || !Number.isSafeInteger(data.version)) {
+      throw new Error(translate("Could not read the provisional screening queue."));
+    }
+    const message = element("p"); message.setAttribute("aria-live", "polite");
+    const form = element("form");
+    const label = element("label", translate("Keyword-review threshold (0–100)"));
+    const threshold = element("input");
+    threshold.type = "number"; threshold.min = "0"; threshold.max = "100"; threshold.step = "1";
+    threshold.required = true;
+    if (data.threshold !== null && data.threshold !== undefined) threshold.value = String(data.threshold);
+    label.append(threshold);
+    const save = element("button", translate("Save threshold")); save.type = "submit";
+    form.append(label, save);
+    const notice = element("p", data.notice);
+    const listing = element("div");
+    const labels = {
+      not_screened: translate("Not screened; HR review required"),
+      threshold_not_configured: translate("Threshold not configured"),
+      priority_review: translate("Priority for human review"),
+      needs_review: translate("Needs human review"),
+      finalized: translate("Closed application; excluded from priority"),
+      review_record_invalid: translate("Screening record is invalid; inspect history"),
+    };
+    const rank = {priority_review: 0, not_screened: 1, review_record_invalid: 2,
+      threshold_not_configured: 3, needs_review: 4, finalized: 5};
+    const items = [...data.items].sort((a, b) =>
+      (rank[a.recommendation] ?? 6) - (rank[b.recommendation] ?? 6)
+      || (b.score ?? -1) - (a.score ?? -1));
+    for (const item of items) {
+      const card = element("article");
+      card.append(element("h4", `Application #${item.application_id}`),
+        element("p", `${translate("Application status:")} ${translate(String(item.application_status || "").replaceAll("_", " "))}`),
+        element("p", labels[item.recommendation] || translate("Recommendation unavailable; review the application manually.")));
+      if (item.score !== null && item.score !== undefined) {
+        card.append(element("p", translate(`Keyword mentions: ${item.score}% (${item.required_mentioned}/${item.required_total} required skills)`)));
+      }
+      listing.append(card);
+    }
+    if (!items.length) listing.append(element("p", translate("No applications for this job.")));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const value = Number(threshold.value);
+      if (threshold.value === "" || !Number.isInteger(value) || value < 0 || value > 100) {
+        message.textContent = translate("Enter a whole number from 0 to 100."); return;
+      }
+      save.disabled = true; threshold.disabled = true;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-threshold`,
+          jsonPut({threshold: value, expected_version: data.version}));
+        if (target.isConnected) await loadProvisionalQueue(target, jobId);
+      } catch (error) {
+        if (!isStale(error) && target.isConnected) message.textContent = error.message;
+      } finally { save.disabled = false; threshold.disabled = false; }
+    });
+    target.replaceChildren(element("h4", translate("Provisional keyword screening")),
+      element("p", translate(data.notice)), message, form, listing);
+  } catch (error) {
+      if (!isStale(error) && target.isConnected) target.replaceChildren(element("p", translate(error.message)));
+  }
+}
+
 const workflowStepLabels = {
   screen: "Screen résumé",
   human_review: "Human review",
@@ -2109,7 +2176,13 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
         try { await loadRubricTriage(triagePanel, job.id); }
         finally { triageButton.disabled = false; }
       });
-      row.append(triageButton, triagePanel);
+      const provisionalPanel = element('div');
+      const provisionalButton = button('Review provisional keyword screening', async () => {
+        provisionalButton.disabled = true;
+        try { await loadProvisionalQueue(provisionalPanel, job.id); }
+        finally { provisionalButton.disabled = false; }
+      });
+      row.append(triageButton, triagePanel, provisionalButton, provisionalPanel);
     }
     return row;
   });

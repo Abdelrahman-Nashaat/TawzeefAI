@@ -23,6 +23,8 @@ const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return
 const response=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});
 let thresholdRequest;
 let triageReads=0;
+let provisionalReads=0;
+let provisionalThresholdRequest;
 const fetch=async(path,options={})=>{
   if(path==='/api/auth/me')return response({},401);
   if(path==='/api/admin/access')return response({is_admin:false});
@@ -31,6 +33,15 @@ const fetch=async(path,options={})=>{
   if(path.includes('interview-cancellations'))return response({items:[],next_before:null});
   if(path==='/api/hr/jobs')return response([{id:'job-1',title:'Synthetic role',revision:1,
     required_skills:[],preferred_skills:[],responsibilities:[]}]);
+  if(path==='/api/jobs/job-1/provisional-queue'){
+    provisionalReads++;
+    return response({threshold:provisionalReads>1?50:null,version:provisionalReads>1?1:0,
+      notice:'Local keyword-mention scores are provisional evidence only, not verified ability or a hiring decision. All applications require human review; none is rejected automatically.',
+      items:[{application_id:3,application_status:'submitted',score:60,required_mentioned:3,required_total:5,recommendation:'priority_review'}],next_after:null});
+  }
+  if(path==='/api/jobs/job-1/provisional-threshold'&&options.method==='PUT'){
+    provisionalThresholdRequest=JSON.parse(options.body); return response({threshold:provisionalThresholdRequest.threshold,version:1});
+  }
   if(path==='/api/jobs/job-1/rubric/triage-threshold'&&options.method!=='PUT')return response({threshold:null,version:0});
   if(path==='/api/jobs/job-1/rubric/triage'){
     triageReads++;
@@ -68,5 +79,19 @@ async function run(){
   form.listeners.submit({preventDefault(){}}); await tick(); await tick();
   assert.deepEqual(thresholdRequest,{threshold:40,expected_version:0});
   assert.equal(triageReads,2);
+
+  nodes=descend(ids.get('hr-job-list'));
+  const provisional=nodes.find(node=>node.textContent==='Review provisional keyword screening');
+  assert(provisional,'HR should be able to open the provisional screening queue');
+  provisional.listeners.click(); await tick(); await tick();
+  nodes=descend(ids.get('hr-job-list'));
+  assert(nodes.some(node=>node.textContent.includes('Keyword mentions: 60% (3/5 required skills)')));
+  const provisionalPanel=nodes.find(node=>node.tag==='div'&&node.children.some(child=>child.tag==='h4'&&child.textContent==='Provisional keyword screening'));
+  assert(provisionalPanel,'provisional panel should render for the selected job');
+  const provisionalForm=provisionalPanel.children.find(child=>child.tag==='form');
+  provisionalForm.children[0].children[0].value='50';
+  provisionalForm.listeners.submit({preventDefault(){}}); await tick(); await tick();
+  assert.deepEqual(provisionalThresholdRequest,{threshold:50,expected_version:0});
+  assert.equal(provisionalReads,2);
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

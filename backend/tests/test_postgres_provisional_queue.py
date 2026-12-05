@@ -1,0 +1,81 @@
+"""HR-only PostgreSQL provisional queue and threshold audit coverage."""
+
+import json
+
+from fastapi.testclient import TestClient
+from test_postgres_experimental_api import db_for, login, mode, resume_bytes  # noqa: F401
+
+from app.main import create_app
+
+
+def test_postgres_provisional_queue_is_hr_only_bounded_and_audited(mode):  # noqa: F811
+    with (TestClient(create_app(seed_demo=True)) as candidate,
+          TestClient(create_app(seed_demo=True)) as other,
+          TestClient(create_app(seed_demo=True)) as hr):
+        job = 'job-backend-python'
+        queue = f'/api/jobs/{job}/provisional-queue'
+        threshold = f'/api/jobs/{job}/provisional-threshold'
+        assert candidate.get(queue).status_code == 401
+        login(candidate, 'candidate')
+        login(other, 'candidate2')
+        login(hr, 'hr')
+        assert candidate.get(queue).status_code == 403
+        assert other.get(queue).status_code == 403
+
+        submitted = candidate.post('/api/applications', params={
+            'job_id': job, 'filename': 'synthetic.docx'}, content=resume_bytes())
+        assert submitted.status_code == 201, submitted.text
+        application_id = submitted.json()['id']
+        initial = hr.get(queue).json()
+        assert initial['threshold'] is None and initial['version'] == 0
+        assert initial['items'][0]['recommendation'] == 'not_screened'
+
+        assert hr.put(threshold, json={'threshold': 50, 'expected_version': 0}).json() == {
+            'threshold': 50, 'version': 1}
+        assert hr.put(threshold, json={'threshold': 10, 'expected_version': 0}).status_code == 409
+        assert hr.put(threshold, json={'threshold': True, 'expected_version': 1}).status_code == 422
+        assert hr.put(threshold, json={'threshold': 101, 'expected_version': 1}).status_code == 422
+
+        source = hr.get(f'/api/applications/{application_id}/resume/mask').json()
+        mask = hr.put(f'/api/applications/{application_id}/resume/mask', json={
+            'source_sha256': source['source_sha256'],
+            'expected_source_revision': source['source_revision'],
+            'expected_revision': source['revision'],
+            'spans': [],
+        })
+        assert mask.status_code == 200, mask.text
+        screened = hr.post(f'/api/applications/{application_id}/screen')
+        assert screened.status_code == 200, screened.text
+        after = hr.get(queue).json()
+        item = after['items'][0]
+        assert item['score'] == screened.json()['score']
+        assert item['required_total'] == len(screened.json()['required'])
+        assert item['recommendation'] in {'priority_review', 'needs_review'}
+        assert 'Synthetic candidate' not in str(after)
+        assert after['next_after'] is None
+
+        assert hr.get(queue + '?limit=0').status_code == 422
+        assert hr.get('/api/jobs/not-a-job/provisional-queue').status_code == 404
+        with db_for(mode) as db:
+            rows = db.execute('''SELECT threshold,version,actor_id FROM provisional_threshold_history
+                WHERE job_id=%s ORDER BY version''', (job,)).fetchall()
+            assert len(rows) == 1 and rows[0]['threshold'] == 50 and rows[0]['version'] == 1
+            assert db.execute('''SELECT count(*) AS n FROM provisional_threshold_history
+                WHERE actor_id=%s''', (rows[0]['actor_id'],)).fetchone()['n'] == 1
+            score = db.execute('SELECT score_json FROM applications WHERE id=%s',
+                               (application_id,)).fetchone()['score_json']
+            assert json.loads(score)['score'] == item['score']
+
+
+def test_postgres_provisional_queue_requires_active_session(mode):  # noqa: F811
+    from app.auth import COOKIE_NAME, token_digest
+
+    app = create_app(seed_demo=True)
+    with TestClient(app) as hr:
+        login(hr, 'hr')
+        path = '/api/jobs/job-backend-python/provisional-queue'
+        assert hr.get(path).status_code == 200
+        with db_for(mode) as db:
+            db.execute('DELETE FROM sessions WHERE token_hash=%s',
+                       (token_digest(hr.cookies.get(COOKIE_NAME)),))
+        assert hr.get(path).status_code == 401

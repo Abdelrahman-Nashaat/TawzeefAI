@@ -712,6 +712,27 @@ screening and audit entries remain. HR can inspect archived scores at
 roles receive 403 from these routes. Rule-based and HR-selected masking can still
 miss identifying information and is not anonymization or proof of fairness.
 
+### Provisional screening queue
+
+The HR job-management panel exposes a per-job provisional keyword-screening
+queue. `GET /api/jobs/{job_id}/provisional-queue` returns a bounded page of
+application identifiers, current application statuses, score totals, aggregate
+required-skill mention counts, and a human-review priority label. It never
+returns résumé excerpts or skill names. Pages use the `after` identifier and a
+`limit` from 1 through 50. The score is only a count of text mentions; it does
+not establish skill or experience and does not make a hiring decision. All
+applications remain subject to HR review, and no application is rejected by
+this queue.
+
+HR can inspect a threshold with `GET
+/api/jobs/{job_id}/provisional-threshold` and set it with `PUT` using
+`{"threshold": 50, "expected_version": 0}`. Values must be integers from 0 to
+100. Each update increments the version and appends an HR-attributed record to
+`provisional_threshold_history`; stale concurrent updates receive HTTP 409.
+Only HR sessions can access these routes, and active-session authorization is
+rechecked during the database transaction. The queue operates on the existing
+experimental keyword-screening records and does not alter the main SQLite app.
+
 ## Knowledge metadata filters
 
 HR can preview and import a synthetic text-based PDF in the PostgreSQL demo.
