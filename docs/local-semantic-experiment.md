@@ -61,9 +61,10 @@ linked to that job; it excludes unlinked documents. An optional section filter
 matches the exact heading of newly uploaded DOCX files with Word heading styles;
 documents without known sections are excluded when it is set. Past-hire patterns remain
 HR-only regardless of these selectors. The
-selector does not filter normal answers, saved conversations, published jobs, or
-bundled fixtures. These logical vector namespaces are not independent physical
-databases. The host
+The same collection, job, and section filters apply to the primary authenticated
+knowledge-answer endpoint and its regular answer form. They do not filter saved
+conversations, published jobs, or bundled fixtures. These logical vector
+namespaces are not independent physical databases. The host
 and container have separate SQLite databases. The host's regular answer button
 can use Groq if the local key is present; the Docker demo does not enable Groq.
 Do not use real data in either demo. If the database or model is unavailable,

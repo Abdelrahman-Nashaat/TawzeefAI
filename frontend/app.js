@@ -2575,24 +2575,26 @@ function setupKnowledge(role) {
   const form = document.getElementById("knowledge-form");
   const result = document.getElementById("knowledge-result");
   const submit = form.querySelector("button");
+  const collectionLabel = element("label", "", "مجموعة المستندات (اختياري)");
+  const collection = element("select"); collection.id = "knowledge-collection"; collectionLabel.htmlFor = collection.id;
+  const collectionOptions = [["", "كل المستندات المصرح بها"], ["handbook", "دليل الموظفين والسياسات"],
+    ["job_description", "وصف وظيفة"]];
+  if (role === "hr") collectionOptions.push(["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]);
+  for (const [value, label] of collectionOptions) { const option = element("option", "", label); option.value = value; collection.append(option); }
+  const job = knowledgeJobSelector("knowledge-job", "جميع الوظائف والمستندات العامة");
+  const sectionLabel = element("label", "", "اسم القسم (اختياري؛ مطابق تمامًا)");
+  const section = element("input"); section.id = "knowledge-section"; section.type = "text"; section.maxLength = 200;
+  sectionLabel.htmlFor = section.id; sectionLabel.append(section);
+  form.insertBefore(collectionLabel, submit);
+  form.insertBefore(job.label, submit);
+  form.insertBefore(sectionLabel, submit);
   let hybridButton = null;
   api("/api/knowledge/hybrid-status").then((status) => {
     if (!status.configured || !form.isConnected) return;
     hybridButton = element("button", "outline-button", "تجربة البحث الهجين");
     hybridButton.type = "button";
     hybridButton.disabled = submit.disabled;
-    const collectionLabel = element("label", "", "مجموعة المستندات للبحث الهجين التجريبي");
-    const collection = element("select"); collection.id = "hybrid-collection"; collectionLabel.htmlFor = collection.id;
-    const options = [["", "كل المستندات المصرح بها"], ["handbook", "دليل الموظفين والسياسات"],
-      ["job_description", "وصف وظيفة"], ["legacy_unclassified", "غير مصنّف"]];
-    if (role === "hr") options.push(["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]);
-    for (const [value, label] of options) { const option = element("option", "", label); option.value = value; collection.append(option); }
-    collectionLabel.append(collection);
-    const job = knowledgeJobSelector("hybrid-job", "جميع الوظائف والمستندات العامة");
-    const sectionLabel = element("label", "", "اسم القسم (اختياري؛ مطابق تمامًا)");
-    const section = element("input"); section.id = "hybrid-section"; section.type = "text"; section.maxLength = 400;
-    sectionLabel.htmlFor = section.id; sectionLabel.append(section);
-    form.append(element("p", "subtle-note", "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها."), collectionLabel, job.label, sectionLabel, hybridButton);
+    form.append(element("p", "subtle-note", "تُطبق المرشحات على البحث العادي والهجين. عند اختيار وظيفة لا تظهر المستندات المرتبطة بوظائف أخرى. اسم القسم يطابق العناوين المفهرسة تمامًا. البحث الهجين تجريبي، ومقتطفاته تحتاج إلى مراجعة."), hybridButton);
     hybridButton.addEventListener("click", async () => {
       const question = document.getElementById("knowledge-question").value.trim();
       if (!question) return;
@@ -2601,7 +2603,11 @@ function setupKnowledge(role) {
         result.replaceChildren(element("p", "form-error", "اسم القسم يجب ألا يتجاوز 200 حرف."));
         return;
       }
-      submit.disabled = true; hybridButton.disabled = true; collection.disabled = true; section.disabled = true;
+      if (job.select.value && collection.value && collection.value !== "job_description") {
+        result.replaceChildren(element("p", "form-error", "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة."));
+        return;
+      }
+      submit.disabled = true; hybridButton.disabled = true; collection.disabled = true; section.disabled = true; job.select.disabled = true;
       result.className = "knowledge-result";
       result.replaceChildren(element("p", "", "جاري البحث التجريبي..."));
       try {
@@ -2622,18 +2628,31 @@ function setupKnowledge(role) {
         }
       } catch (error) {
         if (!isStale(error) && result.isConnected) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-      } finally { submit.disabled = false; hybridButton.disabled = false; collection.disabled = false; section.disabled = false; }
+      } finally { submit.disabled = false; hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
     });
   }).catch((error) => { if (!isStale(error)) console.warn("Could not check experimental search availability."); });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const question = document.getElementById("knowledge-question").value.trim();
     if (!question) return;
+    const sectionName = section.value.trim();
+    if (job.select.value && collection.value && collection.value !== "job_description") {
+      result.replaceChildren(element("p", "form-error", "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة."));
+      return;
+    }
+    if (Array.from(sectionName).length > 200) {
+      result.replaceChildren(element("p", "form-error", "اسم القسم يجب ألا يتجاوز 200 حرف."));
+      return;
+    }
     const button = submit; button.disabled = true; if (hybridButton) hybridButton.disabled = true;
+    collection.disabled = true; section.disabled = true; job.select.disabled = true;
     result.className = "knowledge-result";
     result.replaceChildren(element("p", "", "جاري البحث..."));
     try {
-      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      const payload = { question }; if (collection.value) payload.collection = collection.value;
+      if (job.select.value) payload.job_id = job.select.value;
+      if (sectionName) payload.section = sectionName;
+      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       result.replaceChildren(element("h3", "", "الإجابة"), element("p", "", answer.answer));
       const mode = answer.mode === "groq" ? "إجابة مولدة بالذكاء الاصطناعي" : answer.mode === "abstain" ? "لم يُعثر على دليل مناسب" : "مقتطفات مسترجعة من المصادر";
       result.append(element("p", "subtle-note", mode));
@@ -2650,7 +2669,7 @@ function setupKnowledge(role) {
       }
     } catch (error) {
       if (!isStale(error)) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-    } finally { button.disabled = false; if (hybridButton) hybridButton.disabled = false; }
+    } finally { button.disabled = false; if (hybridButton) hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
   });
 }
 

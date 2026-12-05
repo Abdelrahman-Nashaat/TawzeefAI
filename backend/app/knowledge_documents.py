@@ -236,8 +236,9 @@ def store_document(path: str | Path, user: User, title: str, audience: str, text
         return result
 
 
-def authorized_documents_in_db(db, role: str) -> list[dict]:
-    """Apply role and collection restrictions in the caller's transaction."""
+def authorized_documents_in_db(db, role: str, *, collection: str | None = None,
+                               job_id: str | None = None) -> list[dict]:
+    """Apply role and metadata restrictions in the caller's transaction."""
     allowed = {"candidate": ("public",), "employee": ("public", "staff"), "hr": ("public", "staff", "hr")}.get(role, ())
     if not allowed:
         return []
@@ -246,16 +247,18 @@ def authorized_documents_in_db(db, role: str) -> list[dict]:
         f"""SELECT id,title,audience,text,pages_json,collection,job_id,sections_json,ocr_pages_json FROM knowledge_documents
             WHERE active = 1 AND audience IN ({placeholders}) AND
             (collection IN ('legacy_unclassified','handbook','job_description') OR
-             (collection = 'past_hire_patterns' AND ? = 'hr')) ORDER BY id""",
-        (*allowed, role),
+             (collection = 'past_hire_patterns' AND ? = 'hr')) AND
+            (? IS NULL OR collection = ?) AND (? IS NULL OR job_id = ?) ORDER BY id""",
+        (*allowed, role, collection, collection, job_id, job_id),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
-def fetch_authorized_documents(path: str | Path, role: str) -> list[dict]:
-    """Return documents permitted for role; unknown roles get no documents."""
+def fetch_authorized_documents(path: str | Path, role: str, *, collection: str | None = None,
+                               job_id: str | None = None) -> list[dict]:
+    """Return role-authorized documents matching the optional metadata filters."""
     with connect(path) as db:
-        return authorized_documents_in_db(db, role)
+        return authorized_documents_in_db(db, role, collection=collection, job_id=job_id)
 
 
 @router.get("/documents")

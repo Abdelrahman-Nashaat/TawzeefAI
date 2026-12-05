@@ -1082,6 +1082,9 @@
     "رفع المستند": "Upload document",
     "رُفع المستند، لكن تعذّر تحديث القائمة. أعد تحميل الصفحة.": "The document was uploaded, but the list could not be refreshed. Reload the page.",
     "مجموعة المستندات للبحث الهجين التجريبي": "Document collection for experimental hybrid search",
+    "مجموعة المستندات (اختياري)": "Document collection (optional)",
+    "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة.": "Choose the job-description collection when a job is selected, or clear the job filter.",
+    "تُطبق المرشحات على البحث العادي والهجين. عند اختيار وظيفة لا تظهر المستندات المرتبطة بوظائف أخرى. اسم القسم يطابق العناوين المفهرسة تمامًا. البحث الهجين تجريبي، ومقتطفاته تحتاج إلى مراجعة.": "Filters apply to standard and hybrid search. Selecting a job excludes documents linked to other jobs. Section names must exactly match indexed headings. Hybrid search is experimental; review its excerpts.",
     "كل المستندات المصرح بها": "All authorized documents",
     "جميع الوظائف والمستندات العامة": "All jobs and public documents",
     "جاري البحث التجريبي...": "Running experimental search…",
@@ -1436,7 +1439,7 @@
     "تم التوظيف": "hired",
     "مقروء": "Read",
     "غير مقروء": "Unread",
-    "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها.": "Local testing uses only knowledge documents added by HR; it excludes published jobs and samples. Collection, job, and section filters apply only to hybrid search, not standard answers or conversations. Selecting a job hides documents that are not linked to it. Section filtering requires an exact section name in newly uploaded DOCX files with Word headings; sources without known sections are excluded. Excerpts may not support the question and are not verified answers.",
+    "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها.": "Local testing uses only knowledge documents added by HR; it excludes published jobs and samples. Collection, job, and section filters apply to standard answers and hybrid search, but not saved conversations. Selecting a job excludes documents linked to other jobs. Section filtering requires an exact indexed section name; sources without known sections are excluded. Excerpts may not support the question and are not verified answers.",
   };
 
   const englishSourceTranslations = new Map(Object.entries({

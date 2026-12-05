@@ -8,6 +8,16 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (6 December 2026)
 
+**Knowledge collection filters (6 December 2026):** The authenticated lexical
+knowledge-answer API now accepts handbook, job-description, and past-hire
+pattern collection filters, with optional job and section filters. Filters are
+applied to SQLite documents, fixture sources, job records, and experimental
+PostgreSQL hybrid retrieval; role and audience authorization remains in force,
+including HR-only past-hire patterns. Focused collection and knowledge endpoint
+checks passed (12 tests), and Ruff passed. This verifies metadata filtering and
+access behavior for the tested cases, not relevance, answer correctness, or
+overall access security. The primary store is still SQLite.
+
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing
 `source_digest` request and the SQLite-style `expected_source_sha256`,

@@ -75,6 +75,8 @@ class Source:
     section: str | None = None
     extraction: str | None = None
     extraction_notice: str | None = None
+    collection: str | None = None
+    job_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -240,19 +242,28 @@ def _documents(fixture_dir: Path, role: str, *, include_samples: bool = True,
     sources = []
     if include_samples:
         policies = json.loads((fixture_dir / 'policies.json').read_text(encoding='utf-8'))
-        for doc in [*policies.get('documents', []), *policies.get('hire_patterns', [])]:
+        for doc in policies.get('documents', []):
             if doc.get('audience') in allowed:
                 page = doc.get('page')
                 if type(page) is not int or page < 1:
                     page = None
-                sources.append(Source(id=doc['id'], title=doc['title'], text=doc['text'], page=page))
+                sources.append(Source(id=doc['id'], title=doc['title'], text=doc['text'], page=page,
+                                      collection='handbook'))
+        for doc in policies.get('hire_patterns', []):
+            if role == 'hr' and doc.get('audience') in allowed:
+                page = doc.get('page')
+                if type(page) is not int or page < 1:
+                    page = None
+                sources.append(Source(id=doc['id'], title=doc['title'], text=doc['text'], page=page,
+                                      collection='past_hire_patterns'))
     if include_fixture_jobs:
         jobs = json.loads((fixture_dir / 'jobs.json').read_text(encoding='utf-8'))
         for job in jobs.get('jobs', []):
             fields = [job['title'], job.get('location', '')]
             for field in ('required_skills', 'preferred_skills', 'responsibilities'):
                 fields.extend(job.get(field, []))
-            sources.append(Source(id=job['id'], title=job['title'], text='; '.join(fields)))
+            sources.append(Source(id=job['id'], title=job['title'], text='; '.join(fields),
+                                  collection='job_description', job_id=job['id']))
     return sources
 
 
@@ -351,6 +362,7 @@ def _document_passages(document: dict) -> list[Source]:
                     title=document['title'], text=body, page=page['page'], section=page.get('section'),
                     extraction=('ocr' if page['page'] in ocr_pages else 'native') if ocr_pages is not None else None,
                     extraction_notice=OCR_NOTICE if ocr_pages and page['page'] in ocr_pages else None,
+                    collection=document.get('collection'), job_id=document.get('job_id'),
                 ))
             if end == len(text):
                 break
@@ -367,6 +379,9 @@ def answer_question(
     database_path: Path | str | None = None,
     authorize_sources=None,
     previous_question: str = '',
+    collection: str | None = None,
+    job_id: str | None = None,
+    section: str | None = None,
 ) -> KnowledgeAnswer:
     """Find authorized evidence and optionally ask Groq to summarize it.
 
@@ -384,6 +399,12 @@ def answer_question(
         raise ValueError('Previous question exceeds context limit')
     if previous_question and len(question) + len(previous_question) + 1 > 2000:
         raise ValueError('Combined retrieval question exceeds 2000 characters')
+    if collection not in (None, 'handbook', 'job_description', 'past_hire_patterns'):
+        raise ValueError('Unsupported knowledge collection')
+    if job_id is not None and (collection not in (None, 'job_description') or
+                               not isinstance(job_id, str) or
+                               not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', job_id)):
+        raise ValueError('Invalid job filter')
     if not is_context_followup(question):
         previous_question = ''
     # Reference-only follow-ups add no new topic words for retrieval. Retain
@@ -400,7 +421,8 @@ def answer_question(
         try:
             from app.hybrid_api import retrieve_hybrid
 
-            result = retrieve_hybrid(database_path, role, retrieval_question)
+            result = retrieve_hybrid(database_path, role, retrieval_question, collection=collection,
+                                     job_id=job_id, section=section)
             if not isinstance(result, dict) or not isinstance(result.get('sources'), list):
                 raise TypeError('Invalid hybrid response')
             hybrid_rows = result['sources']
@@ -413,27 +435,41 @@ def answer_question(
     documents = _documents(
         fixture_dir or DEFAULT_FIXTURES, role,
         include_samples=are_samples_enabled(database_path) if database_path is not None else True,
-        include_fixture_jobs=database_path is None,
+        include_fixture_jobs=database_path is None and collection in (None, 'job_description'),
     )
+    if collection is not None:
+        documents = [source for source in documents if source.collection == collection]
+    if job_id is not None:
+        documents = [source for source in documents if source.job_id == job_id]
+    if section is not None:
+        documents = [source for source in documents if source.section and
+                     source.section.casefold() == section.casefold()]
     if database_path is not None:
         existing_ids = {source.id for source in documents}
         with connect(database_path) as db:
-            jobs = db.execute('SELECT * FROM jobs ORDER BY id').fetchall()
+            jobs = db.execute('SELECT * FROM jobs WHERE (? IS NULL OR id = ?) ORDER BY id',
+                              (job_id, job_id)).fetchall() if collection in (None, 'job_description') else []
         for job in jobs:
             fields = [job['title'], job['location']]
             for field in ('required_skills', 'preferred_skills', 'responsibilities'):
                 fields.extend(json.loads(job[field]))
-            source = Source(id=f"job-db-{job['id']}", title=job['title'], text='; '.join(fields))
+            source = Source(id=f"job-db-{job['id']}", title=job['title'], text='; '.join(fields),
+                            collection='job_description', job_id=job['id'])
             if source.id in existing_ids:
                 raise ValueError('Duplicate source identifier')
             documents.append(source)
             existing_ids.add(source.id)
-        for document in fetch_authorized_documents(database_path, role):
+        for document in fetch_authorized_documents(
+                database_path, role, collection=collection, job_id=job_id):
             for source in _document_passages(document):
                 if source.id in existing_ids:
                     raise ValueError('Duplicate source identifier')
                 documents.append(source)
                 existing_ids.add(source.id)
+
+    if section is not None:
+        documents = [source for source in documents if source.section and
+                     source.section.casefold() == section.casefold()]
 
     by_id = {source.id: source for source in documents}
     hybrid = []

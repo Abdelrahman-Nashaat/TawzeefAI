@@ -157,7 +157,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     implemented = [
         "Recruitment workspace: Candidate, employee, and HR accounts; jobs, applications, resume handling, conversations, and HR review.",
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
-        "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
+        "Policy assistant: Role-aware source access, collection/job/section filters, citations, and abstention; optional local semantic and PostgreSQL/pgvector retrieval.",
         "Scheduling and agent workflow: Local booking and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, aggregate and per-job dashboards with a 30-day UTC screening chart, account admin, and optional Google integrations. PostgreSQL HR can request a confirmed, read-only Groq review using only job requirements, workflow state, and de-identified skill flags.",
         "Candidate self-service: PostgreSQL candidates can save application-status questions in conversations; answers recalculate from current workflow records and exclude résumé content, scores, and HR notes.",
         "Account-administrator content access: Administrators can manage jobs and handbook/job-description documents in both app modes. Job edits use revision checks and are blocked after submissions; candidate records and HR-only historical-pattern documents remain restricted.",

@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 
 from docx import Document
@@ -118,3 +119,55 @@ def test_document_job_metadata_validation_and_legacy_default(tmp_path):
             'job_id': 'does-not-exist',
         }, content=buffer.getvalue())
         assert rejected.status_code == 422
+
+
+def test_answer_filters_apply_collection_and_job_metadata_without_widening_access(tmp_path):
+    path = tmp_path / 'filtered-answers.sqlite3'
+    with TestClient(create_app(path, seed_demo=True)) as client:
+        login(client, 'hr')
+        handbook = client.post('/api/knowledge/documents/text', json={
+            'title': 'Handbook comet', 'audience': 'public', 'collection': 'handbook',
+            'text': 'Comet leave requests use the blue form.',
+        })
+        private = client.post('/api/knowledge/documents/text', json={
+            'title': 'Pattern comet', 'audience': 'hr', 'collection': 'past_hire_patterns',
+            'text': 'Comet hiring pattern is synthetic and restricted.',
+        })
+        job = client.post('/api/knowledge/documents/text', json={
+            'title': 'Job comet', 'audience': 'public', 'collection': 'job_description',
+            'job_id': 'job-backend-python', 'text': 'Comet backend role requires Python.',
+        })
+        assert all(response.status_code == 201 for response in (handbook, private, job))
+        assert client.post('/api/knowledge/answer', json={
+            'question': 'Comet', 'collection': 'handbook', 'job_id': 'job-backend-python',
+        }).status_code == 422
+        handbook_sections = [
+            {'section': 'Leave', 'text': 'Leave\nComet leave requests use the blue form.'},
+            {'section': 'Recruiting', 'text': 'Recruiting\nComet candidate comparison uses the structured rubric.'},
+        ]
+        with connect(path) as db:
+            db.execute('UPDATE knowledge_documents SET text=?, sections_json=? WHERE id=?', (
+                '\n'.join(item['text'] for item in handbook_sections),
+                json.dumps(handbook_sections), handbook.json()['id'],
+            ))
+
+        handbook_answer = client.post('/api/knowledge/answer', json={
+            'question': 'Comet blue form', 'collection': 'handbook', 'section': 'Leave',
+        }).json()
+        assert handbook_answer['sources']
+        assert all(source['collection'] == 'handbook' and source['section'] == 'Leave'
+                   for source in handbook_answer['sources'])
+
+        job_answer = client.post('/api/knowledge/answer', json={
+            'question': 'Comet backend Python', 'collection': 'job_description',
+            'job_id': 'job-backend-python',
+        }).json()
+        assert job_answer['sources']
+        assert all(source['collection'] == 'job_description' and
+                   source['job_id'] == 'job-backend-python' for source in job_answer['sources'])
+
+        login(client, 'candidate')
+        restricted = client.post('/api/knowledge/answer', json={
+            'question': 'Comet hiring pattern synthetic', 'collection': 'past_hire_patterns',
+        }).json()
+        assert restricted['mode'] == 'abstain' and restricted['sources'] == []

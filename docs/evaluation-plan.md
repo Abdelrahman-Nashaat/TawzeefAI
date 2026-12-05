@@ -1,5 +1,17 @@
 # TawzeefAI evaluation plan
 
+## Latest focused verification (6 December 2026)
+
+The collection-filter implementation was checked with the knowledge collection,
+knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
+and the synthetic capstone fixture evaluator reported 30/30 source matches at
+rank 1 and 4/4 negative abstentions. Cases exercised handbook, section,
+job-description, and job-ID filtering, candidate abstention for HR-only
+past-hire patterns, and continued visibility of saved answers. This checks
+metadata and role boundaries only; it does not measure answer correctness or
+independent retrieval relevance. Full backend CI has not yet run for this
+change.
+
 This plan translates the capstone booklet into checks for a working recruitment assistant. The booklet's 8-of-10 ranking target, policy-answer correctness, no cross-role leakage, and reduction in screening time are **suggested success metrics**. A passing test suite is evidence about the cases exercised, not a guarantee of fairness or security.
 
 ## Data and reference answers
