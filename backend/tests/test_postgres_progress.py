@@ -29,6 +29,7 @@ def test_progress_follows_actual_records_and_is_owner_only(mode):  # noqa: F811
         assert other.get('/api/workflows/999999999/progress').status_code == 404
         assert hr.get(path).status_code == 403
         stage('applied')
+        review_resume_mask(hr, app)
         assert hr.post(f'/api/applications/{app}/screen').status_code == 200
         stage('screened')
         assert hr.post(f'/api/applications/{app}/decision', json={'decision': 'advance'}).status_code == 200
@@ -84,6 +85,7 @@ def test_hr_workflow_view_tracks_safe_next_step_without_exposing_candidate_data(
         assert initial.json()['interview'] is None
         assert 'resume_text' not in initial.json()
 
+        review_resume_mask(hr, app)
         assert hr.post(f'/api/applications/{app}/screen').status_code == 200
         screened = hr.get(path).json()
         assert screened['next_step'] == 'human_review'
