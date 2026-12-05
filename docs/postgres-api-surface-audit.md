@@ -61,9 +61,11 @@ steps record progress only and keep HR decisions manual. Both routes recheck HR
 authorization. Five focused lifecycle tests passed against disposable
 PostgreSQL schemas, covering role denial, missing records, the mask gate,
 idempotent screening, and next-step transitions. Ruff and the mocked-DOM HR
-interaction test passed. The HR card exposes both viewing and running the next
-step in English and Arabic. Route overlap still does not establish full
-workflow parity or primary-store readiness.
+interaction test passed. GitHub Actions run 47522162390 passed on 4418b51 with
+Ruff, 1,574 backend tests passed, 13 skipped, 2 warnings, and Docker hardening
+smoke. The HR card exposes both viewing and running the next step in English
+and Arabic. Route overlap still does not establish full workflow parity or
+primary-store readiness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The

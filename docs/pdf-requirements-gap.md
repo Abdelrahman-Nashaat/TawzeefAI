@@ -44,7 +44,8 @@ English and Arabic. Five focused lifecycle tests passed against disposable
 schemas, as did Ruff and the mocked-DOM interaction test. The current route
 inventory is 121 SQLite operations, 113 PostgreSQL operations, and 61 exact
 path overlaps. This is still not full workflow parity or a primary-store
-migration; CI for this increment is pending.
+migration. GitHub Actions run `47522162390` passed on `4418b51`: Ruff, 1,574
+backend tests passed, 13 skipped, 2 warnings, and Docker hardening smoke.
 
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
