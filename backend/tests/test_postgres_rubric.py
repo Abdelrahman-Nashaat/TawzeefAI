@@ -76,6 +76,26 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         evidence = hr.post(evidence_url, json={'source_digest': source['source_digest'], 'start': start, 'end': start + 1})
         assert evidence.status_code == 201, evidence.text
         ref = evidence.json()['evidence_ref']
+        compatible = hr.post(evidence_url, json={
+            'expected_source_sha256': source['source_sha256'],
+            'expected_source_context': source['source_context'],
+            'expected_criterion': {key: criteria[0][key] for key in ('criterion_ref', 'category', 'label')},
+            'start': start, 'end': start + 1,
+        })
+        assert compatible.status_code == 201, compatible.text
+        assert compatible.json()['evidence_ref'] == ref
+        assert hr.post(evidence_url, json={
+            'expected_source_context': '0' * 64, 'start': start, 'end': start + 1,
+        }).status_code == 409
+        wrong_criterion = {key: criteria[0][key] for key in ('criterion_ref', 'category', 'label')}
+        wrong_criterion['label'] = 'Changed criterion'
+        assert hr.post(evidence_url, json={
+            'expected_source_context': source['source_context'],
+            'expected_criterion': wrong_criterion, 'start': start, 'end': start + 1,
+        }).status_code == 409
+        assert hr.post(evidence_url, json={
+            'expected_source_context': source['source_context'], 'start': start, 'end': start + 501,
+        }).status_code == 422
         judgments = [{'criterion_ref': item['criterion_ref'], 'status': 'unknown'} for item in criteria]
         judgments[0] = {'criterion_ref': criteria[0]['criterion_ref'], 'status': 'met', 'reviewed_by_hr': True,
                         'evidence_refs': [ref]}

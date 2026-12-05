@@ -92,16 +92,28 @@ class CriterionCreate(BaseModel):
         return value
 
 
+class EvidenceCriterion(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
+    category: Literal['mandatory', 'preferred', 'experience', 'projects', 'education']
+    label: str = Field(min_length=1, max_length=200)
+
+
 class EvidenceCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    source_digest: str = Field(pattern='^[a-f0-9]{64}$')
+    source_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+    expected_source_sha256: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+    expected_source_context: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+    expected_criterion: EvidenceCriterion | None = None
     start: StrictInt = Field(ge=0)
     end: StrictInt = Field(gt=0)
 
     @model_validator(mode='after')
     def nonempty_span(self):
-        if self.end <= self.start:
-            raise ValueError('Evidence span must be nonempty')
+        if self.end <= self.start or self.end - self.start > 500:
+            raise ValueError('Evidence must span 1 to 500 characters')
+        if not any((self.source_digest, self.expected_source_sha256, self.expected_source_context)):
+            raise ValueError('A current source digest or context is required')
         return self
 
 
@@ -302,9 +314,22 @@ def install_routes(app, connect, authenticate, authorize_locked):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             _, masked, digest, source = _source(db, application_id)
-            if payload.source_digest != digest:
+            if payload.source_digest is not None and payload.source_digest != digest:
                 raise HTTPException(status_code=409, detail='Source or criteria changed; reopen the review')
-            if payload.end > len(masked) or payload.end - payload.start > 1000:
+            if (payload.expected_source_sha256 is not None
+                    and payload.expected_source_sha256 != source['source_sha256']):
+                raise HTTPException(status_code=409, detail='Résumé source changed; reopen the review')
+            if (payload.expected_source_context is not None
+                    and payload.expected_source_context != source['context_sha256']):
+                raise HTTPException(status_code=409, detail='Résumé review context changed; reopen the review')
+            if payload.expected_criterion is not None:
+                expected = payload.expected_criterion
+                criterion = next((item for item in source['criteria']
+                                  if criterion_ref(item) == expected.criterion_ref), None)
+                if (criterion is None or criterion['category'] != expected.category
+                        or criterion['label'] != expected.label):
+                    raise HTTPException(status_code=409, detail='Criterion changed; reopen the review')
+            if payload.end > len(masked):
                 raise HTTPException(status_code=422, detail='Evidence span is outside the allowed range')
             excerpt = masked[payload.start:payload.end]
             if not excerpt.strip():
@@ -505,6 +530,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             row, masked, digest, source = _source(db, application_id)
             authorize_locked(db, request, user, 'hr')
             return {'source_digest': digest, 'resume_text': masked, 'mask_status': source['status'],
+                'source_sha256': source['source_sha256'], 'source_context': source['context_sha256'],
                 'mask_revision': source['mask_revision'], 'job': {
                 'title': row['title'], 'required_skills': json.loads(row['required_skills']),
                 'preferred_skills': json.loads(row['preferred_skills']),
