@@ -47,6 +47,15 @@ dropped after the run. Repository-wide Ruff, lock consistency, and whitespace
 checks also passed. Automated synthetic tests do not close independent review,
 timing, parity, or release-readiness gates.
 
+**GitHub full CI after the PostgreSQL screening-queue changes (5 December
+2026):** Workflow run 47558946060 passed on implementation commit `b1e665a`.
+Ruff and Docker hardening smoke passed; the disposable PostgreSQL/pgvector
+all-extras suite reported 1,584 passed and 13 skipped in 730.48 seconds, with
+two warnings (OpenTelemetry logging deprecation and a Pydantic alias warning).
+This CI run includes the versioned PostgreSQL provisional queue API and its
+integration tests. It does not include a human hiring-quality, fairness, or
+timing evaluation.
+
 **Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
 schema completed the English employee retrieval, two candidate submissions,
 HR mask and provisional screening, evidence-linked assessments and feedback,
