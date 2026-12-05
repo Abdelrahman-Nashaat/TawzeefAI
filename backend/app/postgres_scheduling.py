@@ -18,6 +18,7 @@ from app.auth import User
 from app.interview_calendar import _fold, _instant, _text
 from app.postgres_cancellation_email import DDL as CANCELLATION_EMAIL_DDL
 from app.postgres_cancellation_email import install_routes as install_cancellation_email_routes
+from app.postgres_feedback import current_review_record as current_rubric_review
 from app.postgres_google_calendar import DDL as GOOGLE_CALENDAR_DDL
 from app.postgres_google_calendar import cancellation_blocked
 from app.postgres_google_calendar import install_routes as install_google_calendar_routes
@@ -276,26 +277,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=409, detail='A submitted, screened application is required')
             if payload.rubric_event_id is not None:
                 _, _, current_digest, _ = rubric_source(db, application_id)
-                review = db.execute('''SELECT h.source_digest,h.review_json,e.details,e.action,e.actor_id,h.reviewer_id,
-                    e.application_id AS audit_application
-                    FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id
-                    JOIN hr_rubric_assessments a ON a.application_id=h.application_id
-                    WHERE h.application_id=%s AND h.audit_event_id=%s
-                    AND h.source_digest=a.source_digest AND h.review_json=a.review_json AND h.reviewer_id=a.reviewer_id
-                    AND h.audit_event_id=(SELECT max(audit_event_id) FROM hr_rubric_history WHERE application_id=%s)
-                    FOR SHARE OF h,e,a''', (application_id, payload.rubric_event_id, application_id)).fetchone()
-                try:
-                    details = json.loads(review['details']) if review else None
-                    content = json.loads(review['review_json']) if review else None
-                    valid = (review and review['source_digest'] == current_digest and
-                             review['action'] == 'rubric_reviewed' and review['actor_id'] == review['reviewer_id'] and
-                             review['audit_application'] == application_id and
-                             details.get('source_digest') == current_digest and
-                             details.get('review_digest') == hashlib.sha256(review['review_json'].encode()).hexdigest() and
-                             any(item.get('score') is not None for item in content['items']))
-                except (TypeError, ValueError, KeyError, AttributeError):
-                    valid = False
-                if not valid:
+                if current_rubric_review(db, application_id, payload.rubric_event_id, current_digest) is None:
                     raise HTTPException(status_code=409, detail='Current reviewed rubric assessment required')
             elif row['score_json'] is None or not db.execute('''SELECT 1 FROM screening_history h JOIN audit_events e ON e.id=h.audit_event_id
                 WHERE e.application_id=%s AND e.action='screened' AND h.score_json=%s LIMIT 1''',
