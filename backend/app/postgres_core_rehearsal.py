@@ -657,6 +657,13 @@ def _verify_rows(source_db, connection, table, columns, keys=None):
 
 
 def _validate_lifecycle_schema(db):
+    source_tables = {row[0] for row in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    mapped_tables = set(TABLE_COLUMNS) | set(LIFECYCLE_COLUMNS)
+    unmapped_tables = source_tables - mapped_tables
+    if unmapped_tables:
+        names = ', '.join(sorted(unmapped_tables))
+        raise ValueError(f'Unmapped source tables: {names}; no data copied')
     for table, columns in LIFECYCLE_COLUMNS.items():
         actual = db.execute(f'PRAGMA table_info("{table}")').fetchall()
         if tuple(row[1] for row in actual) != columns:

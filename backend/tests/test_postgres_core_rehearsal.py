@@ -435,3 +435,11 @@ def test_optional_lifecycle_bad_value_rolls_back_every_table(pg, source):
     with pytest.raises(ValueError, match='Unsupported text in job_offers'):
         rehearse(source, connection, schema, include_lifecycle=True)
     assert connection.execute('SELECT 1 FROM pg_namespace WHERE nspname=%s', (schema,)).fetchone() is None
+
+
+def test_optional_lifecycle_rehearsal_rejects_unmapped_source_tables(source):
+    with sqlite3.connect(source) as db:
+        migration._validate_lifecycle_schema(db)
+        db.execute('CREATE TABLE future_feature_records (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
+        with pytest.raises(ValueError, match='Unmapped source tables: future_feature_records'):
+            migration._validate_lifecycle_schema(db)
