@@ -1361,6 +1361,179 @@
     "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها.": "Local testing uses only knowledge documents added by HR; it excludes published jobs and samples. Collection, job, and section filters apply only to hybrid search, not standard answers or conversations. Selecting a job hides documents that are not linked to it. Section filtering requires an exact section name in newly uploaded DOCX files with Word headings; sources without known sections are excluded. Excerpts may not support the question and are not verified answers.",
   };
 
+  const englishSourceTranslations = new Map(Object.entries({
+    "Loading provisional screenings...": "جارٍ تحميل نتائج الفحص الأولي...",
+    "Pending means no provisional score exists; it is not a negative result. Refresh computes a local score only for resumes up to 4,000 characters and jobs with at most 20 required and preferred skills combined, each up to 80 characters. Larger inputs require manual review. Review the resume mask before relying on a result. Automatic masking may leave identifiers. After a resume, mask, job or assignment changes, or if the worker shows superseded or failed, use Refresh or review manually; no new automatic score is scheduled.": "تعني حالة الانتظار عدم وجود نتيجة فحص أولي، ولا تعني نتيجة سلبية. يحسب التحديث نتيجة محلية للسير الذاتية حتى 4,000 حرف والوظائف التي تضم 20 مهارة مطلوبة ومفضلة إجمالًا بحد أقصى 80 حرفًا لكل منها. تتطلب المدخلات الأكبر مراجعة يدوية. راجع قناع السيرة قبل الاعتماد على النتيجة؛ فقد لا يخفي التمويه الآلي كل المعرّفات. بعد تغيير السيرة أو القناع أو الوظيفة أو إسناد الطلب، أو إذا ظهر أن عمل العامل الآلي قديم أو فشل، حدّث النتيجة أو راجع يدويًا؛ لا تُجدول نتيجة آلية جديدة تلقائيًا.",
+    "Local automatic worker: recent heartbeat.": "العامل الآلي المحلي: أرسل إشارة حياة مؤخرًا.",
+    "No recent automatic worker heartbeat; pending cases need manual review or an enabled worker.": "لم تصل إشارة حياة حديثة من العامل الآلي؛ تحتاج الحالات المعلقة إلى مراجعة يدوية أو تشغيل العامل.",
+    "Keyword mention threshold (0–100)": "حدّ ذكر الكلمات المفتاحية (0–100)",
+    "Save threshold": "حفظ الحد",
+    "Could not save. Reload the queue before retrying.": "تعذر الحفظ. أعد تحميل قائمة الانتظار للتحقق قبل المحاولة مجددًا.",
+    "Reload queue": "إعادة تحميل قائمة الانتظار",
+    "Finalized": "منتهٍ",
+    "Pending: refresh or review manually": "معلق: حدّث النتيجة أو راجع يدويًا",
+    "No provisional screening": "لا يوجد فحص أولي",
+    "No required skills to compare": "لا توجد مهارات مطلوبة للمقارنة",
+    "Threshold not configured": "لم يُضبط الحد",
+    "Priority review": "أولوية للمراجعة",
+    "Needs review": "يحتاج إلى مراجعة",
+    "Review required": "يتطلب المراجعة",
+    "No applications for this job.": "لا توجد طلبات لهذه الوظيفة.",
+    "Enter a whole number from 0 to 100.": "أدخل عددًا صحيحًا من 0 إلى 100.",
+    "Provisional upload screening": "الفحص الأولي للطلبات المرفوعة",
+    "Stale: refresh after review": "قديمة: حدّث بعد المراجعة",
+    "Mask review required": "تتطلب مراجعة القناع",
+    "Review state: ${provisional.recommendation}; source review: ${provisional.source_review_status}.": "حالة المراجعة: ${provisional.recommendation}؛ مراجعة المصدر: ${provisional.source_review_status}.",
+    "Origin: ${provisional.origin || \"not yet scored\"}; threshold: ${provisional.threshold === null ? \"not configured\" : provisional.threshold}.": "المصدر: ${provisional.origin || \"لم تُحسب بعد\"}؛ الحد: ${provisional.threshold === null ? \"غير مضبوط\" : provisional.threshold}.",
+    "Review this excerpt and want to include it in the evidence bundle.": "راجعت هذا المقتطف وأرغب في تضمينه ضمن مجموعة الأدلة.",
+    "Candidate screening preview": "معاينة فحص المرشح",
+    "Reviewed assessment": "التقييم الذي تمت مراجعته",
+    "Screening history": "سجل الفحوصات",
+    "Interview preparation guide": "دليل التحضير للمقابلة",
+    "Load screening history": "تحميل سجل الفحوصات",
+    "Load older screenings": "تحميل فحوصات أقدم",
+    "Discard rejection review": "تجاهل مراجعة الرفض",
+    "Discard hire review": "تجاهل مراجعة التوظيف",
+    "Discard offer review": "تجاهل مراجعة العرض",
+    "Loading local notices...": "جارٍ تحميل الإشعارات المحلية...",
+    "Candidate interview bookings": "حجوزات مقابلات المرشحين",
+    "No booking notices.": "لا توجد إشعارات حجز.",
+    "Could not acknowledge notice.": "تعذر تأكيد استلام الإشعار.",
+    "Older notices": "إشعارات أقدم",
+    "Provisional skill mentions: ${item.score} / 100": "إشارات المهارات الأولية: ${item.score} / 100",
+    "Source review: ${item.source_review_status}. Automatic masking ${item.automatic_masked === null ? \"unavailable\" : item.automatic_masked ? \"applied\" : \"did not identify text to mask\"}.": "مراجعة المصدر: ${item.source_review_status}. التمويه الآلي ${item.automatic_masked === null ? \"غير متاح\" : item.automatic_masked ? \"مطبق\" : \"لم يحدد نصًا لتمويهه\"}.",
+    "Automatic worker: ${item.automatic_state}.": "حالة العامل الآلي: ${item.automatic_state}.",
+    "Local semantic evidence suggestions are not enabled or available. Enable the optional local model, or add résumé evidence manually.": "اقتراحات الأدلة الدلالية المحلية غير مفعلة أو غير متاحة. فعّل النموذج المحلي الاختياري أو أضف أدلة السيرة الذاتية يدويًا.",
+    "I reviewed the selected synthetic text and approve sending it to Groq for this preview.": "راجعت النص الاصطناعي المحدد وأوافق على إرساله إلى Groq لهذه المعاينة.",
+    "Similarity: ${similarity.toFixed(2)} for the matched passage; surrounding text is context. This is not a qualification assessment.": "درجة التشابه: ${similarity.toFixed(2)} للمقطع المطابق؛ والنص المحيط سياق فقط. هذا ليس تقييمًا للمؤهل.",
+    "Reviewed excerpts saved. Request fresh suggestions before selecting a bundle.": "حُفظت المقتطفات التي تمت مراجعتها. اطلب اقتراحات جديدة قبل اختيار مجموعة.",
+    "Semantic evidence suggestions": "اقتراحات الأدلة الدلالية",
+    "The model's relation and reason appear inconsistent; review the original excerpt.": "يبدو أن العلاقة والسبب اللذين اقترحهما النموذج غير متسقين؛ راجع المقتطف الأصلي.",
+    "The screening inputs changed. Start a new review.": "تغيرت مدخلات الفحص. ابدأ مراجعة جديدة.",
+    "Interview #${v.id}: ${displayDate(v.start_at)} to ${displayDate(v.end_at)}; interviewer ${v.interviewer}. Confirm only if it took place.": "المقابلة رقم ${v.id}: من ${displayDate(v.start_at)} إلى ${displayDate(v.end_at)}؛ المحاور ${v.interviewer}. أكد فقط إذا أُجريت بالفعل.",
+    "Offer preview": "معاينة العرض",
+    "Rejection review": "مراجعة الرفض",
+    "Accepted offer": "عرض مقبول",
+    "Approval records a hire locally. No message is sent.": "تسجل الموافقة التوظيف محليًا. لا تُرسل أي رسالة.",
+    "Approval records the rejection and local changes. No message is sent and prior messages are not recalled.": "تسجل الموافقة الرفض والتغييرات المحلية. لا تُرسل رسالة ولا تُسحب الرسائل السابقة.",
+    "The candidate-specific slot was added after approval.": "أُضيف الموعد المخصص للمرشح بعد الموافقة.",
+    "The shared slot was added after approval.": "أُضيف الموعد المشترك بعد الموافقة.",
+    "The application was advanced after HR approval.": "تم تقديم الطلب بعد موافقة الموارد البشرية.",
+    "Interview completion recorded after HR approval.": "سُجل إكمال المقابلة بعد موافقة الموارد البشرية.",
+    "The offer was presented after HR approval.": "تم تقديم العرض بعد موافقة الموارد البشرية.",
+    "The application was rejected after HR approval.": "تم رفض الطلب بعد موافقة الموارد البشرية.",
+    "Offer or application changed; start a new review.": "تغير العرض أو الطلب؛ ابدأ مراجعة جديدة.",
+    "The résumé or criteria changed; start a new review.": "تغيرت السيرة الذاتية أو المعايير؛ ابدأ مراجعة جديدة.",
+    "Suggestions are unverified; review the full résumé and context.": "الاقتراحات غير متحقق منها؛ راجع السيرة الذاتية كاملةً والسياق.",
+    "No section headings were recognized. Suggestions, if any, come from unclassified text.": "لم يتم التعرف على عناوين الأقسام. أي اقتراحات ستكون من نص غير مصنف.",
+    "Live candidate-visible stage: ${labels[progress.stage] || \"Unavailable\"}. ${progress.notice}": "المرحلة الظاهرة للمرشح حاليًا: ${labels[progress.stage] || \"غير متاحة\"}. ${progress.notice}",
+    "Approval records the reviewed keyword screening for application #${proposal.application_id}, candidate #${proposal.candidate_id}. It does not advance, reject, or hire the candidate.": "تسجل الموافقة فحص الكلمات المفتاحية الذي تمت مراجعته للطلب رقم ${proposal.application_id}، المرشح رقم ${proposal.candidate_id}. ولا تؤدي إلى تقديم المرشح أو رفضه أو توظيفه.",
+    "Approval advances this application for scheduling. It does not book an interview, send a message, or make a hiring decision.": "تقدم الموافقة هذا الطلب لجدولة المقابلة. ولا تحجز مقابلة أو ترسل رسالة أو تتخذ قرار توظيف.",
+    "Approval advances this application and reserves the slot only for its candidate. The candidate books separately; no message or Google event is sent.": "تقدم الموافقة هذا الطلب وتحجز الموعد لمرشحه فقط. يحجز المرشح الموعد بنفسه؛ ولا تُرسل رسالة أو يُنشأ حدث في Google.",
+    "Approval makes this slot available only to the candidate for this application. It does not book the interview or send a message.": "تتيح الموافقة هذا الموعد لمرشح هذا الطلب فقط. ولا تحجز المقابلة أو ترسل رسالة.",
+    "Approval makes this slot available to all eligible candidates. It does not book the interview or send a message.": "تتيح الموافقة هذا الموعد لجميع المرشحين المؤهلين. ولا تحجز المقابلة أو ترسل رسالة.",
+    "A keyword-based preview of the current resume and job requirements. It does not verify experience, represent HR's saved assessment, or make a hiring decision.": "معاينة تعتمد على الكلمات المفتاحية للسيرة الذاتية الحالية ومتطلبات الوظيفة. لا تتحقق من الخبرة ولا تمثل تقييم الموارد البشرية المحفوظ ولا تتخذ قرار توظيف.",
+    "Ranges reflect reviewed evidence and uncertainty; they are not verified ability or a hiring decision.": "تعكس النطاقات الأدلة التي تمت مراجعتها ومقدار عدم اليقين؛ ولا تثبت القدرة أو تمثل قرار توظيف.",
+    "Not established from available evidence": "لم يثبت من الأدلة المتاحة",
+    "Not yet established": "لم يثبت بعد",
+    "A current reviewed assessment is required before sharing.": "يلزم وجود تقييم حالي تمت مراجعته قبل المشاركة.",
+    "Shared with candidate": "تمت المشاركة مع المرشح",
+    "Share this assessment with candidate": "مشاركة هذا التقييم مع المرشح",
+    "Loading...": "جارٍ التحميل...",
+    "Application #${item.application_id}": "الطلب رقم ${item.application_id}",
+    "Refresh provisional result": "تحديث نتيجة الفحص الأولي",
+    "Next page": "الصفحة التالية",
+    "Refresh failed. The source or job may exceed the work limit or need mask review; review manually, or reload to retry.": "فشل التحديث. قد يتجاوز المصدر أو الوظيفة حدود المعالجة أو يحتاجان إلى مراجعة القناع؛ راجع يدويًا أو أعد تحميل الصفحة للمحاولة.",
+    "Could not load provisional screenings.": "تعذر تحميل نتائج الفحص الأولي.",
+    "Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. Current interview status: ${status}. ${readState}": "الطلب رقم ${item.application_id}، المقابلة رقم ${item.interview_id}: من ${displayDate(item.start_at)} إلى ${displayDate(item.end_at)}. حالة المقابلة الحالية: ${status}. ${readState}",
+    "Application #${item.application_id}, interview #${item.interview_id}: ${displayDate(item.start_at)} to ${displayDate(item.end_at)}. ${readState}": "الطلب رقم ${item.application_id}، المقابلة رقم ${item.interview_id}: من ${displayDate(item.start_at)} إلى ${displayDate(item.end_at)}. ${readState}",
+    "Could not load booking notices.": "تعذر تحميل إشعارات الحجوزات.",
+    "Submission notifications": "إشعارات التقديمات",
+    "No notifications on this page.": "لا توجد إشعارات في هذه الصفحة.",
+    "Mark read": "تحديد كمقروء",
+    "Could not acknowledge. Reload to check before trying again.": "تعذر تأكيد القراءة. حدّث الصفحة للتحقق قبل المحاولة مجددًا.",
+    "Could not load notifications.": "تعذر تحميل الإشعارات.",
+    "Older notifications": "إشعارات أقدم",
+    "Newest notifications": "أحدث الإشعارات",
+    "Application #${item.application_id} · submitted job ${item.submitted_job_id} · current job ${item.current_job_id} · status ${status} · ${readState}": "الطلب رقم ${item.application_id} · الوظيفة المقدّم إليها ${item.submitted_job_id} · الوظيفة الحالية ${item.current_job_id} · الحالة ${status} · ${readState}",
+    "Loading current criteria and evidence...": "جارٍ تحميل المعايير والأدلة الحالية...",
+    "Request evidence preview": "طلب معاينة الأدلة",
+    "Choose a criterion and one to five evidence excerpts, then approve the preview.": "اختر معيارًا ومقتطفًا واحدًا إلى خمسة مقتطفات من الأدلة، ثم وافق على المعاينة.",
+    "Preview unavailable or evidence changed. Reload and review the selection before trying again.": "المعاينة غير متاحة أو تغيرت الأدلة. أعد التحميل وراجع الاختيار قبل المحاولة مجددًا.",
+    "Exact phrase match; review the surrounding context. This does not verify a qualification.": "تطابق العبارة حرفيًا؛ راجع السياق المحيط. هذا لا يثبت امتلاك المؤهل.",
+    "Save selected reviewed excerpts": "حفظ المقتطفات المختارة والمراجعة",
+    "Select between 1 and 30 reviewed excerpts.": "اختر من مقتطف واحد إلى 30 مقتطفًا تمت مراجعته.",
+    "Evidence bundle saved; no assessment or decision was made.": "حُفظت مجموعة الأدلة؛ ولم يُجرَ تقييم أو يُتخذ قرار.",
+    "Could not confirm the bundle was saved. Reload the application and evidence before trying again.": "تعذر تأكيد حفظ مجموعة الأدلة. أعد تحميل الطلب والأدلة قبل المحاولة مجددًا.",
+    "Review local tool results and approve proposed slots. Choose a shared slot or reserve a slot for this application. The candidate books separately; this does not create a Google event or send an invitation. Availability can change.": "راجع نتائج الأدوات المحلية ووافق على المواعيد المقترحة. اختر موعدًا مشتركًا أو خصص موعدًا لهذا الطلب. يحجز المرشح الموعد بنفسه؛ ولا ينشئ ذلك حدثًا في Google أو يرسل دعوة. قد يتغير التوفر.",
+    "No passage was suggested; this does not establish a missing qualification.": "لم يُقترح أي مقطع؛ وهذا لا يثبت عدم امتلاك المؤهل.",
+    "Interview changed; start a new review.": "تغيرت المقابلة؛ ابدأ مراجعة جديدة.",
+    "Review completed without changing the application or booking a slot.": "اكتملت المراجعة دون تغيير الطلب أو حجز موعد.",
+    "Review discarded without taking action.": "أُلغيت المراجعة دون اتخاذ أي إجراء.",
+    "No unambiguous mentions extracted; inspect the résumé manually.": "لم تُستخرج إشارات واضحة؛ افحص السيرة الذاتية يدويًا.",
+    "Review résumé masking": "مراجعة تمويه السيرة الذاتية",
+    "Loading review...": "جارٍ تحميل المراجعة...",
+    "Select identifying text that the automatic rules missed. Masking can miss identifying information and is not anonymization or proof of fairness. Review the entire source and verify the resulting text. Saving a mask clears the current keyword screening; run screening again. Earlier results remain historical.": "حدد النص الذي يتضمن معلومات تعريفية ولم تكتشفه القواعد الآلية. قد يفوت التمويه معلومات تعريفية، ولا يعني إخفاء الهوية أو إثبات الإنصاف. راجع المصدر كاملًا وتحقق من النص الناتج. يؤدي حفظ القناع إلى مسح نتيجة الفحص الحالية؛ أعد الفحص بعد الحفظ. تبقى النتائج السابقة ضمن السجل التاريخي.",
+    "The previous review is stale. Select the information to mask again before saving.": "المراجعة السابقة قديمة. حدد المعلومات المطلوب تمويهها مجددًا قبل الحفظ.",
+    "This source has not been reviewed for additional masking.": "لم تتم مراجعة هذا المصدر لإضافة تمويه.",
+    "Add selected text to mask": "إضافة النص المحدد إلى القناع",
+    "Save reviewed mask": "حفظ القناع بعد مراجعته",
+    "Loading historical screenings...": "جارٍ تحميل نتائج الفحص السابقة...",
+    "No prior screenings are recorded here.": "لا توجد نتائج فحص سابقة مسجلة هنا.",
+    "Could not load historical screenings. Close and reopen to retry.": "تعذر تحميل نتائج الفحص السابقة. أغلق اللوحة وافتحها مجددًا للمحاولة.",
+    "Selection added. Review the preview before saving.": "أُضيف التحديد. راجع المعاينة قبل الحفظ.",
+    "The résumé or mask changed. Reload this review before saving.": "تغيرت السيرة الذاتية أو القناع. أعد تحميل هذه المراجعة قبل الحفظ.",
+    "The save could not be confirmed. Reload the review before continuing.": "تعذر تأكيد الحفظ. أعد تحميل المراجعة قبل المتابعة.",
+    "The mask was saved, but the application could not be reloaded. Close and reopen it.": "حُفظ القناع، لكن تعذر إعادة تحميل الطلب. أغلقه وافتحه مجددًا.",
+    "Candidate assessment publication": "نشر تقييم المرشح",
+    "Evidence reviewed": "الأدلة التي تمت مراجعتها",
+    "No current reviewed assessment has been shared with you.": "لم تتم مشاركة تقييم حالي ومراجع معك.",
+    "Review everything below before sharing. The candidate will see these criteria, judgments, excerpts and score range.": "راجع كل ما يلي قبل المشاركة. سيطّلع المرشح على هذه المعايير والأحكام والمقتطفات ونطاق الدرجة.",
+    "Could not share this assessment. Reload the preview and review it again.": "تعذرت مشاركة هذا التقييم. أعد تحميل المعاينة وراجعها مجددًا.",
+    "Could not withdraw the assessment.": "تعذر سحب التقييم.",
+    "This excerpt shows only part of a long matched phrase; review the full source.": "يعرض هذا المقتطف جزءًا فقط من عبارة مطابقة طويلة؛ راجع المصدر كاملًا.",
+    "An exact excerpt could not be located safely; review the full source.": "تعذر تحديد موضع المقتطف بدقة وأمان؛ راجع المصدر كاملًا.",
+    "Unable to load interview guide.": "تعذر تحميل دليل المقابلة.",
+    "Choose a PDF before previewing headings.": "اختر ملف PDF قبل معاينة العناوين.",
+    "This preview cannot be displayed safely. Upload without selected headings or use a smaller PDF.": "تعذر عرض هذه المعاينة بأمان. ارفع الملف دون تحديد عناوين أو استخدم ملف PDF أصغر.",
+    "Select up to 100 heading lines. A selected section continues across pages until the next heading. Similar or repeated headings can be selected separately.": "حدد حتى 100 سطر عنوان. يستمر القسم المحدد عبر الصفحات حتى العنوان التالي. يمكن تحديد العناوين المتشابهة أو المتكررة كلٌّ على حدة.",
+    "Preview ready. Select heading lines or upload normally without selections.": "أصبحت المعاينة جاهزة. حدد أسطر العناوين أو ارفع الملف بالطريقة المعتادة دون تحديد.",
+    "Select at most 100 heading lines.": "حدد 100 سطر عنوان كحد أقصى.",
+    "The file or OCR option changed. Preview again.": "تغير الملف أو خيار OCR. أعد المعاينة.",
+    "Loading preview...": "جارٍ تحميل المعاينة...",
+    "Review the recipient, sender account, and content before sending.": "راجع المستلم وحساب المرسل والمحتوى قبل الإرسال.",
+    "Verify the result in Gmail before recording either outcome. This is your attestation, not a result verified by the application. A send still in progress cannot be reconciled.": "تحقق من النتيجة في Gmail قبل تسجيل أي من الاحتمالين. هذا إقرار منك وليس نتيجة يتحقق منها التطبيق. لا يمكن تسوية عملية إرسال ما زالت قيد التنفيذ.",
+    "Could not record the verified outcome; reload before trying again.": "تعذر تسجيل النتيجة التي تحققت منها؛ أعد التحميل قبل المحاولة مجددًا.",
+    "No cancellation notice is available for this interview, or Google integration is unavailable.": "لا يتوفر إشعار إلغاء لهذه المقابلة، أو أن تكامل Google غير متاح.",
+    "Candidate or interview details changed while a delivery attempt was in progress. Review the provider result and audit record before further action.": "تغيرت بيانات المرشح أو المقابلة أثناء محاولة الإرسال. راجع نتيجة المزود وسجل التدقيق قبل اتخاذ أي إجراء آخر.",
+    "Could not confirm the result. Refresh before retrying.": "تعذر تأكيد النتيجة. حدّث الحالة قبل المحاولة مجددًا.",
+  }));
+
+  const englishSourceTemplates = [...englishSourceTranslations]
+    .filter(([source]) => source.includes("${"))
+    .map(([source, target]) => {
+      const parts = source.split(/(\$\{[^}]+\})/u);
+      const pattern = new RegExp(`^${parts.map((part) => part.startsWith("${") ? "([\\s\\S]*?)" : escapeRegExp(part)).join("")}$`, "u");
+      return {pattern, target, sourceLength: source.replace(/\$\{[^}]+\}/gu, "").length};
+    })
+    .sort((left, right) => right.sourceLength - left.sourceLength);
+
+  function translateEnglishSource(value) {
+    const exact = englishSourceTranslations.get(value.trim());
+    if (exact) return exact;
+    for (const {pattern, target} of englishSourceTemplates) {
+      const match = value.trim().match(pattern);
+      if (!match) continue;
+      let index = 1;
+      return target.replace(/\$\{[^}]+\}/gu, () => {
+        const captured = match[index++] || "";
+        const translated = translateEnglishValue(captured.trim());
+        return translated ? preserveWhitespace(captured, translated) : captured;
+      });
+    }
+    return null;
+  }
+
   const normalizedTranslations = new Map(Object.entries(translations)
     .map(([source, target]) => [source.trim(), target.trim()]));
   const reverseTranslations = new Map([...normalizedTranslations]
@@ -1451,11 +1624,23 @@
       if (replacement !== current) node.nodeValue = replacement;
       return;
     }
-    const arabic = state && (current === state.english || current === state.arabic) ? state.arabic : current;
-    const key = arabic.trim();
-    const english = translateValue(arabic);
-    const replacement = language === "en" && english ? preserveWhitespace(arabic, english) : arabic;
-    textState.set(node, {arabic, english: english ? preserveWhitespace(arabic, english) : arabic});
+    let arabic;
+    let english;
+    if (state && (current === state.english || current === state.arabic)) {
+      ({arabic, english} = state);
+    } else {
+      const fromEnglish = translateEnglishSource(current);
+      if (fromEnglish) {
+        arabic = preserveWhitespace(current, fromEnglish);
+        english = current;
+      } else {
+        arabic = current;
+        const fromArabic = translateValue(arabic);
+        english = fromArabic ? preserveWhitespace(arabic, fromArabic) : arabic;
+      }
+    }
+    const replacement = language === "en" ? english : arabic;
+    textState.set(node, {arabic, english});
     if (replacement !== current) node.nodeValue = replacement;
   }
 
@@ -1475,10 +1660,23 @@
       if (replacement !== current) element.setAttribute(name, replacement);
       return;
     }
-    const arabic = previous && (current === previous.english || current === previous.arabic) ? previous.arabic : current;
-    const english = translateValue(arabic);
-    const replacement = language === "en" && english ? preserveWhitespace(arabic, english) : arabic;
-    state[name] = {arabic, english: english ? preserveWhitespace(arabic, english) : arabic};
+    let arabic;
+    let english;
+    if (previous && (current === previous.english || current === previous.arabic)) {
+      ({arabic, english} = previous);
+    } else {
+      const fromEnglish = translateEnglishSource(current);
+      if (fromEnglish) {
+        arabic = preserveWhitespace(current, fromEnglish);
+        english = current;
+      } else {
+        arabic = current;
+        const fromArabic = translateValue(arabic);
+        english = fromArabic ? preserveWhitespace(arabic, fromArabic) : arabic;
+      }
+    }
+    const replacement = language === "en" ? english : arabic;
+    state[name] = {arabic, english};
     if (replacement !== current) element.setAttribute(name, replacement);
   }
 
@@ -1579,7 +1777,9 @@
     get language() { return language; },
     translateTree,
     translate(value) {
-      const translated = language === "en" ? translateValue(value) : translateEnglishValue(value);
+      const translated = language === "en"
+        ? translateValue(value)
+        : translateEnglishSource(value) || translateEnglishValue(value);
       return translated || value;
     },
   };
