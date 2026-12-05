@@ -118,7 +118,7 @@ function signedOut() {
   updateResumeOcrControls();
   $("slot-form").reset();
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
-  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
+  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "capstone-evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
   $("more-withdrawals").hidden = true;
   $("admin-panel").hidden = true; $("admin-users").replaceChildren(); $("admin-audit").replaceChildren();
   $("knowledge-form").reset(); $("knowledge-add").reset(); $("knowledge-pdf").reset();
@@ -1767,6 +1767,21 @@ $("load-evaluation").addEventListener("click", () => action($("load-evaluation")
   }
   nodes.push(element('p', 'These observations apply only to these synthetic cases. They do not prove factual correctness, fairness, or general access safety.'));
   $('evaluation-results').replaceChildren(...nodes);
+}));
+$("run-capstone-evaluation").addEventListener("click", () => action($("run-capstone-evaluation"), async () => {
+  const generation = sessionGeneration;
+  const result = await api('/api/evaluation/capstone');
+  ensureCurrent(generation);
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const summary = result.summary;
+  const nodes = [
+    element('p', translate(`Ranking cases passed: ${summary.ranking_correct} of ${summary.ranking_total}.`)),
+    element('p', translate(`Policy retrieval cases found a source: ${summary.retrieval_recall_at_3} of ${summary.retrieval_total}.`)),
+    element('p', translate(`Unsupported policy cases passed: ${summary.negative_passed} of ${summary.negative_total}.`)),
+    element('p', translate(`Cases needing review: ${result.missed_retrieval_cases.length} retrieval, ${result.failed_negative_cases.length} policy, ${result.failed_ranking_cases.length} ranking.`)),
+    element('p', translate(result.disclaimer)),
+  ];
+  $('capstone-evaluation-results').replaceChildren(...nodes);
 }));
 $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), async () => {
   const generation = sessionGeneration;

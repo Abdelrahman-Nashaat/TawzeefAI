@@ -22,8 +22,8 @@ that the two implementations behave the same.
 
 ## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 107 PostgreSQL-demo
-operations. Fifty-seven operation pairs have the same method and path; 64
+The current source returns 121 SQLite operations and 108 PostgreSQL-demo
+operations. Fifty-eight operation pairs have the same method and path; 63
 SQLite operations and 50 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -51,6 +51,21 @@ The PostgreSQL demo HR dashboard now presents the aggregate summary and a
 30-day UTC daily screening-volume chart alongside its existing per-job status
 and time-to-hire metrics. The chart counts recorded screening events and
 distinct retained applications; it does not represent a manual baseline.
+
+The PostgreSQL demo now also exposes the SQLite-compatible HR-only
+`GET /api/evaluation/capstone` synthetic evaluation. It runs the bundled
+30-question retrieval, 10 draft ranking-pair, and unsupported-policy cases
+locally without calling an external model, rechecks HR authorization after the
+evaluation, and returns aggregate results plus failed case identifiers. The HR
+page displays aggregate counts and the synthetic-data limitations in both UI
+languages; the Streamlit HR dashboard also has an explicit run button. Four
+focused local API/Streamlit checks passed, with Ruff and JavaScript syntax
+checks. The PostgreSQL route check used a stub connection and authorization
+store; no real PostgreSQL integration or browser check was available in this
+run, and the changes are not in CI. These labels have not been independently
+reviewed and are not answer accuracy, hiring quality, or fairness evidence.
+This adds one matching route; it does not establish application or database
+parity.
 
 The PostgreSQL demo now also exposes the SQLite-compatible HR-only
 `GET`/`PUT /api/applications/{application_id}/resume/field-review` operations.
