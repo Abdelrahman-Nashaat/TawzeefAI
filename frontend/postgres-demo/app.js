@@ -91,6 +91,13 @@ function setupScreeningHistory(target, applicationId) {
 }
 
 function message(text) { $("message").textContent = text; }
+function updateResumeOcrControls() {
+  const file = $("resume").files?.[0];
+  const supported = Boolean(file?.name?.toLowerCase().endsWith(".pdf"));
+  $("resume-ocr").disabled = !supported;
+  if (!supported) $("resume-ocr").checked = false;
+  $("resume-ocr-language").disabled = !supported || !$("resume-ocr").checked;
+}
 function signedOut() {
   sessionGeneration++;
   user = null;
@@ -106,6 +113,9 @@ function signedOut() {
   $("logout").hidden = true;
   $("password").value = "";
   $("resume").value = "";
+  $("resume-ocr").checked = false;
+  $("resume-ocr-language").value = "eng";
+  updateResumeOcrControls();
   $("slot-form").reset();
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
   for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
@@ -1855,10 +1865,23 @@ $("upload-form").addEventListener("submit", (event) => {
     const file = $("resume").files[0];
     if (!file) throw new Error("Choose a PDF or DOCX file.");
     const query = new URLSearchParams({ job_id: $("job").value, filename: file.name });
-    await api(`/api/applications?${query}`, { method: "POST", body: file });
-    ensureCurrent(generation); $("resume").value = ""; await refresh(); ensureCurrent(generation); message("Application submitted.");
+    const useOcr = $("resume-ocr").checked === true;
+    if (useOcr) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("OCR is available only for PDF files.");
+      query.set("ocr", "true");
+      query.set("ocr_language", $("resume-ocr-language").value);
+    }
+    const result = await api(`/api/applications?${query}`, { method: "POST", body: file });
+    ensureCurrent(generation); $("resume").value = ""; updateResumeOcrControls();
+    await refresh(); ensureCurrent(generation);
+    const text = result.extraction?.ocr_pages?.length
+      ? "Application submitted. OCR text is approximate and must be reviewed by HR."
+      : "Application submitted.";
+    message(window.TawzeefAI18n?.translate(text) || text);
   });
 });
+$("resume").addEventListener("change", updateResumeOcrControls);
+$("resume-ocr").addEventListener("change", updateResumeOcrControls);
 $("slot-form").addEventListener("submit", (event) => {
   event.preventDefault();
   action(event.submitter, async () => {

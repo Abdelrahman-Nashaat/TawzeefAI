@@ -62,6 +62,16 @@ parity. The local Docker app is healthy, and its live OpenAPI document exposes
 both field-review methods; this verifies route availability only, not the UI
 journey or equivalence with SQLite.
 
+Candidate PDF submission in the experimental PostgreSQL demo now accepts an
+explicit `ocr=true` opt-in and an `ocr_language` of `eng` or `eng+ara`. The
+server still requires `TAWZEEF_ENABLE_OCR`, and the Docker demo builds with
+Tesseract and both language models. API tests verify the enabled path and the
+disabled-server rejection; the OCR extractor is mocked in those endpoint tests.
+A separate smoke check ran the real OCR worker in the hardened container on a
+synthetic bilingual scanned page and recovered its English and Arabic text.
+This is limited parser evidence, not OCR accuracy validation or primary-app
+parity.
+
 These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The
 main application still stores user, application, workflow, audit, conversation,

@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path, PurePath
 from threading import BoundedSemaphore
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import psycopg
@@ -46,7 +46,14 @@ from app.candidate_screening import (
     MAX_PREVIEW_SKILL_JSON_CHARS,
     MAX_PREVIEW_SKILLS,
 )
-from app.document_text import MAX_FILE_BYTES, DocumentTextError, extract_document_text
+from app.document_text import (
+    MAX_FILE_BYTES,
+    OCR_NOTICE,
+    DocumentTextError,
+    extract_document_text,
+    extract_pdf_pages_with_ocr,
+    require_ocr_enabled,
+)
 from app.postgres_admin_users import DDL as ADMIN_USER_DDL
 from app.postgres_admin_users import install_routes as install_admin_user_routes
 from app.postgres_audit import install_routes as install_audit_routes
@@ -578,11 +585,14 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
 
     @app.post('/api/applications', status_code=201)
     async def apply(request: Request, user: Annotated[User, Depends(authenticate)], job_id: str, filename: str,
-                    ocr: bool = False):
+                    ocr: bool = False, ocr_language: Literal['eng', 'eng+ara'] = 'eng'):
         if user.role != 'candidate':
             raise HTTPException(status_code=403, detail='Access denied')
         if ocr:
-            raise HTTPException(status_code=422, detail='OCR is unavailable in experimental PostgreSQL mode')
+            try:
+                require_ocr_enabled()
+            except DocumentTextError as exc:
+                raise HTTPException(status_code=422, detail={'code': exc.code, 'message': str(exc)}) from exc
         if len(filename) > 255 or not filename or '\x00' in filename:
             raise HTTPException(status_code=400, detail='Invalid filename')
         filename = PurePath(filename.replace('\\','/')).name
@@ -596,13 +606,21 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                 raise HTTPException(status_code=413, detail='File exceeds 5 MiB limit')
             chunks.extend(chunk)
         try:
-            content = await run_in_threadpool(extract_document_text, filename, bytes(chunks))
+            extraction = None
+            if ocr:
+                pages, ocr_pages = await run_in_threadpool(
+                    extract_pdf_pages_with_ocr, filename, bytes(chunks), ocr_language
+                )
+                content = '\n'.join(page['text'] for page in pages if page['text'])
+                extraction = json.dumps({'ocr_pages': ocr_pages, 'notice': OCR_NOTICE}, ensure_ascii=False)
+            else:
+                content = await run_in_threadpool(extract_document_text, filename, bytes(chunks))
         except DocumentTextError as exc:
             raise HTTPException(status_code=422, detail={'code':exc.code, 'message':str(exc)}) from exc
         with connect() as db:
             authorize_locked(db, request, user, 'candidate')
             application_id = submit_application(db, dialect='postgres', candidate_id=user.id, job_id=job_id,
-                                                filename=filename, resume_text=content, extraction_json=None)
+                                                filename=filename, resume_text=content, extraction_json=extraction)
             if application_id is None:
                 raise HTTPException(status_code=404, detail='Job not found')
             row = db.execute('SELECT * FROM applications WHERE id=%s', (application_id,)).fetchone()

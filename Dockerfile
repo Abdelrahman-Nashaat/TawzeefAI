@@ -6,10 +6,22 @@ RUN pip install --no-cache-dir uv==0.11.23
 COPY backend/pyproject.toml backend/uv.lock ./
 ARG INSTALL_HYBRID=0
 ARG INSTALL_POSTGRES=0
-RUN if [ "$INSTALL_HYBRID" = "1" ]; then \
+ARG INSTALL_OCR=0
+RUN if [ "$INSTALL_OCR" = "1" ]; then \
+      DEBIAN_FRONTEND=noninteractive apt-get update \
+      && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+RUN if [ "$INSTALL_HYBRID" = "1" ] && [ "$INSTALL_OCR" = "1" ]; then \
+      uv sync --locked --no-dev --no-install-project --extra postgres --extra semantic --extra ocr; \
+    elif [ "$INSTALL_HYBRID" = "1" ]; then \
       uv sync --locked --no-dev --no-install-project --extra postgres --extra semantic; \
+    elif [ "$INSTALL_POSTGRES" = "1" ] && [ "$INSTALL_OCR" = "1" ]; then \
+      uv sync --locked --no-dev --no-install-project --extra postgres --extra ocr; \
     elif [ "$INSTALL_POSTGRES" = "1" ]; then \
       uv sync --locked --no-dev --no-install-project --extra postgres; \
+    elif [ "$INSTALL_OCR" = "1" ]; then \
+      uv sync --locked --no-dev --no-install-project --extra ocr; \
     else \
       uv sync --locked --no-dev --no-install-project; \
     fi

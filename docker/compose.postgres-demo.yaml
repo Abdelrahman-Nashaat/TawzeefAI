@@ -4,6 +4,7 @@ services:
       context: ..
       args:
         INSTALL_POSTGRES: "1"
+        INSTALL_OCR: "1"
     init: true
     user: "10001:10001"
     read_only: true
@@ -16,6 +17,7 @@ services:
     environment:
       TAWZEEF_DEMO: "1"
       TAWZEEF_ENABLE_GROQ: "0"
+      TAWZEEF_ENABLE_OCR: "1"
       TAWZEEF_DATABASE_ENGINE: postgres-experimental
       TAWZEEF_POSTGRES_SCHEMA: tawzeef_exp_dockerlocal
       TAWZEEF_POSTGRES_DSN: "host=postgres port=5432 dbname=tawzeefai user=tawzeefai"

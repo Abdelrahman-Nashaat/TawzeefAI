@@ -47,6 +47,9 @@
         <form id="upload-form">
           <label>Job <select id="job" required></select></label>
           <label>Synthetic CV (PDF or DOCX) <input id="resume" type="file" accept=".pdf,.docx" required></label>
+          <p>Optional local OCR for scanned PDFs. It processes up to five image-only pages; results may be inaccurate and must be reviewed by HR.</p>
+          <label><input id="resume-ocr" type="checkbox" disabled> Use OCR for scanned PDF pages</label>
+          <label>OCR language <select id="resume-ocr-language" disabled><option value="eng">English</option><option value="eng+ara">English and Arabic</option></select></label>
           <button>Submit application</button>
         </form>
       </section>

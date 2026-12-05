@@ -103,6 +103,41 @@ def test_invalid_inputs_cross_origin_and_transaction_rollback(mode):
                 assert db.execute(sql.SQL('SELECT count(*) AS n FROM {}').format(sql.Identifier(table))).fetchone()['n'] == 0
 
 
+def test_scanned_resume_uses_opt_in_local_bilingual_ocr(mode, monkeypatch):
+    import app.postgres_experimental as pg_app
+
+    monkeypatch.setenv('TAWZEEF_ENABLE_OCR', '1')
+    monkeypatch.setattr(pg_app, 'extract_pdf_pages_with_ocr',
+                        lambda filename, content, language: ([{'page': 1, 'text': 'Python مهندس برمجيات'}], [1]))
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        response = candidate.post('/api/applications', params={
+            'job_id': job, 'filename': 'scanned.pdf', 'ocr': 'true', 'ocr_language': 'eng+ara',
+        }, content=b'synthetic PDF input')
+        assert response.status_code == 201, response.text
+        assert response.json()['extraction']['ocr_pages'] == [1]
+        login(hr, 'hr')
+        submitted = hr.get('/api/applications').json()[0]
+        assert submitted['resume_text'] == 'Python مهندس برمجيات'
+        assert submitted['extraction']['ocr_pages'] == [1]
+        assert 'approximate' in submitted['extraction']['notice']
+
+
+def test_scanned_resume_ocr_disabled_is_explicit(mode, monkeypatch):
+    monkeypatch.delenv('TAWZEEF_ENABLE_OCR', raising=False)
+    with TestClient(create_app(seed_demo=True)) as candidate:
+        login(candidate, 'candidate')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        response = candidate.post('/api/applications', params={
+            'job_id': job, 'filename': 'scanned.pdf', 'ocr': 'true',
+        }, content=b'synthetic PDF input')
+        assert response.status_code == 422
+        assert response.json()['detail']['code'] == 'ocr_disabled'
+        with db_for(mode) as db:
+            assert db.execute('SELECT count(*) AS n FROM applications').fetchone()['n'] == 0
+
+
 def test_revoked_session_cannot_submit_after_document_processing(mode, monkeypatch):
     import app.postgres_experimental as pg_app
 
@@ -168,6 +203,19 @@ def test_unknown_engine_does_not_fall_back_to_sqlite(monkeypatch):
         create_app(seed_demo=True)
 
 
+def review_mask(client, application_id):
+    endpoint = f'/api/applications/{application_id}/resume/mask'
+    source = client.get(endpoint)
+    assert source.status_code == 200, source.text
+    saved = client.put(endpoint, json={
+        'source_sha256': source.json()['source_sha256'],
+        'expected_source_revision': source.json()['source_revision'],
+        'expected_revision': source.json()['revision'],
+        'spans': [],
+    })
+    assert saved.status_code == 200, saved.text
+
+
 def test_hr_screen_is_atomic_and_owner_protected(mode):
     app = create_app(seed_demo=True)
     with TestClient(app) as candidate, TestClient(app) as hr:
@@ -179,6 +227,7 @@ def test_hr_screen_is_atomic_and_owner_protected(mode):
         application_id = created.json()['id']
         assert candidate.post(f'/api/applications/{application_id}/screen').status_code == 403
         login(hr, 'hr')
+        review_mask(hr, application_id)
         response = hr.post(f'/api/applications/{application_id}/screen')
         assert response.status_code == 200, response.text
         assert 'required' in response.json()
@@ -198,10 +247,11 @@ def test_failed_screen_rolls_back_result_and_audit(mode):
         job = candidate.get('/api/jobs').json()[0]['id']
         application_id = candidate.post('/api/applications', params={'job_id': job, 'filename':'resume.docx'},
                                         content=resume_bytes()).json()['id']
+        login(hr, 'hr')
+        review_mask(hr, application_id)
         with db_for(mode) as db:
             db.execute("ALTER TABLE screening_history ADD CONSTRAINT refuse_test CHECK (score_json = 'never')")
             db.commit()
-        login(hr, 'hr')
         # A database failure must abort every change in the screening transaction.
         with pytest.raises(psycopg.errors.CheckViolation):
             hr.post(f'/api/applications/{application_id}/screen')
@@ -222,6 +272,7 @@ def test_expired_session_during_screen_rolls_back(mode, monkeypatch):
         application_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
                                         content=resume_bytes()).json()['id']
         login(hr, 'hr')
+        review_mask(hr, application_id)
         original = postgres_experimental.score_resume
         later = time.time() + 60 * 60 * 24 * 365
         def expire_after_score(job_data, source):
@@ -246,6 +297,7 @@ def test_existing_schema_gains_screening_history_without_losing_data(mode):
         db.execute('DROP TABLE screening_history')
     with TestClient(create_app(seed_demo=True)) as hr:
         login(hr, 'hr')
+        review_mask(hr, application_id)
         assert hr.post(f'/api/applications/{application_id}/screen').status_code == 200
         with db_for(mode) as db:
             assert db.execute('SELECT count(*) AS n FROM screening_history').fetchone()['n'] == 1
@@ -273,6 +325,7 @@ def test_concurrent_user_revocation_waits_for_screen_transaction(mode, monkeypat
         application_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
                                         content=resume_bytes()).json()['id']
         login(hr, 'hr')
+        review_mask(hr, application_id)
         with ThreadPoolExecutor(max_workers=1) as executor:
             result = executor.submit(hr.post, f'/api/applications/{application_id}/screen')
             try:
