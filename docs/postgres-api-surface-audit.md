@@ -45,8 +45,9 @@ current masked résumé. Weighted category ranges are recalculated and checked
 when reviews are read, compared, published to candidates, or used to suggest
 interview questions. Candidate details remain opt-in. The previous five
 category-level submission format remains accepted for compatibility. Fifteen
-focused PostgreSQL checks and the browser rubric unit test passed locally;
-full CI for this change is pending. These additions improve the rubric slice,
+focused PostgreSQL checks and the browser rubric unit test passed locally.
+GitHub Actions run 47517361008 passed on cb70715 with Ruff, 1,571 backend tests
+(13 skipped, 1 warning), and Docker hardening smoke. These additions improve the rubric slice,
 not PostgreSQL semantic parity or primary-store readiness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and

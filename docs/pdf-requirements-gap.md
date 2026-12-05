@@ -28,8 +28,9 @@ project and education criteria before applications arrive. Candidate-facing
 details are opt-in, and interview prompts and comparisons revalidate saved
 reviews. Legacy five-category submissions remain compatible. Fifteen focused
 PostgreSQL integration tests, the browser rubric unit test, Ruff, and
-JavaScript syntax checks passed locally. Full CI and the complete acceptance
-gates remain outstanding.
+JavaScript syntax checks passed locally. GitHub Actions run 47517361008 passed
+on cb70715: 1,571 tests, 13 skipped, 1 warning, and Docker hardening smoke. The
+complete project acceptance gates remain outstanding.
 
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
