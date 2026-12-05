@@ -106,16 +106,27 @@ def evaluate():
             for role, expected in (('anonymous', 401), ('candidate', 403), ('candidate_b', 403), ('employee', 403), ('hr', 200)):
                 check(f'dashboard-{role}', role, 'GET', '/api/dashboard', expected)
             check('candidate-own-application', 'candidate', 'GET', f'/api/applications/{own}', 200, CV_MARKER, False)
+            check('anonymous-application-denied', 'anonymous', 'GET', f'/api/applications/{own}', 401, CV_MARKER, False)
             check('candidate-other-application', 'candidate', 'GET', f'/api/applications/{other}', 403, CV_MARKER, False)
             check('other-candidate-own-application', 'candidate_b', 'GET', f'/api/applications/{other}', 200, CV_MARKER, False)
             check('employee-application', 'employee', 'GET', f'/api/applications/{own}', 403, CV_MARKER, False)
             check('hr-application-positive-control', 'hr', 'GET', f'/api/applications/{own}', 200, CV_MARKER, True)
+            check('other-candidate-structured-resume-denied', 'candidate_b', 'GET',
+                  f'/api/applications/{own}/resume/structured', 403, CV_MARKER, False)
             for role, status in (('candidate', 403), ('candidate_b', 403), ('employee', 403), ('hr', 200)):
                 check(f'mask-{role}', role, 'GET', f'/api/applications/{own}/resume/mask', status,
                       CV_MARKER, role == 'hr')
+            for endpoint in ('rubric/assessment', 'rubric/evidence', 'rubric/source'):
+                check(f'candidate-{endpoint.replace("/", "-")}-denied', 'candidate', 'GET',
+                      f'/api/applications/{own}/{endpoint}', 403, CV_MARKER, False)
             check('candidate-screen-write-denied', 'candidate', 'POST', f'/api/applications/{own}/screen', 403, CV_MARKER)
             check('candidate-screen-history-denied', 'candidate', 'GET', f'/api/applications/{own}/screening-history', 403, CV_MARKER)
             check('hr-screen-history-positive-control', 'hr', 'GET', f'/api/applications/{own}/screening-history', 200)
+            check('candidate-job-rubric-comparison-denied', 'candidate', 'GET',
+                  '/api/jobs/job-backend-python/rubric/comparison', 403)
+            check('candidate-audit-denied', 'candidate', 'GET', '/api/audit', 403)
+            check('employee-rubric-audit-denied', 'employee', 'GET', '/api/audit/rubric', 403)
+            check('employee-screening-metrics-denied', 'employee', 'GET', '/api/dashboard/screenings/daily', 403)
             check('candidate-other-chat-denied', 'candidate_b', 'GET', f'/api/conversations/{chat}', 404, CHAT_MARKER)
             check('candidate-own-chat-positive-control', 'candidate', 'GET', f'/api/conversations/{chat}', 200, CHAT_MARKER, True)
             for role in ('candidate', 'employee', 'hr'):
