@@ -6,11 +6,12 @@ hashes and expiry values are copied with their user foreign keys and expiry
 index. The optional `--include-lifecycle` flag also copies interview, offer,
 and notification lifecycle data, screening history, provisional screening
 snapshots and their job/application revisions, and screening thresholds with
-their history. The application continues to use SQLite; neither option
-produces a complete migration or operational
-database. Admin capabilities,
-recruitment reviews, documents, graph checkpoints, and other data and behavior
-remain excluded. Do not use the resulting schema as an operational
+their history. It also copies résumé mask revisions, prior scores, and field
+reviews, and installs the source-change revision trigger. The application
+continues to use SQLite; neither option produces a complete migration or
+operational database. Admin capabilities, rubric assessments, documents, graph
+checkpoints, and other data and behavior remain excluded. Do not use the
+resulting schema as an operational
 database or run this experiment on real candidate or employee data.
 
 The offer recipient column is copied as stored, including nulls for legacy

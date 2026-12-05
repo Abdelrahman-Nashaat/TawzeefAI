@@ -64,6 +64,16 @@ def source(tmp_path, monkeypatch):
                    ('job-backend-python', 60, 1))
         db.execute('INSERT INTO provisional_threshold_history(job_id,threshold,version,actor_id) VALUES (?,?,?,?)',
                    ('job-backend-python', 60, 1, hr))
+        db.execute('INSERT INTO resume_mask_state(application_id,source_revision,mask_revision) VALUES (?,?,?)',
+                   (app, 1, 2))
+        db.execute('''INSERT INTO resume_masks(application_id,revision,source_revision,source_sha256,raw_sha256,
+            spans_json,created_by) VALUES (?,?,?,?,?,?,?)''',
+            (app, 2, 1, 'a' * 64, 'b' * 64, '[]', hr))
+        db.execute('INSERT INTO resume_mask_prior_scores(application_id,mask_revision,score_json) VALUES (?,?,?)',
+                   (app, 1, '{"score":40}'))
+        db.execute('''INSERT INTO resume_field_reviews(application_id,version,source_sha256,fields_json,created_by,
+            source_context) VALUES (?,?,?,?,?,?)''',
+            (app, 1, 'c' * 64, '{"fields":[]}', hr, '{"source":"synthetic"}'))
     return path
 
 
@@ -212,6 +222,21 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         )
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         connection.execute(sql.SQL("INSERT INTO {}.interview_completions VALUES (9999,9999,'x')").format(sql.Identifier(schema)))
+    application_id = connection.execute(sql.SQL('SELECT id FROM {}.applications LIMIT 1').format(sql.Identifier(schema))).fetchone()[0]
+    state = sql.SQL('SELECT source_revision FROM {}.resume_mask_state WHERE application_id=%s').format(sql.Identifier(schema))
+    assert connection.execute(state, (application_id,)).fetchone()[0] == 1
+    connection.execute(sql.SQL('UPDATE {}.applications SET resume_text=resume_text WHERE id=%s').format(sql.Identifier(schema)),
+                       (application_id,))
+    assert connection.execute(state, (application_id,)).fetchone()[0] == 1
+    connection.execute(sql.SQL('UPDATE {}.applications SET resume_text=resume_text || %s WHERE id=%s').format(sql.Identifier(schema)),
+                       (' updated', application_id))
+    assert connection.execute(state, (application_id,)).fetchone()[0] == 2
+    connection.execute(sql.SQL('DELETE FROM {}.resume_mask_state WHERE application_id=%s').format(sql.Identifier(schema)),
+                       (application_id,))
+    connection.execute(sql.SQL('UPDATE {}.applications SET resume_text=resume_text || %s WHERE id=%s').format(sql.Identifier(schema)),
+                       (' again', application_id))
+    state_pair = sql.SQL('SELECT source_revision,mask_revision FROM {}.resume_mask_state WHERE application_id=%s').format(sql.Identifier(schema))
+    assert connection.execute(state_pair, (application_id,)).fetchone() == (1, 0)
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

@@ -51,6 +51,12 @@ LIFECYCLE_COLUMNS = {
                               'required_total', 'snapshot_kind', 'created_by', 'created_at'),
     'provisional_thresholds': ('job_id', 'threshold', 'version'),
     'provisional_threshold_history': ('id', 'job_id', 'threshold', 'version', 'actor_id', 'created_at'),
+    'resume_mask_state': ('application_id', 'source_revision', 'mask_revision'),
+    'resume_masks': ('application_id', 'revision', 'source_revision', 'source_sha256', 'raw_sha256',
+                     'spans_json', 'created_by', 'created_at'),
+    'resume_mask_prior_scores': ('application_id', 'mask_revision', 'score_json'),
+    'resume_field_reviews': ('id', 'application_id', 'version', 'source_sha256', 'fields_json',
+                             'created_by', 'created_at', 'source_context'),
 }
 LIFECYCLE_KEYS = {
     'interviews': ('id',), 'interview_completions': ('interview_id',),
@@ -59,6 +65,8 @@ LIFECYCLE_KEYS = {
     'screening_history': ('audit_event_id',), 'provisional_job_revisions': ('job_id',),
     'provisional_application_revisions': ('application_id',), 'provisional_snapshots': ('id',),
     'provisional_thresholds': ('job_id',), 'provisional_threshold_history': ('id',),
+    'resume_mask_state': ('application_id',), 'resume_masks': ('application_id', 'revision'),
+    'resume_mask_prior_scores': ('application_id', 'mask_revision'), 'resume_field_reviews': ('id',),
 }
 LIFECYCLE_INTEGERS = {
     'interviews': {'id', 'application_id', 'candidate_id', 'created_by'},
@@ -76,12 +84,17 @@ LIFECYCLE_INTEGERS = {
                               'required_total', 'created_by'},
     'provisional_thresholds': {'threshold', 'version'},
     'provisional_threshold_history': {'id', 'threshold', 'version', 'actor_id'},
+    'resume_mask_state': {'application_id', 'source_revision', 'mask_revision'},
+    'resume_masks': {'application_id', 'revision', 'source_revision', 'created_by'},
+    'resume_mask_prior_scores': {'application_id', 'mask_revision'},
+    'resume_field_reviews': {'id', 'application_id', 'version', 'created_by'},
 }
 LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id', 'target_candidate_id'},
                       'job_offers': {'responded_at', 'recipient_id'},
                       'provisional_snapshots': {'source_context', 'source_revision', 'mask_revision',
                                                 'automatic_masked', 'additional_masked', 'score',
-                                                'required_mentioned', 'required_total'}}
+                                                'required_mentioned', 'required_total'},
+                      'resume_field_reviews': {'source_context'}}
 _LIFECYCLE_DDL = (
     "CREATE TABLE interviews (id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), candidate_id bigint NOT NULL REFERENCES users(id), start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, status text NOT NULL CHECK (status IN ('scheduled','cancelled')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)",
     'CREATE TABLE interview_completions (interview_id bigint PRIMARY KEY REFERENCES interviews(id), recorded_by bigint NOT NULL REFERENCES users(id), recorded_at text NOT NULL)',
@@ -107,6 +120,33 @@ _LIFECYCLE_DDL = (
     'CREATE INDEX provisional_snapshot_application ON provisional_snapshots(application_id,id)',
     'CREATE TABLE provisional_thresholds (job_id text PRIMARY KEY REFERENCES jobs(id), threshold bigint NOT NULL CHECK (threshold BETWEEN 0 AND 100), version bigint NOT NULL CHECK (version > 0))',
     'CREATE TABLE provisional_threshold_history (id bigint PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), threshold bigint NOT NULL, version bigint NOT NULL, actor_id bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)',
+    'CREATE TABLE resume_mask_state (application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE, source_revision bigint NOT NULL DEFAULT 0 CHECK (source_revision >= 0), mask_revision bigint NOT NULL DEFAULT 0 CHECK (mask_revision >= 0))',
+    '''CREATE TABLE resume_masks (
+        application_id bigint NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+        revision bigint NOT NULL CHECK (revision > 0), source_revision bigint NOT NULL CHECK (source_revision >= 0),
+        source_sha256 text NOT NULL, raw_sha256 text NOT NULL, spans_json text NOT NULL,
+        created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL,
+        PRIMARY KEY (application_id, revision))''',
+    '''CREATE TABLE resume_mask_prior_scores (
+        application_id bigint NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+        mask_revision bigint NOT NULL, score_json text NOT NULL,
+        PRIMARY KEY (application_id, mask_revision))''',
+    '''CREATE TABLE resume_field_reviews (
+        id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        version bigint NOT NULL CHECK (version > 0), source_sha256 text NOT NULL, fields_json text NOT NULL,
+        created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL, source_context text,
+        UNIQUE (application_id, version))''',
+    '''CREATE FUNCTION resume_mask_source_changed() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        BEGIN
+            IF NEW.resume_text IS DISTINCT FROM OLD.resume_text THEN
+                INSERT INTO resume_mask_state(application_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+                UPDATE resume_mask_state SET source_revision = source_revision + 1 WHERE application_id = NEW.id;
+            END IF;
+            RETURN NEW;
+        END;
+    $$''',
+    '''CREATE TRIGGER resume_mask_source_changed AFTER UPDATE OF resume_text ON applications
+        FOR EACH ROW EXECUTE FUNCTION resume_mask_source_changed()''',
 )
 
 _DDL = (
