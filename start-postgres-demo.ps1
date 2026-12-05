@@ -6,9 +6,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-if ($Groq -and [string]::IsNullOrWhiteSpace($env:GROQ_API_KEY)) {
-    throw 'Set GROQ_API_KEY to a newly rotated key before using -Groq.'
-}
 if (-not $env:TAWZEEF_POSTGRES_DSN) { throw 'Set TAWZEEF_POSTGRES_DSN privately for a disposable PostgreSQL database.' }
 if (-not $env:TAWZEEF_POSTGRES_SCHEMA) { throw 'Set TAWZEEF_POSTGRES_SCHEMA to a new experimental schema name.' }
 $modelDir = Join-Path $projectRoot '.tooling\multilingual-e5-small'
@@ -22,6 +19,17 @@ $names = @('TAWZEEF_DATABASE_ENGINE', 'TAWZEEF_DEMO', 'TAWZEEF_DEMO_GATEWAY_IP',
 $prior = @{}
 foreach ($name in $names) { $prior[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
+    if ($Groq -and [string]::IsNullOrWhiteSpace($env:GROQ_API_KEY)) {
+        $secureGroqKey = Read-Host 'Enter a newly rotated Groq key (input is hidden)' -AsSecureString
+        if ($secureGroqKey.Length -eq 0) { throw 'A Groq key is required when -Groq is enabled.' }
+        $keyPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureGroqKey)
+        try {
+            $env:GROQ_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPointer)
+        } finally {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPointer)
+            $secureGroqKey.Dispose()
+        }
+    }
     $env:TAWZEEF_DATABASE_ENGINE = 'postgres-experimental'
     $env:TAWZEEF_DEMO = '1'
     Remove-Item Env:TAWZEEF_DEMO_GATEWAY_IP -ErrorAction SilentlyContinue
