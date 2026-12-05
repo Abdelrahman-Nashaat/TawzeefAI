@@ -42,11 +42,23 @@ LIFECYCLE_COLUMNS = {
     'hr_notifications': ('id', 'application_id', 'submitted_job_id', 'created_at'),
     'hr_notification_reads': ('notification_id', 'actor_id', 'read_at'),
     'slot_audit_events': ('id', 'slot_id', 'actor_id', 'action', 'created_at'),
+    'screening_history': ('audit_event_id', 'score_json'),
+    'provisional_job_revisions': ('job_id', 'revision'),
+    'provisional_application_revisions': ('application_id', 'revision'),
+    'provisional_snapshots': ('id', 'application_id', 'job_id', 'job_revision', 'assignment_revision',
+                              'source_context', 'source_revision', 'mask_revision', 'source_review_status',
+                              'automatic_masked', 'additional_masked', 'score', 'required_mentioned',
+                              'required_total', 'snapshot_kind', 'created_by', 'created_at'),
+    'provisional_thresholds': ('job_id', 'threshold', 'version'),
+    'provisional_threshold_history': ('id', 'job_id', 'threshold', 'version', 'actor_id', 'created_at'),
 }
 LIFECYCLE_KEYS = {
     'interviews': ('id',), 'interview_completions': ('interview_id',),
     'interview_slots': ('id',), 'job_offers': ('id',), 'hr_notifications': ('id',),
     'hr_notification_reads': ('notification_id', 'actor_id'), 'slot_audit_events': ('id',),
+    'screening_history': ('audit_event_id',), 'provisional_job_revisions': ('job_id',),
+    'provisional_application_revisions': ('application_id',), 'provisional_snapshots': ('id',),
+    'provisional_thresholds': ('job_id',), 'provisional_threshold_history': ('id',),
 }
 LIFECYCLE_INTEGERS = {
     'interviews': {'id', 'application_id', 'candidate_id', 'created_by'},
@@ -56,9 +68,20 @@ LIFECYCLE_INTEGERS = {
     'hr_notifications': {'id', 'application_id'},
     'hr_notification_reads': {'notification_id', 'actor_id'},
     'slot_audit_events': {'id', 'slot_id', 'actor_id'},
+    'screening_history': {'audit_event_id'}, 'provisional_job_revisions': {'revision'},
+    'provisional_application_revisions': {'application_id', 'revision'},
+    'provisional_snapshots': {'id', 'application_id', 'job_revision', 'assignment_revision',
+                              'source_revision', 'mask_revision', 'automatic_masked',
+                              'additional_masked', 'score', 'required_mentioned',
+                              'required_total', 'created_by'},
+    'provisional_thresholds': {'threshold', 'version'},
+    'provisional_threshold_history': {'id', 'threshold', 'version', 'actor_id'},
 }
 LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id', 'target_candidate_id'},
-                      'job_offers': {'responded_at', 'recipient_id'}}
+                      'job_offers': {'responded_at', 'recipient_id'},
+                      'provisional_snapshots': {'source_context', 'source_revision', 'mask_revision',
+                                                'automatic_masked', 'additional_masked', 'score',
+                                                'required_mentioned', 'required_total'}}
 _LIFECYCLE_DDL = (
     "CREATE TABLE interviews (id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), candidate_id bigint NOT NULL REFERENCES users(id), start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, status text NOT NULL CHECK (status IN ('scheduled','cancelled')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)",
     'CREATE TABLE interview_completions (interview_id bigint PRIMARY KEY REFERENCES interviews(id), recorded_by bigint NOT NULL REFERENCES users(id), recorded_at text NOT NULL)',
@@ -71,6 +94,19 @@ _LIFECYCLE_DDL = (
     'CREATE INDEX interviews_application ON interviews(application_id)',
     'CREATE INDEX slots_target_application ON interview_slots(target_application_id)',
     'CREATE INDEX slot_audit_events_slot ON slot_audit_events(slot_id)',
+    'CREATE TABLE screening_history (audit_event_id bigint PRIMARY KEY REFERENCES audit_events(id), score_json text NOT NULL)',
+    'CREATE TABLE provisional_job_revisions (job_id text PRIMARY KEY REFERENCES jobs(id), revision bigint NOT NULL)',
+    'CREATE TABLE provisional_application_revisions (application_id bigint PRIMARY KEY REFERENCES applications(id), revision bigint NOT NULL)',
+    """CREATE TABLE provisional_snapshots (
+        id bigint PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        job_id text NOT NULL REFERENCES jobs(id), job_revision bigint NOT NULL, assignment_revision bigint NOT NULL,
+        source_context text, source_revision bigint, mask_revision bigint, source_review_status text NOT NULL,
+        automatic_masked bigint, additional_masked bigint, score bigint, required_mentioned bigint,
+        required_total bigint, snapshot_kind text NOT NULL CHECK (snapshot_kind IN ('pending','scored')),
+        created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)""",
+    'CREATE INDEX provisional_snapshot_application ON provisional_snapshots(application_id,id)',
+    'CREATE TABLE provisional_thresholds (job_id text PRIMARY KEY REFERENCES jobs(id), threshold bigint NOT NULL CHECK (threshold BETWEEN 0 AND 100), version bigint NOT NULL CHECK (version > 0))',
+    'CREATE TABLE provisional_threshold_history (id bigint PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), threshold bigint NOT NULL, version bigint NOT NULL, actor_id bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)',
 )
 
 _DDL = (

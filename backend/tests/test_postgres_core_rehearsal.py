@@ -45,6 +45,25 @@ def source(tmp_path, monkeypatch):
         app = db.execute('''INSERT INTO applications(candidate_id,job_id,filename,resume_text,score_json)
             VALUES (?,'job-backend-python','fictional.docx','Skills: Python, SQL','{"score": 42}')''', (candidate,)).lastrowid
         db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (?,?,'submitted','{}')", (app, hr))
+        screening_event = db.execute(
+            "INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (?,?,'screened','{}')",
+            (app, hr),
+        ).lastrowid
+        db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (?,?)',
+                   (screening_event, '{"score":42}'))
+        db.execute('INSERT INTO provisional_job_revisions(job_id,revision) VALUES (?,?)',
+                   ('job-backend-python', 1))
+        db.execute('INSERT INTO provisional_application_revisions(application_id,revision) VALUES (?,?)', (app, 1))
+        db.execute('''INSERT INTO provisional_snapshots(application_id,job_id,job_revision,assignment_revision,
+            source_context,source_revision,mask_revision,source_review_status,automatic_masked,additional_masked,
+            score,required_mentioned,required_total,snapshot_kind,created_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (app, 'job-backend-python', 1, 1, '{"source":"synthetic"}', 1, 1, 'reviewed',
+             0, 0, 42, 2, 3, 'scored', hr))
+        db.execute('INSERT INTO provisional_thresholds(job_id,threshold,version) VALUES (?,?,?)',
+                   ('job-backend-python', 60, 1))
+        db.execute('INSERT INTO provisional_threshold_history(job_id,threshold,version,actor_id) VALUES (?,?,?,?)',
+                   ('job-backend-python', 60, 1, hr))
     return path
 
 
@@ -183,6 +202,14 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         connection.execute(sql.SQL('INSERT INTO {}.sessions VALUES (%s,999999,1)').format(sql.Identifier(schema)),
                            ('session-token-hash-not-real',))
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        connection.execute(
+            sql.SQL('''INSERT INTO {}.provisional_snapshots
+                (id,application_id,job_id,job_revision,assignment_revision,source_review_status,
+                 snapshot_kind,created_by,created_at)
+                VALUES (99999,999999,%s,1,1,%s,%s,1,%s)''').format(sql.Identifier(schema)),
+            ('job-backend-python', 'reviewed', 'scored', 'x'),
+        )
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         connection.execute(sql.SQL("INSERT INTO {}.interview_completions VALUES (9999,9999,'x')").format(sql.Identifier(schema)))
 

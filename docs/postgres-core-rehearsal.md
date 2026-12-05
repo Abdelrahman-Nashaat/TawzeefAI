@@ -3,10 +3,11 @@
 This offline rehearsal copies and verifies five core tables by default: `users`,
 `sessions`, `jobs`, `applications`, and `audit_events`. Active session token
 hashes and expiry values are copied with their user foreign keys and expiry
-index. The optional `--include-lifecycle` flag also copies `interviews`,
-`interview_completions`, `interview_slots`, `job_offers`, `hr_notifications`,
-`hr_notification_reads`, and `slot_audit_events`. The application continues to
-use SQLite; neither option produces a complete migration or operational
+index. The optional `--include-lifecycle` flag also copies interview, offer,
+and notification lifecycle data, screening history, provisional screening
+snapshots and their job/application revisions, and screening thresholds with
+their history. The application continues to use SQLite; neither option
+produces a complete migration or operational
 database. Admin capabilities,
 recruitment reviews, documents, graph checkpoints, and other data and behavior
 remain excluded. Do not use the resulting schema as an operational
@@ -27,7 +28,8 @@ the transaction. The process may hold a SQLite read transaction for the duration
 of the copy; run offline with a disposable database. Timestamps and JSON fields
 remain text to preserve the source values rather than guess conversions.
 
-The tables include password hashes and résumé text if present in the source.
+The tables include password hashes, résumé text, and provisional source context
+if present in the source.
 The command prints only counts and a partial-rehearsal marker, but PostgreSQL
 stores copied values in full. Use synthetic data and a private disposable test
 database, restrict access, and never place a database connection string in the
@@ -62,8 +64,8 @@ synthetic source:
 uv run --locked --extra postgres python -m app.postgres_core_rehearsal --source path-to-synthetic.sqlite3 --schema tawzeef_rehearsal_example
 ```
 
-To include the seven selected lifecycle tables, add `--include-lifecycle` to the
-command. This option requires the expected current schema for all selected
+To include the selected lifecycle and screening tables, add `--include-lifecycle`
+to the command. This option requires the expected current schema for all selected
 tables, and it still leaves the remaining application data and behavior out.
 
 The caller owns and must later remove the schema using their normal PostgreSQL
