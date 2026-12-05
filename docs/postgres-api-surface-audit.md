@@ -55,12 +55,14 @@ The PostgreSQL demo now also exposes the primary app's HR-only
 from the current application, screening, interview, and offer records, and
 rechecks HR authorization before returning. A focused disposable-schema suite
 passed 4 PostgreSQL lifecycle tests, including role denial, missing records,
-and transitions from screening to human review and interview scheduling; Ruff
-passed. The route is read-only: PostgreSQL does not yet persist workflow
-checkpoints or implement the primary app's `POST /api/workflows/{id}/run`, so
-this overlap does not establish workflow parity. The PostgreSQL HR application
-card exposes the current next step in English and Arabic and states that hiring
-decisions remain manual; its interaction test passed in the mocked DOM harness.
+and transitions from screening to human review and interview scheduling. Ruff
+passed, and GitHub Actions run 47520363200 passed on ef86d2c with 1,573 tests,
+13 skipped, one warning, and Docker hardening smoke. The route is read-only:
+PostgreSQL does not yet persist workflow checkpoints or implement the primary
+app's `POST /api/workflows/{id}/run`, so this overlap does not establish
+workflow parity. The PostgreSQL HR application card exposes the current next
+step in English and Arabic and states that hiring decisions remain manual; its
+interaction test passed in the mocked DOM harness.
 
 The HR submission inbox now uses the same `GET /api/hr/notifications` and
 `POST /api/hr/notifications/{notification_id}/read` paths in both modes. The

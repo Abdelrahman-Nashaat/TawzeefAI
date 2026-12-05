@@ -43,6 +43,11 @@ The workflow execution endpoint and persisted checkpoint are still absent, so
 this route overlap does not establish workflow parity. The route inventory is
 121 SQLite operations, 112 PostgreSQL operations, and 60 exact path overlaps.
 
+GitHub Actions run `47520363200` passed on `ef86d2c`: Ruff, the full backend
+suite (`1,573 passed, 13 skipped, 1 warning` in 435.19 seconds), and Docker
+hardening smoke. The full suite includes the PostgreSQL workflow route and
+mocked-DOM interaction coverage.
+
 **Branch verification:** Commit `db4f515` adds the no-demo startup path and
 administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
 full backend suite (`1,566 passed, 13 skipped`), and Docker hardening smoke.
