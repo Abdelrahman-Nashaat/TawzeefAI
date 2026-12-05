@@ -40,6 +40,8 @@ _IDENTITY_TABLES = (
     'provisional_threshold_history', 'resume_field_reviews', 'rubric_assessments',
     'rubric_criteria', 'rubric_evidence', 'rubric_audit_events', 'rubric_triage_audit',
     'candidate_interview_bookings', 'candidate_interview_cancellations', 'hr_interview_cancellations',
+    'google_deliveries', 'google_rejected_attempts', 'cancellation_notices',
+    'user_admin_audit',
     'conversations', 'conversation_messages',
     'knowledge_documents', 'knowledge_document_audit', 'knowledge_settings_audit',
     'job_audit_events',
@@ -53,6 +55,21 @@ LIFECYCLE_COLUMNS = {
     'candidate_interview_cancellation_reads': ('cancellation_id', 'actor_id', 'read_at'),
     'hr_interview_cancellations': ('id', 'interview_id', 'candidate_id', 'created_at', 'read_at'),
     'slot_batches': ('id', 'created_by', 'payload', 'fingerprint', 'status'),
+    'google_context_revisions': ('interview_id', 'revision'),
+    'google_deliveries': ('id', 'interview_id', 'application_id', 'kind', 'recipient', 'event_id', 'start_at',
+                          'end_at', 'state', 'provider_id', 'created_by', 'created_at', 'updated_at',
+                          'calendar_binding', 'calendar_etag', 'retry_generation', 'context_changed_during_send'),
+    'google_calendar_removals': ('delivery_id', 'state', 'actor_id', 'created_at', 'updated_at'),
+    'google_delivery_context': ('delivery_id', 'candidate_id', 'revision'),
+    'google_rejected_attempts': ('id', 'delivery_id', 'generation', 'kind', 'recipient', 'event_id', 'start_at',
+                                  'end_at', 'rejected_at', 'reviewed_by', 'reviewed_at'),
+    'cancellation_notices': ('id', 'interview_id', 'confirmation_id', 'application_id', 'recipient', 'start_at',
+                             'end_at', 'state', 'provider_id', 'created_by', 'resolved_by', 'created_at', 'updated_at'),
+    'hr_review_references': ('reference', 'application_id', 'actor_id', 'session_hash', 'job_id', 'status',
+                             'revision', 'status_revision', 'expires_at'),
+    'hr_review_status_revisions': ('application_id', 'revision'),
+    'user_admin_audit': ('id', 'actor_id', 'target_id', 'action', 'details', 'created_at'),
+    'user_admins': ('user_id', 'granted_by', 'granted_at'),
     'interview_completions': ('interview_id', 'recorded_by', 'recorded_at'),
     'interview_slots': ('id', 'start_at', 'end_at', 'interviewer', 'interviewer_key', 'created_by', 'interview_id', 'withdrawn', 'created_at', 'target_application_id', 'target_candidate_id'),
     'job_offers': ('id', 'application_id', 'details', 'status', 'created_by', 'created_at', 'responded_at', 'recipient_id'),
@@ -107,6 +124,11 @@ LIFECYCLE_KEYS = {
     'candidate_interview_cancellations': ('id',),
     'candidate_interview_cancellation_reads': ('cancellation_id', 'actor_id'),
     'hr_interview_cancellations': ('id',), 'slot_batches': ('id',),
+    'google_context_revisions': ('interview_id',), 'google_deliveries': ('id',),
+    'google_calendar_removals': ('delivery_id',), 'google_delivery_context': ('delivery_id',),
+    'google_rejected_attempts': ('id',), 'cancellation_notices': ('id',),
+    'hr_review_references': ('reference',), 'hr_review_status_revisions': ('application_id',),
+    'user_admin_audit': ('id',), 'user_admins': ('user_id',),
     'interview_slots': ('id',), 'job_offers': ('id',), 'hr_notifications': ('id',),
     'hr_notification_reads': ('notification_id', 'actor_id'), 'slot_audit_events': ('id',),
     'screening_history': ('audit_event_id',), 'provisional_job_revisions': ('job_id',),
@@ -133,6 +155,17 @@ LIFECYCLE_INTEGERS = {
     'candidate_interview_cancellation_reads': {'cancellation_id', 'actor_id'},
     'hr_interview_cancellations': {'id', 'interview_id', 'candidate_id'},
     'slot_batches': {'created_by'},
+    'google_context_revisions': {'interview_id', 'revision'},
+    'google_deliveries': {'id', 'interview_id', 'application_id', 'created_by', 'retry_generation',
+                          'context_changed_during_send'},
+    'google_calendar_removals': {'delivery_id', 'actor_id'},
+    'google_delivery_context': {'delivery_id', 'candidate_id', 'revision'},
+    'google_rejected_attempts': {'id', 'delivery_id', 'generation', 'reviewed_by'},
+    'cancellation_notices': {'id', 'interview_id', 'confirmation_id', 'application_id', 'created_by', 'resolved_by'},
+    'hr_review_references': {'application_id', 'actor_id', 'revision', 'status_revision', 'expires_at'},
+    'hr_review_status_revisions': {'application_id', 'revision'},
+    'user_admin_audit': {'id', 'actor_id', 'target_id'},
+    'user_admins': {'user_id', 'granted_by'},
     'interview_completions': {'interview_id', 'recorded_by'},
     'interview_slots': {'id', 'created_by', 'interview_id', 'withdrawn', 'target_application_id', 'target_candidate_id'},
     'job_offers': {'id', 'application_id', 'created_by', 'recipient_id'},
@@ -179,6 +212,11 @@ LIFECYCLE_REALS = {
 }
 LIFECYCLE_NULLABLE = {'interview_slots': {'interview_id', 'target_application_id', 'target_candidate_id'},
                       'hr_interview_cancellations': {'read_at'},
+                      'google_deliveries': {'recipient', 'event_id', 'provider_id', 'calendar_binding', 'calendar_etag'},
+                      'google_rejected_attempts': {'recipient', 'event_id'},
+                      'cancellation_notices': {'provider_id', 'resolved_by'},
+                      'user_admin_audit': {'actor_id'},
+                      'user_admins': {'granted_by'},
                       'job_offers': {'responded_at', 'recipient_id'},
                       'provisional_snapshots': {'source_context', 'source_revision', 'mask_revision',
                                                 'automatic_masked', 'additional_masked', 'score',
@@ -198,6 +236,59 @@ LIFECYCLE_NULLABLE.update({
 })
 _LIFECYCLE_DDL = (
     "CREATE TABLE interviews (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id), candidate_id bigint NOT NULL REFERENCES users(id), start_at text NOT NULL, end_at text NOT NULL, interviewer text NOT NULL, interviewer_key text NOT NULL, status text NOT NULL CHECK (status IN ('scheduled','cancelled')), created_by bigint NOT NULL REFERENCES users(id), created_at text NOT NULL)",
+    'CREATE INDEX interviews_candidate ON interviews(candidate_id,id)',
+    '''CREATE TABLE google_context_revisions (
+        interview_id bigint PRIMARY KEY REFERENCES interviews(id), revision bigint NOT NULL DEFAULT 0)''',
+    '''CREATE TABLE google_deliveries (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        interview_id bigint NOT NULL REFERENCES interviews(id), application_id bigint NOT NULL REFERENCES applications(id),
+        kind text NOT NULL CHECK (kind IN ('calendar','email')), recipient text, event_id text,
+        start_at text NOT NULL, end_at text NOT NULL,
+        state text NOT NULL CHECK (state IN ('pending','sending','confirmed','rejected','uncertain')),
+        provider_id text, created_by bigint NOT NULL REFERENCES users(id),
+        created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        updated_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        calendar_binding text, calendar_etag text, retry_generation bigint NOT NULL DEFAULT 0 CHECK (retry_generation >= 0),
+        context_changed_during_send bigint NOT NULL DEFAULT 0 CHECK (context_changed_during_send IN (0,1)),
+        UNIQUE (interview_id,kind),
+        CHECK ((kind='email' AND recipient IS NOT NULL AND event_id IS NULL)
+            OR (kind='calendar' AND recipient IS NULL AND event_id IS NOT NULL)))''',
+    'CREATE INDEX google_deliveries_interview ON google_deliveries(interview_id,state)',
+    'CREATE INDEX google_deliveries_application ON google_deliveries(application_id,id)',
+    'CREATE INDEX google_deliveries_created_by ON google_deliveries(created_by,id)',
+    '''CREATE TABLE google_calendar_removals (
+        delivery_id bigint PRIMARY KEY REFERENCES google_deliveries(id),
+        state text NOT NULL CHECK (state IN ('removing','removed','rejected','uncertain')),
+        actor_id bigint NOT NULL REFERENCES users(id),
+        created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        updated_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
+    'CREATE INDEX google_calendar_removals_actor ON google_calendar_removals(actor_id,delivery_id)',
+    '''CREATE TABLE google_delivery_context (
+        delivery_id bigint PRIMARY KEY REFERENCES google_deliveries(id),
+        candidate_id bigint NOT NULL REFERENCES users(id), revision bigint NOT NULL)''',
+    'CREATE INDEX google_delivery_context_candidate ON google_delivery_context(candidate_id,delivery_id)',
+    '''CREATE TABLE google_rejected_attempts (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        delivery_id bigint NOT NULL REFERENCES google_deliveries(id), generation bigint NOT NULL,
+        kind text NOT NULL, recipient text, event_id text, start_at text NOT NULL, end_at text NOT NULL,
+        rejected_at text NOT NULL, reviewed_by bigint NOT NULL REFERENCES users(id),
+        reviewed_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        UNIQUE (delivery_id,generation))''',
+    'CREATE INDEX google_rejected_attempts_reviewed_by ON google_rejected_attempts(reviewed_by,id)',
+    '''CREATE TABLE cancellation_notices (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        interview_id bigint NOT NULL REFERENCES interviews(id), confirmation_id bigint NOT NULL REFERENCES google_deliveries(id),
+        application_id bigint NOT NULL REFERENCES applications(id), recipient text NOT NULL, start_at text NOT NULL,
+        end_at text NOT NULL,
+        state text NOT NULL CHECK (state IN ('sending','confirmed','rejected','uncertain','verified_sent','verified_not_sent')),
+        provider_id text, created_by bigint NOT NULL REFERENCES users(id), resolved_by bigint REFERENCES users(id),
+        created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        updated_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
+    'CREATE INDEX cancellation_notices_interview ON cancellation_notices(interview_id,id)',
+    'CREATE INDEX cancellation_notices_confirmation ON cancellation_notices(confirmation_id,id)',
+    'CREATE INDEX cancellation_notices_application ON cancellation_notices(application_id,id)',
+    'CREATE INDEX cancellation_notices_created_by ON cancellation_notices(created_by,id)',
+    'CREATE INDEX cancellation_notices_resolved_by ON cancellation_notices(resolved_by,id)',
     '''CREATE TABLE candidate_interview_bookings (
         id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
         interview_id bigint NOT NULL UNIQUE REFERENCES interviews(id),
@@ -354,6 +445,25 @@ _LIFECYCLE_DDL = (
     '''CREATE TABLE recruitment_workflows (
         application_id bigint PRIMARY KEY REFERENCES applications(id), last_step text NOT NULL,
         updated_at text NOT NULL)''',
+    '''CREATE TABLE hr_review_references (
+        reference text PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id),
+        actor_id bigint NOT NULL REFERENCES users(id), session_hash text NOT NULL, job_id text NOT NULL,
+        status text NOT NULL, revision bigint NOT NULL, status_revision bigint NOT NULL, expires_at bigint NOT NULL,
+        UNIQUE (actor_id,application_id))''',
+    'CREATE INDEX hr_review_references_expiry ON hr_review_references(expires_at)',
+    'CREATE INDEX hr_review_references_application ON hr_review_references(application_id,reference)',
+    '''CREATE TABLE hr_review_status_revisions (
+        application_id bigint PRIMARY KEY REFERENCES applications(id), revision bigint NOT NULL DEFAULT 0)''',
+    '''CREATE TABLE user_admin_audit (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, actor_id bigint REFERENCES users(id),
+        target_id bigint NOT NULL REFERENCES users(id), action text NOT NULL, details text NOT NULL DEFAULT '{}',
+        created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
+    'CREATE INDEX user_admin_audit_actor ON user_admin_audit(actor_id,id)',
+    'CREATE INDEX user_admin_audit_target ON user_admin_audit(target_id,id)',
+    '''CREATE TABLE user_admins (
+        user_id bigint PRIMARY KEY REFERENCES users(id), granted_by bigint REFERENCES users(id),
+        granted_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
+    'CREATE INDEX user_admins_granted_by ON user_admins(granted_by,user_id)',
 )
 
 _LIFECYCLE_TRIGGER_DDL = (
@@ -402,6 +512,64 @@ _LIFECYCLE_TRIGGER_DDL = (
         FOR EACH ROW EXECUTE FUNCTION invalidate_rubric_publications()''',
     '''CREATE TRIGGER rubric_evidence_publication_guard AFTER INSERT OR UPDATE OR DELETE ON rubric_evidence
         FOR EACH ROW EXECUTE FUNCTION invalidate_rubric_publications()''',
+    '''CREATE FUNCTION bump_google_context_revisions() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        DECLARE affected_interviews bigint[] := ARRAY[]::bigint[];
+        BEGIN
+            IF TG_TABLE_NAME = 'applications' THEN
+                IF NEW.candidate_id IS DISTINCT FROM OLD.candidate_id
+                   OR NEW.status IS DISTINCT FROM OLD.status OR NEW.job_id IS DISTINCT FROM OLD.job_id THEN
+                    SELECT COALESCE(array_agg(id), ARRAY[]::bigint[]) INTO affected_interviews
+                        FROM interviews WHERE application_id=NEW.id;
+                END IF;
+            ELSIF TG_TABLE_NAME = 'users' THEN
+                IF NEW.active IS DISTINCT FROM OLD.active OR NEW.role IS DISTINCT FROM OLD.role
+                   OR NEW.username IS DISTINCT FROM OLD.username OR NEW.display_name IS DISTINCT FROM OLD.display_name THEN
+                    SELECT COALESCE(array_agg(id), ARRAY[]::bigint[]) INTO affected_interviews
+                        FROM interviews WHERE candidate_id=NEW.id;
+                END IF;
+            ELSIF TG_TABLE_NAME = 'interviews' THEN
+                IF NEW.application_id IS DISTINCT FROM OLD.application_id
+                   OR NEW.candidate_id IS DISTINCT FROM OLD.candidate_id OR NEW.status IS DISTINCT FROM OLD.status
+                   OR NEW.start_at IS DISTINCT FROM OLD.start_at OR NEW.end_at IS DISTINCT FROM OLD.end_at
+                   OR NEW.interviewer IS DISTINCT FROM OLD.interviewer THEN
+                    affected_interviews := ARRAY[NEW.id];
+                END IF;
+            ELSIF TG_TABLE_NAME = 'jobs' THEN
+                IF NEW.title IS DISTINCT FROM OLD.title THEN
+                    SELECT COALESCE(array_agg(i.id), ARRAY[]::bigint[]) INTO affected_interviews
+                        FROM interviews i JOIN applications a ON a.id=i.application_id WHERE a.job_id=NEW.id;
+                END IF;
+            END IF;
+            IF cardinality(affected_interviews) > 0 THEN
+                INSERT INTO google_context_revisions(interview_id,revision)
+                    SELECT DISTINCT interview_id,0 FROM unnest(affected_interviews) AS affected(interview_id)
+                    ON CONFLICT (interview_id) DO NOTHING;
+                UPDATE google_context_revisions SET revision=revision+1
+                    WHERE interview_id=ANY(affected_interviews);
+            END IF;
+            RETURN NEW;
+        END;
+    $$''',
+    '''CREATE TRIGGER google_context_application_changed AFTER UPDATE OF candidate_id,status,job_id ON applications
+        FOR EACH ROW EXECUTE FUNCTION bump_google_context_revisions()''',
+    '''CREATE TRIGGER google_context_candidate_changed AFTER UPDATE OF active,role,username,display_name ON users
+        FOR EACH ROW EXECUTE FUNCTION bump_google_context_revisions()''',
+    '''CREATE TRIGGER google_context_interview_changed AFTER UPDATE OF application_id,candidate_id,status,start_at,end_at,interviewer ON interviews
+        FOR EACH ROW EXECUTE FUNCTION bump_google_context_revisions()''',
+    '''CREATE TRIGGER google_context_job_changed AFTER UPDATE OF title ON jobs
+        FOR EACH ROW EXECUTE FUNCTION bump_google_context_revisions()''',
+    '''CREATE FUNCTION bump_hr_review_status_revision() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        BEGIN
+            IF NEW.status IS DISTINCT FROM OLD.status THEN
+                INSERT INTO hr_review_status_revisions(application_id,revision) VALUES (NEW.id,0)
+                    ON CONFLICT (application_id) DO NOTHING;
+                UPDATE hr_review_status_revisions SET revision=revision+1 WHERE application_id=NEW.id;
+            END IF;
+            RETURN NEW;
+        END;
+    $$''',
+    '''CREATE TRIGGER hr_review_status_changed AFTER UPDATE OF status ON applications
+        FOR EACH ROW EXECUTE FUNCTION bump_hr_review_status_revision()''',
 )
 
 _DDL = (
@@ -597,7 +765,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, type=Path, help='Existing SQLite database, opened read-only')
     parser.add_argument('--schema', required=True, help='New schema named tawzeef_rehearsal_<suffix>')
-    parser.add_argument('--include-lifecycle', action='store_true', help='Also copy selected interview, screening, mask, and rubric state; still incomplete')
+    parser.add_argument('--include-lifecycle', action='store_true',
+                        help='Copy every table in the explicit lifecycle schema map; still not an application cutover')
     args = parser.parse_args()
     dsn = os.environ.get('TAWZEEF_POSTGRES_REHEARSAL_DSN')
     if not dsn:

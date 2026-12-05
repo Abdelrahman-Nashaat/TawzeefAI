@@ -115,6 +115,14 @@ def source(tmp_path, monkeypatch):
         db.execute("INSERT INTO job_audit_events(job_id,actor_id,action) VALUES ('job-backend-python',?,'updated')",
                    (hr,))
         db.execute("INSERT INTO recruitment_workflows(application_id,last_step) VALUES (?,'screening')", (app,))
+        db.execute('INSERT INTO hr_review_references(reference,application_id,actor_id,session_hash,job_id,status,revision,status_revision,expires_at) '
+                   'VALUES (?,?,?,?,?,?,?,?,?)',
+                   ('synthetic-review-reference', app, hr, 'synthetic-session-hash', 'job-backend-python',
+                    'submitted', 2, 3, 1799999999))
+        db.execute('INSERT INTO hr_review_status_revisions(application_id,revision) VALUES (?,3)', (app,))
+        db.execute('INSERT INTO user_admin_audit(actor_id,target_id,action,details) VALUES (?,?,?,?)',
+                   (hr, candidate, 'granted', '{}'))
+        db.execute('INSERT INTO user_admins(user_id,granted_by) VALUES (?,?)', (hr, hr))
     return path
 
 
@@ -233,6 +241,25 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         interview = db.execute("""INSERT INTO interviews(application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,status,created_by)
             VALUES (?,?,'2026-01-01T09:00:00Z','2026-01-01T10:00:00Z','Fictional','fictional','scheduled',?)""", (app_id, candidate, hr)).lastrowid
         db.execute('INSERT INTO interview_completions(interview_id,recorded_by) VALUES (?,?)', (interview, hr))
+        db.execute('INSERT INTO google_context_revisions(interview_id,revision) VALUES (?,4)', (interview,))
+        calendar_delivery = db.execute('''INSERT INTO google_deliveries(interview_id,application_id,kind,event_id,
+            start_at,end_at,state,created_by,calendar_binding,calendar_etag)
+            VALUES (?,?,'calendar','synthetic-event','start','end','confirmed',?,'primary','synthetic-etag')''',
+            (interview, app_id, hr)).lastrowid
+        email_delivery = db.execute('''INSERT INTO google_deliveries(interview_id,application_id,kind,recipient,
+            start_at,end_at,state,created_by) VALUES (?,?,'email','candidate@example.test','start','end','confirmed',?)''',
+            (interview, app_id, hr)).lastrowid
+        db.execute("INSERT INTO google_calendar_removals(delivery_id,state,actor_id) VALUES (?,'removed',?)",
+                   (calendar_delivery, hr))
+        db.execute('INSERT INTO google_delivery_context(delivery_id,candidate_id,revision) VALUES (?,?,?)',
+                   (email_delivery, candidate, 4))
+        db.execute('''INSERT INTO google_rejected_attempts(delivery_id,generation,kind,recipient,start_at,end_at,
+            rejected_at,reviewed_by) VALUES (?,1,'email','candidate@example.test','start','end','synthetic-time',?)''',
+            (email_delivery, hr))
+        db.execute('''INSERT INTO cancellation_notices(interview_id,confirmation_id,application_id,recipient,
+            start_at,end_at,state,provider_id,created_by,resolved_by)
+            VALUES (?,?,?,'candidate@example.test','start','end','confirmed','synthetic-provider',?,?)''',
+            (interview, email_delivery, app_id, hr, hr))
         slot = db.execute("""INSERT INTO interview_slots(start_at,end_at,interviewer,interviewer_key,created_by,interview_id,target_application_id,target_candidate_id)
             VALUES ('2026-01-01T09:00:00Z','2026-01-01T10:00:00Z','Fictional','fictional',?,?,?,?)""", (hr, interview, app_id, candidate)).lastrowid
         db.execute("INSERT INTO slot_audit_events(slot_id,actor_id,action) VALUES (?,?,'booked')", (slot, hr))
@@ -264,7 +291,46 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
                 sql.SQL(', ').join(map(sql.Identifier, columns)), sql.Identifier(schema),
                 sql.Identifier(table), sql.SQL(', ').join(map(sql.Identifier, keys)))
             assert connection.execute(query).fetchall() == expected
-            assert counts[table] == len(expected) == 1
+            assert counts[table] == len(expected)
+    interview_id = connection.execute(sql.SQL('SELECT id FROM {}.interviews LIMIT 1').format(
+        sql.Identifier(schema))).fetchone()[0]
+    context_revision = sql.SQL('SELECT revision FROM {}.google_context_revisions WHERE interview_id=%s').format(
+        sql.Identifier(schema))
+    application_id = connection.execute(sql.SQL('SELECT application_id FROM {}.interviews WHERE id=%s').format(
+        sql.Identifier(schema)), (interview_id,)).fetchone()[0]
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 4
+    connection.execute(sql.SQL('UPDATE {}.interviews SET start_at=start_at WHERE id=%s').format(
+        sql.Identifier(schema)), (interview_id,))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 4
+    connection.execute(sql.SQL('UPDATE {}.interviews SET start_at=%s WHERE id=%s').format(
+        sql.Identifier(schema)), ('changed-start', interview_id))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 5
+    candidate_id = connection.execute(sql.SQL("SELECT id FROM {}.users WHERE username='candidate'").format(
+        sql.Identifier(schema))).fetchone()[0]
+    candidate_name = connection.execute(sql.SQL('SELECT display_name FROM {}.users WHERE id=%s').format(
+        sql.Identifier(schema)), (candidate_id,)).fetchone()[0]
+    connection.execute(sql.SQL('UPDATE {}.users SET display_name=display_name WHERE id=%s').format(
+        sql.Identifier(schema)), (candidate_id,))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 5
+    connection.execute(sql.SQL('UPDATE {}.users SET display_name=%s WHERE id=%s').format(
+        sql.Identifier(schema)), (candidate_name + ' Updated', candidate_id))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 6
+    connection.execute(sql.SQL('UPDATE {}.applications SET status=status WHERE id=%s').format(
+        sql.Identifier(schema)), (application_id,))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 6
+    hr_status_revision = sql.SQL('SELECT revision FROM {}.hr_review_status_revisions WHERE application_id=%s').format(
+        sql.Identifier(schema))
+    assert connection.execute(hr_status_revision, (application_id,)).fetchone()[0] == 3
+    connection.execute(sql.SQL('UPDATE {}.applications SET status=%s WHERE id=%s').format(
+        sql.Identifier(schema)), ('reviewed', application_id))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 7
+    assert connection.execute(hr_status_revision, (application_id,)).fetchone()[0] == 4
+    connection.execute(sql.SQL("UPDATE {}.jobs SET title=title WHERE id='job-backend-python'").format(
+        sql.Identifier(schema)))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 7
+    connection.execute(sql.SQL("UPDATE {}.jobs SET title=title || %s WHERE id='job-backend-python'").format(
+        sql.Identifier(schema)), (' Updated',))
+    assert connection.execute(context_revision, (interview_id,)).fetchone()[0] == 8
     assert connection.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s AND table_name='sessions'", (schema,)).fetchone()
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         connection.execute(sql.SQL('INSERT INTO {}.sessions VALUES (%s,999999,1)').format(sql.Identifier(schema)),
@@ -330,6 +396,10 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         (interview_id,candidate_id,created_at) VALUES (%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
         (new_interview_id, candidate_id, 'synthetic-time')).fetchone()[0]
     assert new_interview_id > 1 and booking_id > 1
+    admin_audit_id = connection.execute(sql.SQL('''INSERT INTO {}.user_admin_audit
+        (actor_id,target_id,action,details,created_at) VALUES (%s,%s,%s,%s,%s) RETURNING id''').format(
+        sql.Identifier(schema)), (hr_id, candidate_id, 'reviewed', '{}', 'synthetic-time')).fetchone()[0]
+    assert admin_audit_id > 1
     conversation_id = connection.execute(sql.SQL('SELECT id FROM {}.conversations LIMIT 1').format(sql.Identifier(schema))).fetchone()[0]
     message_id = connection.execute(sql.SQL('''INSERT INTO {}.conversation_messages
         (conversation_id,question,answer,sources_json,mode,created_at,context_role)
