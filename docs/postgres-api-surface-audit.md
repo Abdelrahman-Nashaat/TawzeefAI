@@ -20,10 +20,10 @@ request/response models, access-control behavior, side effects, transactions,
 and user-interface coverage require manual review. An overlap is not evidence
 that the two implementations behave the same.
 
-## Current inventory observed 4 December 2026
+## Current inventory observed 5 December 2026
 
-The current source returns 121 SQLite operations and 105 PostgreSQL-demo
-operations. Fifty-five operation pairs have the same method and path; 66
+The current source returns 121 SQLite operations and 107 PostgreSQL-demo
+operations. Fifty-seven operation pairs have the same method and path; 64
 SQLite operations and 50 PostgreSQL-demo operations do not overlap exactly. The
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
@@ -51,6 +51,15 @@ The PostgreSQL demo HR dashboard now presents the aggregate summary and a
 30-day UTC daily screening-volume chart alongside its existing per-job status
 and time-to-hire metrics. The chart counts recorded screening events and
 distinct retained applications; it does not represent a manual baseline.
+
+The PostgreSQL demo now also exposes the SQLite-compatible HR-only
+`GET`/`PUT /api/applications/{application_id}/resume/field-review` operations.
+Field selections are exact excerpts from the current partially redacted source,
+stored as immutable review versions, rejected when the résumé or mask context
+has changed, and recorded in the audit log. The HR demo provides a span-review
+interface. This closes one route-level gap; it does not establish full workflow
+parity. The live Docker service has not been restarted to load this source
+change, so the new endpoint is not yet available in that running instance.
 
 These numbers are a raw inventory, not a finding that 70 features are absent.
 The PostgreSQL demo's explicit experimental-scope notice remains accurate. The

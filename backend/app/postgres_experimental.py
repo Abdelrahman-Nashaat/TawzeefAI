@@ -63,6 +63,8 @@ from app.postgres_jobs import install_routes as install_job_routes
 from app.postgres_knowledge import AUDIT_DDL as KNOWLEDGE_AUDIT_DDL
 from app.postgres_knowledge import DDL as KNOWLEDGE_DDL
 from app.postgres_knowledge import install_routes as install_knowledge_routes
+from app.postgres_resume_field_review import DDL as RESUME_FIELD_REVIEW_DDL
+from app.postgres_resume_field_review import install_routes as install_resume_field_review_routes
 from app.postgres_resume_mask import DDL as RESUME_MASK_DDL
 from app.postgres_resume_mask import install_routes as install_resume_mask_routes
 from app.postgres_resume_mask import masked_source as postgres_masked_source
@@ -253,6 +255,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute('''CREATE TABLE IF NOT EXISTS screening_history (
                             audit_event_id bigint PRIMARY KEY REFERENCES audit_events(id), score_json text NOT NULL)''')
                         for statement in RESUME_MASK_DDL:
+                            db.execute(statement)
+                        for statement in RESUME_FIELD_REVIEW_DDL:
                             db.execute(statement)
                         for statement in ADMIN_USER_DDL:
                             db.execute(statement)
@@ -767,6 +771,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     install_rubric_routes(app, connect, authenticate, authorize_locked)
     install_resume_mask_routes(app, connect, authenticate, authorize_locked)
     install_resume_structure_routes(app, connect, authenticate, authorize_locked)
+    install_resume_field_review_routes(app, connect, authenticate, authorize_locked)
     install_audit_routes(app, connect, authenticate, authorize_locked)
     install_job_routes(app, connect, authenticate, authorize_locked)
     install_feedback_routes(app, connect, authenticate, authorize_locked)

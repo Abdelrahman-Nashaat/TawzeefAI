@@ -314,6 +314,104 @@ async function showResumeMask(application, container) {
   renderSpans(); panel.append(select, spanList, save, historyButton, history); container.replaceChildren(panel);
 }
 
+async function showResumeFieldReview(application, container) {
+  const generation = sessionGeneration;
+  const endpoint = `/api/applications/${application.id}/resume/field-review`;
+  container.replaceChildren(element("p", "Loading structured field review..."));
+  const review = await api(endpoint);
+  ensureCurrent(generation);
+  const panel = element("section");
+  const message = element("p");
+  message.setAttribute("aria-live", "polite");
+  const sourceLabel = element("label", "Partially redacted résumé source ");
+  const source = element("textarea");
+  source.readOnly = true; source.rows = 10; source.value = review.source; sourceLabel.append(source);
+  const section = element("select"), sectionLabel = element("label", "Section ");
+  for (const [value, title] of [["experience", "Experience"], ["education", "Education"], ["projects", "Projects"]]) {
+    const option = element("option", title); option.value = value; section.append(option);
+  }
+  sectionLabel.append(section);
+  const field = element("select"), fieldLabel = element("label", "Field "); fieldLabel.append(field);
+  const choices = {
+    experience: [["role", "Role"], ["organization", "Organization"], ["period", "Period"]],
+    education: [["qualification", "Qualification"], ["institution", "Institution"], ["period", "Period"]],
+    projects: [["name", "Name"], ["role", "Role"], ["technologies", "Technologies"], ["period", "Period"]],
+  };
+  const updateFields = () => {
+    field.replaceChildren();
+    for (const [value, title] of choices[section.value]) {
+      const option = element("option", title); option.value = value; field.append(option);
+    }
+  };
+  section.addEventListener("change", updateFields); updateFields();
+  const recordLabel = element("label", "Record number within section "), record = element("input");
+  record.type = "number"; record.min = "1"; record.max = "100"; record.value = "1"; recordLabel.append(record);
+  const list = element("ul");
+  let draft = (review.fields || []).map(({record_ref, section: group, field: name, start, end}) =>
+    ({record_ref, section: group, field: name, start, end}));
+  let locked = false;
+  const points = Array.from(review.source);
+  const renderDraft = () => {
+    list.replaceChildren();
+    if (!draft.length) list.append(element("li", "No reviewed fields saved."));
+    draft.forEach((item, index) => {
+      const row = element("li");
+      row.append(element("p", `${item.section} · ${item.record_ref} · ${item.field}: ${points.slice(item.start, item.end).join("")}`));
+      const remove = button("Remove", async () => { if (!locked) { draft.splice(index, 1); renderDraft(); } });
+      remove.disabled = locked; row.append(remove); list.append(row);
+    });
+  };
+  const add = button("Add selected text", async () => {
+    const startUtf16 = source.selectionStart, endUtf16 = source.selectionEnd, number = Number(record.value);
+    const splitsPair = (index) => index > 0 && index < source.value.length &&
+      /[\uD800-\uDBFF]/.test(source.value[index - 1]) && /[\uDC00-\uDFFF]/.test(source.value[index]);
+    if (startUtf16 === endUtf16 || splitsPair(startUtf16) || splitsPair(endUtf16) ||
+        !Number.isInteger(number) || number < 1 || number > 100) {
+      message.textContent = "Select a valid span and a record number from 1 to 100."; return;
+    }
+    const rawOffset = (position) => {
+      let offset = 0, display = 0;
+      while (display < position && offset < review.source.length) {
+        if (review.source[offset] === "\r" && review.source[offset + 1] === "\n") offset++;
+        offset++; display++;
+      }
+      return offset;
+    };
+    const rawStart = rawOffset(startUtf16), rawEnd = rawOffset(endUtf16);
+    const start = Array.from(review.source.slice(0, rawStart)).length;
+    const end = Array.from(review.source.slice(0, rawEnd)).length;
+    const record_ref = `r-${section.value}-${number}`;
+    if (draft.some((item) => item.record_ref === record_ref && item.field === field.value)) {
+      message.textContent = "This field already exists in the record. Remove it before replacing it."; return;
+    }
+    draft.push({record_ref, section: section.value, field: field.value, start, end});
+    renderDraft(); message.textContent = "Added to the unsaved review.";
+  });
+  const save = button("Save field review", async () => {
+    locked = true; renderDraft(); add.disabled = true; save.disabled = true;
+    try {
+      await api(endpoint, jsonPut({source_sha256: review.source_sha256,
+        expected_source_context: review.source_context, expected_version: review.version, fields: draft}));
+      ensureCurrent(generation); await showResumeFieldReview(application, container);
+    } catch (error) {
+      if (!(error instanceof StaleSession)) message.textContent = error instanceof TypeError
+        ? "Connection lost. Reload the review to check whether it was saved." : error.message;
+      locked = error instanceof TypeError; add.disabled = locked; save.disabled = locked; renderDraft();
+    }
+  });
+  const reload = button("Reload field review", async () => showResumeFieldReview(application, container));
+  const history = review.status === "stale"
+    ? "The résumé or its redaction changed. Reload and select the spans again before saving."
+    : review.status === "current"
+      ? `Saved review version ${review.version}, by HR user ${review.reviewed_by}, at ${review.reviewed_at}.`
+      : "No field review has been saved yet.";
+  panel.append(element("p", review.notice),
+    element("p", "Selected values are human-reviewed excerpts, not verified qualifications or hiring decisions."),
+    element("p", `Source revision context: ${review.source_context}. Offset unit: Unicode code points.`),
+    element("p", history), message, sourceLabel, sectionLabel, fieldLabel, recordLabel, add, list, save, reload);
+  container.replaceChildren(panel); renderDraft();
+}
+
 async function showRubric(application, container) {
   const generation = sessionGeneration;
   const source = await api(`/api/applications/${application.id}/rubric-source`);
@@ -866,6 +964,8 @@ function renderApplications(applications, jobs) {
       card.append(button("Manage candidate feedback", () => manageFeedback(application, feedback)), feedback);
       const maskPanel = element("div");
       card.append(button("Review résumé identity mask", () => showResumeMask(application, maskPanel)), maskPanel);
+      const fieldReviewPanel = element("div");
+      card.append(button("Review structured résumé fields", () => showResumeFieldReview(application, fieldReviewPanel)), fieldReviewPanel);
       const label = element("label", "Select for HR comparison ");
       const checkbox = element("input"); checkbox.type = "checkbox";
       label.append(checkbox); card.append(label); compareSelection.push({ id: application.id, checkbox });
