@@ -144,14 +144,19 @@ async function loadProvisionalQueue(target, jobId, after = 0, previousItems = []
     const listing = element("div");
     const labels = {
       not_screened: translate("Not screened; HR review required"),
+      pending: translate("Pending; waiting for worker or HR review"),
+      stale: translate("Stale automatic result; refresh or review manually"),
+      mask_review_required: translate("HR résumé-mask review required"),
+      manual_review_required: translate("Manual HR review required"),
       threshold_not_configured: translate("Threshold not configured"),
       priority_review: translate("Priority for human review"),
       needs_review: translate("Needs human review"),
       finalized: translate("Closed application; excluded from priority"),
       review_record_invalid: translate("Screening record is invalid; inspect history"),
     };
-    const rank = {priority_review: 0, not_screened: 1, review_record_invalid: 2,
-      threshold_not_configured: 3, needs_review: 4, finalized: 5};
+    const rank = {priority_review: 0, not_screened: 1, mask_review_required: 2,
+      manual_review_required: 3, pending: 4, stale: 5, review_record_invalid: 6,
+      threshold_not_configured: 7, needs_review: 8, finalized: 9};
     const items = [...previousItems, ...data.items].sort((a, b) =>
       (rank[a.recommendation] ?? 6) - (rank[b.recommendation] ?? 6)
       || (b.score ?? -1) - (a.score ?? -1));
@@ -160,8 +165,27 @@ async function loadProvisionalQueue(target, jobId, after = 0, previousItems = []
       card.append(element("h4", `Application #${item.application_id}`),
         element("p", `${translate("Application status:")} ${translate(String(item.application_status || "").replaceAll("_", " "))}`),
         element("p", labels[item.recommendation] || translate("Recommendation unavailable; review the application manually.")));
+      if (item.automatic_state) card.append(element("p", translate(`Automatic worker: ${item.automatic_state}.`)));
+      const origin = item.origin === "system_worker" ? translate("Automatic worker")
+        : item.origin === "hr" ? translate("HR refresh") : translate("not yet scored");
+      card.append(element("p", `${translate("Result source:")} ${origin}.`));
       if (item.score !== null && item.score !== undefined) {
-        card.append(element("p", translate(`Keyword mentions: ${item.score}% (${item.required_mentioned}/${item.required_total} required skills)`)));
+        card.append(element("p", translate(`Local keyword mentions: ${item.score}% (${item.required_mentioned}/${item.required_total} required skills)`)));
+      }
+      if (item.recommendation !== "finalized") {
+        const refresh = button(translate("Refresh provisional result"), async () => {
+          refresh.disabled = true;
+          try {
+            await api(`/api/applications/${encodeURIComponent(item.application_id)}/provisional-screening`,
+              jsonPost({expected_snapshot_id: item.snapshot_id}));
+            if (target.isConnected) await loadProvisionalQueue(target, jobId);
+          } catch (error) {
+            if (!isStale(error) && target.isConnected) message.textContent =
+              translate("Refresh failed. Review the mask and current application manually, or reload the queue.");
+            refresh.disabled = false;
+          }
+        });
+        card.append(refresh);
       }
       listing.append(card);
     }
@@ -182,6 +206,7 @@ async function loadProvisionalQueue(target, jobId, after = 0, previousItems = []
       } finally { save.disabled = false; threshold.disabled = false; }
     });
     const content = [element("h4", translate("Provisional keyword screening")),
+      element("p", translate(data.worker?.note || "Worker status is unavailable.")),
       element("p", translate(data.notice)), message, form, listing];
     if (data.next_after !== null && data.next_after !== undefined) {
       const more = button(translate("Load more applications"), async () => {

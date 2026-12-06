@@ -292,10 +292,15 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'hr')
             heartbeat = db.execute('SELECT MAX(last_heartbeat) AS heartbeat FROM auto_provisional_workers').fetchone()['heartbeat']
             enabled = os.environ.get('TAWZEEF_POSTGRES_AUTO_PROVISIONAL') == '1'
+            recent = bool(enabled and heartbeat is not None and heartbeat >= time.time()-15)
+            if not enabled:
+                worker_note = 'Automatic worker is disabled. Pending items require HR review.'
+            elif recent:
+                worker_note = 'A recent worker heartbeat was received. Results remain provisional and require HR review.'
+            else:
+                worker_note = 'The worker is enabled but no recent heartbeat was observed. Review pending items manually.'
             return {'job_id': job_id, **setting,
-                    'worker':{'recent_heartbeat':bool(enabled and heartbeat is not None and heartbeat >= time.time()-15),
-                              'note':('Local automatic screening is enabled; results remain provisional and HR-reviewed.'
-                                      if enabled else 'Automatic screening worker is disabled; set TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1 to enable.')},
+                    'worker':{'recent_heartbeat':recent,'note':worker_note},
                     'items': items,
                     'next_after': rows[limit - 1]['id'] if more else None,
                     'notice': 'Pending means no provisional score exists; it is not a negative result. PostgreSQL refresh is an explicit HR action. '
