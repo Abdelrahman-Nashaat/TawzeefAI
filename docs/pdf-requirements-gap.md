@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47615944850`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47615944850) passed on `03c5dbe` with 1,603 passed, 13 skipped, Ruff, and Docker hardening smoke. The PostgreSQL rubric audit addition also passed 18 focused integration checks. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. CodeQL still reports a critical finding in the JavaScript test harness. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47618485903`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47618485903) passed on `f2d95fe` with 1,604 passed, 13 skipped, Ruff, and Docker hardening smoke. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. Current PR CodeQL checks pass; historical alerts on `main` remain pending merge. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -39,9 +39,10 @@ and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
 **Latest verified CI update (6 December 2026):** Run
-[`47615944850`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47615944850)
-passed on `03c5dbe` with 1,603 tests passed, 13 skipped, Ruff, and Docker
-hardening smoke. The PostgreSQL HR decision preview binds a one-time reference
+[`47618485903`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47618485903)
+passed on `f2d95fe` with 1,604 tests passed, 13 skipped, Ruff, and Docker
+hardening smoke; the full suite completed in 686.62 seconds with one OpenTelemetry
+deprecation warning. Eleven browser-state regression checks also run in CI. The PostgreSQL HR decision preview binds a one-time reference
 to the active session, current résumé/job source, mask revision, application
 status, and expiration; stale or replayed references are rejected. The
 structural OpenAPI inventory now matches all 79/79 overlapping path contracts.
@@ -50,8 +51,11 @@ source/criteria snapshot, and the browser queues selections until explicit save.
 The CI run also includes the PostgreSQL rubric audit event stream; its
 18 focused integration checks and browser pagination regression passed locally.
 PostgreSQL remains an experimental slice rather than the primary application
-store. CodeQL continues to flag a critical code-injection path in the existing
-Node `vm` rubric UI harness; the finding is not cleared or suppressed.
+store. The Node `vm` UI test harnesses were replaced with direct tests of pure
+browser helper modules; current PR CodeQL and Analyze checks pass. Historical
+alerts remain on `main` until the draft PR is merged. This report does not claim
+that CI proves runtime parity, independent hiring quality, fairness, or release
+readiness.
 
 **PostgreSQL rubric audit event stream (6 December 2026):** The PostgreSQL app
 now logs criterion/evidence creation, rubric assessments, candidate feedback
