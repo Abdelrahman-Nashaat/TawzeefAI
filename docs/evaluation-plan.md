@@ -14,13 +14,20 @@ is present, not the key. The focused DOCX and collection suites passed 10
 tests, Ruff passed, and the structural API inventory matches the request
 contract. PostgreSQL candidate status conversations now show eligible
 candidate-owned slots before booking and the scheduled interview afterward.
+The PostgreSQL cancellation-email route now keeps a durable attempt history,
+requires an HR-only explicit attestation after independently checking Gmail,
+and uses a session advisory lock to prevent recovery from racing an active send.
+Its focused regression suite passed 9 tests against an isolated local PostgreSQL
+schema, including verified-sent/no-retry, verified-not-sent/retry, and
+concurrent-send protection. No live cancellation email was sent.
+
 The latest completed full GitHub CI run
-[47599899762](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762)
-passed on `4966f33`: 1,598 passed, 13 skipped, Ruff, Docker hardening smoke,
-and CodeQL. Pytest reported two warnings: an OpenTelemetry logging deprecation
-and a Pydantic alias warning. This confirms automated behavior for that
-commit. It does not establish semantic parity, live provider quality, or
-production readiness.
+[47681761390](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47681761390)
+passed on `a05e83b`: 1,616 passed, 13 skipped, and two warnings in 714.07
+seconds; Ruff, CodeQL, and the Docker hardening smoke passed. The warnings are
+an OpenTelemetry logging deprecation and a Pydantic alias warning. This confirms
+automated behavior for that commit. It does not establish semantic parity, live
+provider quality, or production readiness.
 
 The collection-filter implementation was checked with the knowledge collection,
 knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
