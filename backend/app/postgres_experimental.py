@@ -73,8 +73,8 @@ from app.postgres_jobs import DDL as JOB_AUDIT_DDL
 from app.postgres_jobs import install_routes as install_job_routes
 from app.postgres_knowledge import AUDIT_DDL as KNOWLEDGE_AUDIT_DDL
 from app.postgres_knowledge import DDL as KNOWLEDGE_DDL
-from app.postgres_knowledge import SETTINGS_DDL as KNOWLEDGE_SETTINGS_DDL
 from app.postgres_knowledge import SETTINGS_AUDIT_DDL as KNOWLEDGE_SETTINGS_AUDIT_DDL
+from app.postgres_knowledge import SETTINGS_DDL as KNOWLEDGE_SETTINGS_DDL
 from app.postgres_knowledge import install_routes as install_knowledge_routes
 from app.postgres_provisional_queue import DDL as PROVISIONAL_QUEUE_DDL
 from app.postgres_provisional_queue import install_routes as install_provisional_queue_routes
