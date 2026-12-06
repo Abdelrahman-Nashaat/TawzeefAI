@@ -39,6 +39,18 @@ def test_hr_controls_sample_policy_retrieval_and_audit(mode):  # noqa: F811
         result = candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()
         assert result['mode'] == 'extractive'
         assert {source['id'] for source in result['sources']} == {'pol-application'}
+        filtered = candidate.post('/api/knowledge/answer', json={
+            'question': 'application process', 'collection': 'handbook'}).json()
+        assert filtered['mode'] == 'extractive'
+        assert {source['id'] for source in filtered['sources']} == {'pol-application'}
+        private = candidate.post('/api/knowledge/answer', json={
+            'question': 'backend successful projects', 'collection': 'past_hire_patterns'}).json()
+        assert private['mode'] == 'abstain'
+        assert private['sources'] == []
+        hr_patterns = hr.post('/api/knowledge/answer', json={
+            'question': 'backend successful projects', 'collection': 'past_hire_patterns'}).json()
+        assert hr_patterns['mode'] == 'extractive'
+        assert {source['id'] for source in hr_patterns['sources']} == {'pattern-backend'}
         assert hr.post('/api/knowledge/settings', json={'include_sample_policies': False}).json() == {
             'include_sample_policies': False}
         assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'

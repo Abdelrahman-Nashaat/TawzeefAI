@@ -489,9 +489,11 @@ def install_routes(app, connect, authenticate, authorize_locked):
             else:
                 sources = [Source(id=f"pg-doc-{r['id']}", title=r['title'], text=r['body'], page=r['page']) for r in rows]
                 metadata = {source.id: row for source, row in zip(sources, rows, strict=True)}
-            if not payload.collection and not payload.job_id and not payload.section:
-                sources.extend(sample_sources)
-                metadata.update(sample_metadata)
+            sample_matches = [source for source in sample_sources
+                if (payload.collection is None or sample_metadata[source.id]['collection'] == payload.collection)
+                and payload.job_id is None and payload.section is None]
+            sources.extend(sample_matches)
+            metadata.update({source.id: sample_metadata[source.id] for source in sample_matches})
             ranked = _rank_lexical(_tokens(payload.question), sources)
             lexical_match = bool(ranked)
             if not ranked and not payload.experimental_hybrid:
