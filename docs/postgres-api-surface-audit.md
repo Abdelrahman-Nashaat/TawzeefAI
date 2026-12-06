@@ -26,8 +26,8 @@ implementations behave the same.
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 72 of the 74 overlapping operations;
-two differ in request bodies: application decisions and rubric evidence.
+OpenAPI comparison structurally matches 73 of the 74 overlapping operations;
+one differs in its request body: application decisions.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
@@ -63,8 +63,9 @@ passage, returns them in citations, and applies section filtering to the
 metadata. Eleven focused knowledge-document and collection tests passed, Ruff
 passed, and the API inventory now matches the text-ingestion request schema.
 The schema comparison treats OpenAPI `required` field order as insignificant;
-the only remaining request-schema differences are decisions and rubric
-evidence. This is not a behavioral or primary-database parity result.
+at this historical point in the audit, the remaining request-schema differences
+were decisions and rubric evidence. This is not a behavioral or primary-database
+parity result.
 
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and
@@ -74,7 +75,15 @@ span within the transaction. The source endpoint returns the hash and context
 needed by this request. Five focused PostgreSQL integration tests passed on a
 disposable server, covering both request styles, evidence idempotency, stale
 source context, altered criteria, and oversized spans. This improves runtime
-compatibility while the OpenAPI request-body shapes still differ.
+compatibility while the OpenAPI request-body shapes still differed at that point.
+The SQLite evidence route now also accepts `source_digest`, validates it against
+the current résumé review context, job fields, and rubric criteria, and returns
+the digest with source and suggestion responses. The locked-environment
+structural comparison now matches 73/74 shared routes; only decision request
+bodies differ. Full CI run [47597019696](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696)
+passed on `ac5f6a7`: 1,598 tests passed, 13 skipped, Ruff, Docker hardening
+smoke, and CodeQL passed; one OpenTelemetry deprecation warning remains. This
+is schema alignment evidence, not runtime parity.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the
