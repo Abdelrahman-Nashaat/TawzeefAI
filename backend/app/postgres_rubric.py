@@ -542,6 +542,45 @@ def install_routes(app, connect, authenticate, authorize_locked):
                                'qualifications; missing suggestions do not prove absence. Masking is incomplete; '
                                'review the full source. No score or decision was created.')}
 
+    @app.post('/api/applications/{application_id}/rubric/suggestions',
+              operation_id='postgres_rubric_suggestions_compatible')
+    def rubric_suggestions(application_id: int, request: Request,
+                           user: Annotated[User, Depends(authenticate)]):
+        """Suggest evidence spans for every current job criterion without saving a review."""
+        from app.resume_structure import structure_resume
+        from app.semantic_screening import suggest
+
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, masked, digest, source = _source(db, application_id)
+            criteria = [public_criterion(item) for item in source['criteria']]
+            if not criteria:
+                raise HTTPException(status_code=409, detail='No rubric criteria are configured for this job')
+            authorize_locked(db, request, user, 'hr')
+
+        sections = structure_resume(masked)['sections']
+        recognized = [name for name, section in sections.items() if section['items']]
+        truncated = any(section['truncated'] for section in sections.values())
+        candidates = suggest(masked, criteria)
+
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, current, current_digest, current_source = _source(db, application_id)
+            current_criteria = [public_criterion(item) for item in current_source['criteria']]
+            if current_digest != digest or current != masked or current_criteria != criteria:
+                raise HTTPException(status_code=409, detail='Source or criteria changed; retry screening')
+            authorize_locked(db, request, user, 'hr')
+
+        return {'source_digest': digest, 'source_sha256': source['source_sha256'],
+                'source_context': source['context_sha256'], 'offset_unit': 'unicode_code_points',
+                'criteria': candidates, 'requires_human_review': True,
+                'status': 'ok' if recognized else 'no_recognized_sections',
+                'recognized_sections': recognized, 'sections_truncated': truncated,
+                'notice': ('Experimental local suggestions only. Similarity does not establish a qualification; '
+                           'redaction is partial and missing suggestions do not prove absence. Some sections may be '
+                           'unrecognized or truncated; review the full source and each suggested excerpt.'
+                           + (' No recognizable resume sections were found.' if not recognized else ''))}
+
     @app.get('/api/applications/{application_id}/interview-guide')
     def interview_guide(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         """Suggest job-related questions from the latest current human rubric."""

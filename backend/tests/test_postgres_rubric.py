@@ -13,6 +13,42 @@ def review_mask(hr, app_id):
     assert response.status_code == 200, response.text
 
 
+def test_shared_rubric_suggestions_contract_and_source_revalidation(mode, monkeypatch):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                                content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
+        url = f'/api/applications/{app_id}/rubric/suggestions'
+        source = hr.get(f'/api/applications/{app_id}/rubric/source').json()['text']
+        start = next(index for index, character in enumerate(source) if not character.isspace())
+
+        def fake_suggest(text, criteria):
+            excerpt = text[start:start + 1]
+            return [{**item, 'candidates': [{'start': start, 'end': start + 1, 'excerpt': excerpt,
+                'similarity': None, 'retrieval_method': 'exact_phrase', 'matched_start': start,
+                'matched_end': start + 1}]} for item in criteria]
+
+        monkeypatch.setattr('app.semantic_screening.suggest', fake_suggest)
+        assert candidate.post(url).status_code == 403
+        response = hr.post(url)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body['offset_unit'] == 'unicode_code_points'
+        assert body['requires_human_review'] is True
+        assert body['criteria'] and body['criteria'][0]['candidates'][0]['excerpt'] == source[start:start + 1]
+
+        def mutate_during_suggestion(text, criteria):
+            with db_for(mode) as db:
+                db.execute('UPDATE applications SET resume_text=resume_text || %s WHERE id=%s', (' changed', app_id))
+            return fake_suggest(text, criteria)
+
+        monkeypatch.setattr('app.semantic_screening.suggest', mutate_during_suggestion)
+        assert hr.post(url).status_code == 409
+
+
 def test_hr_review_and_stale_source(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
         login(candidate, 'candidate')
