@@ -138,7 +138,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     metrics = [
         ("5-stage", "resumable review graph"),
-        ("1,610", "backend tests passed in CI"),
+        ("1,611", "backend tests passed in CI"),
         ("31 / 31", "synthetic access checks"),
         ("6 gates", "open completion items"),
     ]
@@ -178,7 +178,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub CI", "Run 47656370553 passed on ebaacb1: 1,610 passed, 13 skipped, Ruff, Docker hardening smoke, CodeQL, Analyze, and GitGuardian. The backend suite took 751.57 seconds and reported two warnings.", "Automated synthetic coverage; skipped tests are not passes. CI does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub CI", "Run 47665004308 passed on f8ca61b: 1,611 passed, 13 skipped, Ruff, CodeQL, and Docker hardening smoke. The backend suite took 703.89 seconds and reported one warning.", "Automated synthetic coverage; skipped tests are not passes. CI does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
@@ -188,7 +188,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
         ("Container and observability", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable. Optional OpenTelemetry traces and request metrics are wired for both database modes; a local OTLP receiver accepted exports, with synthetic URL identifiers absent.", "Telemetry is disabled by default. No team collector or dashboard has been configured; request bodies, query strings, headers, and exception messages are omitted."),
         ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Candidate application-status conversations, selected-application labels, current-stage answers, and application-card status were checked live in both directions using a fresh disposable PostgreSQL schema. Unrecognized résumé text stayed verbatim.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
-        ("PostgreSQL migration and workflow parity", "The offline rehearsal maps all 57 SQLite tables and supports checkpoint transfer and no-demo bootstrap. PostgreSQL includes the shared rubric source, review, evidence suggestion, snapshot-bound candidate publication, audit, job-wide comparison, per-HR candidate-booking notices, an opt-in provisional worker, and bounded normalized CV duplicate review. Screening enforces the HR-reviewed mask across direct, workflow, and provisional paths. OpenAPI matches all 95/95 shared route contracts. Run 47656370553 passed on ebaacb1: 1,610 passed, 13 skipped, two warnings, Ruff, Docker smoke, CodeQL, Analyze, and GitGuardian.", "The normalized-variant duplicate regression and focused worker regression passed against disposable PostgreSQL. Route schemas do not prove behavior. SQLite remains primary; full workflow parity, live provider journeys, and production cutover remain open."),
+        ("PostgreSQL migration and workflow parity", "The offline rehearsal maps all 57 SQLite tables and supports checkpoint transfer and no-demo bootstrap. PostgreSQL includes the shared rubric source, review, evidence suggestion, snapshot-bound candidate publication, audit, job-wide comparison, per-HR candidate-booking notices, an opt-in provisional worker, and bounded normalized CV duplicate review. Screening enforces the HR-reviewed mask across direct, workflow, and provisional paths. OpenAPI comparison finds 97 exact matches across 121 SQLite and 149 PostgreSQL operations. Run 47665004308 passed on f8ca61b: 1,611 passed, 13 skipped, one warning, Ruff, CodeQL, and Docker smoke.", "Route schemas do not prove behavior. SQLite remains primary; full workflow parity, live provider journeys, and production cutover remain open."),
     ]
     table_data = []
     for i, row in enumerate(rows):
