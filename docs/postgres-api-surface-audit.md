@@ -44,9 +44,11 @@ Docker hardening smoke. The first CI run on `56d5d13` was cancelled when a newer
 commit superseded it. Replacement run
 [`47709806312`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47709806312)
 passed on `55c53dd` with 1,624 passed, 13 skipped, and one OpenTelemetry
-deprecation warning in 755.24 seconds; Ruff and Docker hardening smoke passed.
-Neither run measures PostgreSQL ranking quality, latency, or full semantic
-parity.
+deprecation warning in 755.24 seconds. The latest rerun
+[`47711448729`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47711448729)
+passed on `7f93e30` with the same test counts and warning in 745.83 seconds;
+CodeQL and Docker hardening smoke passed. These runs do not measure PostgreSQL
+ranking quality, latency, or full semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
