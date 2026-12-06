@@ -25,6 +25,25 @@ def test_hr_can_list_and_deactivate_knowledge_without_exposing_bodies(mode):  # 
         assert candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()['mode'] == 'abstain'
 
 
+def test_hr_controls_sample_policy_retrieval_and_audit(mode):  # noqa: F811
+    app = create_app(seed_demo=True)
+    with TestClient(app) as hr, TestClient(app) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        assert hr.get('/api/knowledge/settings').json() == {'include_sample_policies': True}
+        assert candidate.get('/api/knowledge/settings').status_code == 403
+        assert candidate.post('/api/knowledge/settings', json={'include_sample_policies': False}).status_code == 403
+        result = candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()
+        assert result['mode'] == 'extractive'
+        assert {source['id'] for source in result['sources']} == {'pol-leave'}
+        assert hr.post('/api/knowledge/settings', json={'include_sample_policies': False}).json() == {
+            'include_sample_policies': False}
+        assert candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()['mode'] == 'abstain'
+        with db_for(mode) as db:
+            row = db.execute('SELECT actor_id,include_sample_policies FROM knowledge_settings_audit').fetchone()
+            assert row['actor_id'] is not None and row['include_sample_policies'] is False
+
+
 def test_knowledge_access_and_persistence(mode):  # noqa: F811
     app = create_app(seed_demo=True)
     with TestClient(app) as hr, TestClient(app) as candidate, TestClient(app) as employee:

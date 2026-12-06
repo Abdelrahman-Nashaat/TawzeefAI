@@ -1975,6 +1975,11 @@ async function openWorkspace(account) {
   $("knowledge-add").hidden = !canManageContent;
   $("knowledge-pdf").hidden = !canManageContent;
   $("knowledge-management").hidden = !canManageContent;
+  $("sample-policy-setting").hidden = user.role !== "hr";
+  if (user.role === "hr") {
+    const setting = await api('/api/knowledge/settings'); ensureCurrent(generation);
+    $("include-sample-policies").checked = setting.include_sample_policies;
+  }
   if (user.role !== "hr") {
     for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection")]) {
       for (const option of select.options) if (option.value === "past_hire_patterns") option.disabled = true;
@@ -2239,6 +2244,12 @@ async function loadKnowledgeDocuments() {
   $("knowledge-documents").replaceChildren(...nodes);
 }
 $("knowledge-list").addEventListener("click", () => action($("knowledge-list"), loadKnowledgeDocuments));
+$("include-sample-policies").addEventListener("change", event => action(event.currentTarget, async () => {
+  const generation = sessionGeneration;
+  const result = await api('/api/knowledge/settings', jsonPost({include_sample_policies: event.currentTarget.checked}));
+  ensureCurrent(generation); event.currentTarget.checked = result.include_sample_policies;
+  $("knowledge-results").replaceChildren(); message('Sample knowledge setting saved.');
+}));
 $("load-evaluation").addEventListener("click", () => action($("load-evaluation"), async () => {
   const generation = sessionGeneration;
   const data = await api('/api/hr/evaluations/retrieval-recorded');

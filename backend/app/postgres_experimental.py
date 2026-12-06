@@ -73,6 +73,8 @@ from app.postgres_jobs import DDL as JOB_AUDIT_DDL
 from app.postgres_jobs import install_routes as install_job_routes
 from app.postgres_knowledge import AUDIT_DDL as KNOWLEDGE_AUDIT_DDL
 from app.postgres_knowledge import DDL as KNOWLEDGE_DDL
+from app.postgres_knowledge import SETTINGS_DDL as KNOWLEDGE_SETTINGS_DDL
+from app.postgres_knowledge import SETTINGS_AUDIT_DDL as KNOWLEDGE_SETTINGS_AUDIT_DDL
 from app.postgres_knowledge import install_routes as install_knowledge_routes
 from app.postgres_provisional_queue import DDL as PROVISIONAL_QUEUE_DDL
 from app.postgres_provisional_queue import install_routes as install_provisional_queue_routes
@@ -407,6 +409,11 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         for statement in FEEDBACK_DDL:
                             db.execute(statement)
                         db.execute(KNOWLEDGE_DDL)
+                        db.execute(KNOWLEDGE_SETTINGS_DDL)
+                        db.execute(KNOWLEDGE_SETTINGS_AUDIT_DDL)
+                        if seed_demo:
+                            db.execute('''INSERT INTO knowledge_settings(id,include_sample_policies) VALUES (1,true)
+                                ON CONFLICT(id) DO NOTHING''')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')

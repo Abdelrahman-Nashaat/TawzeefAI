@@ -132,7 +132,9 @@
           <label>Job ID <input id="knowledge-pdf-job" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
           <button type="button" id="knowledge-pdf-preview-button">Preview PDF</button><div id="knowledge-pdf-preview"></div><button id="knowledge-pdf-import" disabled>Import reviewed PDF</button>
         </form>
-        <div id="knowledge-management" hidden><button id="knowledge-list" type="button">Manage documents</button><div id="knowledge-documents"></div></div>
+        <div id="knowledge-management" hidden><button id="knowledge-list" type="button">Manage documents</button><div id="knowledge-documents"></div>
+          <label id="sample-policy-setting" hidden><input id="include-sample-policies" type="checkbox"> Include fictional sample policies and hiring patterns in knowledge search</label>
+        </div>
       </section>
       <section id="submission-notices-panel" hidden><h2>New application notices</h2><button id="load-submissions">View notices</button><div id="submission-notices"></div><button id="more-submissions" hidden>Load older notices</button></section>
       <section id="withdrawal-notices-panel" hidden><h2>Application withdrawals</h2><button id="load-withdrawals">View withdrawals</button><div id="withdrawal-notices"></div><button id="more-withdrawals" hidden>Load older withdrawals</button></section>
