@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run `47584675119` passed on `32b0aa9` with 1,596 passed and 13 skipped. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run [`47592596074`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074) passed on `541476f` with 1,597 passed, 13 skipped, Ruff, and Docker hardening smoke. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -68,14 +68,18 @@ smoke; one OpenTelemetry deprecation warning remains. This does not verify live
 Groq output, answer correctness, or PostgreSQL feature parity.
 
 **Text-document page and section metadata (6 December 2026):** SQLite text
-ingestion now accepts the PostgreSQL endpoint's optional `page` and `section`
-fields, validates the section label, and retains both values through indexed
-passages, citations, and section filtering. Eleven focused document and
-collection tests passed, Ruff passed, and the API contract inventory now
-matches 72/74 shared request contracts. The two remaining request-body
-differences are application decisions and rubric evidence. This slice has not
-yet been included in a full GitHub CI run and does not establish database or
-workflow parity.
+ingestion accepts the PostgreSQL endpoint's optional `page` and `section`
+fields, validates and retains them through indexed passages, citations, and
+section filtering. Extracted DOCX headings are checked against their passage
+text (including headings with line breaks); user-supplied text-document labels
+are separately marked as labels and need not appear in the body. Ten focused
+DOCX and collection tests passed, Ruff passed, and the API contract inventory
+matches 72/74 shared request contracts. Full CI run
+[`47592596074`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074)
+passed on `541476f`: 1,597 passed, 13 skipped, Ruff, and Docker hardening
+smoke, with one OpenTelemetry deprecation warning. The two remaining
+request-body differences are application decisions and rubric evidence. This
+does not establish database or workflow parity.
 
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing

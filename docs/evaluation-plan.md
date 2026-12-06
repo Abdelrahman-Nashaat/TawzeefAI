@@ -10,16 +10,14 @@ OpenAPI comparison now finds 72 matching contracts among 74 shared routes;
 only decision and rubric-evidence request bodies differ. The regular bilingual
 search UI remains extractive unless the user explicitly selects Groq
 generation. The status endpoint reveals only whether local Groq configuration
-is present, not the key. The focused collection and document suites passed 11
+is present, not the key. The focused DOCX and collection suites passed 10
 tests, Ruff passed, and the structural API inventory matches the request
-contract. Full
-GitHub CI run
-[47584675119](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47584675119)
-passed on `32b0aa9`: 1,596 passed, 13 skipped, Ruff and Docker hardening smoke
-passed, with one OpenTelemetry deprecation warning. This confirms automated
-behavior for that earlier commit. The new metadata slice has focused coverage
-but is not yet included in a full CI run. Neither result establishes semantic
-parity, live provider quality, or production readiness.
+contract. Full GitHub CI run
+[47592596074](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074)
+passed on `541476f`: 1,597 passed, 13 skipped, Ruff, and Docker hardening
+smoke, with one OpenTelemetry deprecation warning. This confirms automated
+behavior for that commit. It does not establish semantic parity, live provider
+quality, or production readiness.
 
 The collection-filter implementation was checked with the knowledge collection,
 knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
