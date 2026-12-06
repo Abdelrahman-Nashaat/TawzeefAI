@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47643518714`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47643518714) passed on `7509ccb` with 1,609 passed, 13 skipped, Ruff, CodeQL, Analyze, GitGuardian, and Docker hardening smoke. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47648288592`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47648288592) passed on `6d85195` with 1,609 passed, 13 skipped, Ruff, CodeQL, Analyze, GitGuardian, and Docker hardening smoke; the backend suite took 719.32 seconds and reported two warnings. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -43,9 +43,13 @@ opt-in automatic provisional-screening worker behind
 `TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1`. It uses bounded, leased claims, retries,
 HR-mask gating, stale-input rechecks, a separate system-worker result record,
 and does not advance or reject candidates. Saving a reviewed mask requeues the
-latest pending item. This is implementation evidence only: focused PostgreSQL
-runtime coverage and CI have not yet verified this change, so treat the worker
-as unverified and keep it disabled by default. PostgreSQL-primary migration,
+latest pending item. A local end-to-end smoke against a disposable pgvector
+database verified the unreviewed-to-manual gate, HR mask-save requeue, current
+worker result, heartbeat, HR-only queue access, and unchanged application
+status. CI [`47648288592`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47648288592)
+passed with 1,609 tests passed and 13 skipped, but the suite does not yet
+contain a dedicated opt-in worker regression case; keep the feature opt-in.
+PostgreSQL-primary migration,
 human review gates, fairness evidence, and production readiness remain open.
 
 **PostgreSQL scheduling and screening-queue update (6 December 2026):** the

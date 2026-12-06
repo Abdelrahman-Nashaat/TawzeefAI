@@ -767,7 +767,10 @@ résumé mask review. Worker scores are stored separately from HR snapshots and
 remain provisional; source, job, assignment, mask, latest-snapshot, and lease
 checks are repeated before saving. Unset the variable to disable the worker.
 See [automatic provisional screening](automatic-provisional-screening.md) for
-lease, retry, size, and failure behavior.
+lease, retry, size, and failure behavior. A focused local smoke verified the
+mask gate, requeue, score visibility, heartbeat, and HR-only queue. CI run
+`47648288592` passed; the suite does not yet include a dedicated worker-path
+regression.
 HR can refresh a submitted or advanced application with
 `POST /api/applications/{id}/provisional-screening` and the current
 `expected_snapshot_id`. Refresh requires a reviewed mask, appends an
