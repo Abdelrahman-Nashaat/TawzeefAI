@@ -755,7 +755,9 @@ async function showRubric(application, container) {
       : translate("Pending excerpts are not saved until the evidence bundle is committed.");
     bundleSave.disabled = pendingEvidence.length === 0;
   }
-  const bundleSave = button("Save selected evidence bundle", async () => {
+  const bundleSave = element("button", "Save selected evidence bundle");
+  bundleSave.type = "button";
+  bundleSave.addEventListener("click", () => action(bundleSave, async () => {
     ensureCurrent(generation);
     if (!pendingEvidence.length || pendingEvidence.length > 30) {
       throw new Error("Select between 1 and 30 reviewed excerpts.");
@@ -778,7 +780,7 @@ async function showRubric(application, container) {
     for (const field of fields) field.pendingForCriterion.length = 0;
     renderPendingEvidence();
     bundleStatus.textContent = translate("Evidence bundle saved; no judgment or score was changed.");
-  });
+  }).finally(() => { bundleSave.disabled = pendingEvidence.length === 0; }));
   bundleSave.disabled = true;
   form.append(bundleStatus, bundleList, bundleSave);
   if (!fields.length) form.append(element("p", "No criteria are configured for this job. Add job requirements before applicants are submitted."));
