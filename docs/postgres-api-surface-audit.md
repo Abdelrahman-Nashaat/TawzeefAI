@@ -30,7 +30,7 @@ The OpenAPI comparison structurally matches all 101 overlapping operations,
 with zero parameter, request-body, or response-schema differences. This is a
 local source inventory and does not establish runtime parity. The new generic
 document-upload route passed eight focused PostgreSQL integration tests locally
-on 7 December; full CI for its test commit is pending.
+on 7 December; full CI for the route and suite also passed.
 The PostgreSQL demo now also implements the SQLite-compatible
 `GET /api/knowledge/hybrid-status` route. It reports only whether the
 PostgreSQL hybrid and Groq features are configured, never their credentials.
@@ -40,10 +40,13 @@ quality, latency, and memory evaluation. This is route/configuration evidence,
 not a provider health check or feature-parity result. CI run
 [`47705982867`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47705982867)
 passed on `89ee646` with 1,622 passed, 13 skipped, one warning, Ruff, and the
-Docker hardening smoke. A later CI run for the upload integration tests is
-[`47708780907`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47708780907)
-on `56d5d13`; it was still in progress at this update. Neither run measures
-PostgreSQL ranking quality, latency, or full semantic parity.
+Docker hardening smoke. The first CI run on `56d5d13` was cancelled when a newer
+commit superseded it. Replacement run
+[`47709806312`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47709806312)
+passed on `55c53dd` with 1,624 passed, 13 skipped, and one OpenTelemetry
+deprecation warning in 755.24 seconds; Ruff and Docker hardening smoke passed.
+Neither run measures PostgreSQL ranking quality, latency, or full semantic
+parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
