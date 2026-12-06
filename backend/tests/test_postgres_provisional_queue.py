@@ -83,7 +83,7 @@ def test_postgres_provisional_queue_is_hr_only_bounded_and_audited(mode):  # noq
             assert json.loads(score)['score'] == item['score']
 
 
-def test_postgres_provisional_refresh_and_history_are_snapshot_bound(mode):  # noqa: F811
+def test_postgres_provisional_unreviewed_refresh_and_history_are_snapshot_bound(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
         job = 'job-backend-python'
         login(candidate, 'candidate')
