@@ -75,6 +75,56 @@ def test_status_mode_rejects_model_and_knowledge_options(mode):  # noqa: F811
         assert candidate.post(path, json=payload | {'application_id': True}).status_code == 422
 
 
+def test_primary_conversation_routes_reuse_postgres_knowledge_and_status_turns(mode):  # noqa: F811
+    with (TestClient(create_app(seed_demo=True)) as candidate,
+          TestClient(create_app(seed_demo=True)) as other,
+          TestClient(create_app(seed_demo=True)) as hr):
+        login(candidate, 'candidate')
+        login(other, 'candidate2')
+        login(hr, 'hr')
+
+        created = candidate.post('/api/conversations', json={'title': '  My questions  '})
+        assert created.status_code == 201, created.text
+        conversation = created.json()
+        assert conversation['title'] == 'My questions'
+        conversation_id = conversation['id']
+        assert candidate.get('/api/conversations').json() == [conversation]
+
+        document = hr.post('/api/knowledge/documents/text', json={
+            'title': 'Candidate handbook', 'text': 'Synthetic annual leave requires prior approval.',
+            'audience': 'public', 'collection': 'handbook',
+        })
+        assert document.status_code == 201, document.text
+        answer = candidate.post(f'/api/conversations/{conversation_id}/messages', json={
+            'question': 'annual leave', 'mode': 'policy',
+        })
+        assert answer.status_code == 201, answer.text
+        assert answer.json()['mode'] == 'extractive'
+        assert answer.json()['sources'][0]['title'] == 'Candidate handbook'
+
+        job = candidate.get('/api/jobs').json()[0]['id']
+        application = candidate.post('/api/applications',
+            params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes()).json()['id']
+        status = candidate.post(f'/api/conversations/{conversation_id}/messages', json={
+            'question': 'Where is my application?', 'mode': 'application_status',
+            'application_id': application,
+        })
+        assert status.status_code == 201, status.text
+        assert status.json()['mode'] == 'application_status'
+        assert status.json()['stage'] == 'applied'
+        assert status.json()['sources'] == []
+        assert 'Synthetic candidate built Python services' not in status.text
+
+        history = candidate.get(f'/api/conversations/{conversation_id}')
+        assert history.status_code == 200, history.text
+        assert [item['mode'] for item in history.json()['messages']] == ['extractive', 'application_status']
+        assert other.get(f'/api/conversations/{conversation_id}').status_code == 404
+        assert other.post(f'/api/conversations/{conversation_id}/messages', json={
+            'question': 'annual leave',
+        }).status_code == 404
+        assert candidate.post('/api/conversations', json={'title': '   '}).status_code == 422
+
+
 def test_status_turn_exposes_candidate_slots_then_scheduled_interview(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
         login(candidate, 'candidate')
