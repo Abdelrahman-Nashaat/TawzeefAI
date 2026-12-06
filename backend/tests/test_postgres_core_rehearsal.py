@@ -430,11 +430,12 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
     try:
         with sqlite3.connect(source) as db:
             application_id = db.execute('SELECT id FROM applications LIMIT 1').fetchone()[0]
+            db.execute("UPDATE applications SET status='advanced' WHERE id=?", (application_id,))
             candidate_id = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
             hr_id = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
             interview_id = db.execute('''INSERT INTO interviews
-                (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,created_by)
-                VALUES (?,?,? ,?,? ,?,?)''',
+                (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,status,created_by)
+                VALUES (?,?,? ,?,? ,?,'cancelled',?)''',
                 (application_id, candidate_id, '2099-01-01T09:00:00Z', '2099-01-01T10:00:00Z',
                  'Synthetic interviewer', 'synthetic interviewer', hr_id)).lastrowid
             slot_id = db.execute('''INSERT INTO interview_slots
@@ -464,7 +465,11 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
             applications = client.get('/api/applications')
             assert applications.status_code == 200
             assert len(applications.json()) == 1
-            assert applications.json()[0]['status'] == 'submitted'
+            assert applications.json()[0]['status'] == 'advanced'
+            interviews = client.get('/api/interviews')
+            assert interviews.status_code == 200
+            assert len(interviews.json()) == 1
+            assert interviews.json()[0]['status'] == 'cancelled'
 
             client.post('/api/auth/logout')
             login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
@@ -473,6 +478,25 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
             assert hr_applications.status_code == 200
             assert len(hr_applications.json()) == 1
             assert hr_applications.json()[0]['filename'] == 'fictional.docx'
+            created_slot = client.post('/api/slots', json={
+                'start_at': '2100-01-01T09:00:00Z',
+                'end_at': '2100-01-01T09:30:00Z',
+                'interviewer': 'Synthetic interviewer',
+            })
+            assert created_slot.status_code == 201
+            slot_id = created_slot.json()['id']
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            booked = client.post(f'/api/slots/{slot_id}/book', json={
+                'application_id': application_id,
+            })
+            assert booked.status_code == 201
+            interviews = client.get('/api/interviews')
+            assert interviews.status_code == 200
+            assert {item['status'] for item in interviews.json()} == {'cancelled', 'scheduled'}
         version = connection.execute(sql.SQL('SELECT version FROM {}.metadata').format(
             sql.Identifier(app_schema))).fetchone()[0]
         assert version == 2

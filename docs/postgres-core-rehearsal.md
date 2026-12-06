@@ -25,7 +25,7 @@ checkpoint tuples are compared through the saver API. The PostgreSQL saver migra
 schema; if checkpoint migration fails after the relational copy, the entire
 new schema is dropped. A synthetic LangGraph checkpoint and pending-write
 fixture has been migrated against disposable PostgreSQL and compared through
-both saver APIs. The complete rehearsal integration module passes 12 tests
+both saver APIs. The complete rehearsal integration module passes 13 tests
 against randomized temporary schemas. This does not establish graph runtime
 parity or production migration readiness.
 
@@ -86,9 +86,14 @@ this only with a synthetic SQLite source and a disposable PostgreSQL database;
 the source may contain passwords, résumé text, evidence excerpts, and employee
 conversation content. For booked interviews, this mode maps SQLite's
 `interview_slots.interview_id` relation to the PostgreSQL app's nullable
-`interviews.slot_id` relation. This is a compatibility step for the demo schema;
-it does not switch the main SQLite app, establish full runtime parity, or make
-the PostgreSQL app suitable for real recruitment data or production.
+`interviews.slot_id` relation, converts interview and slot timestamps to
+`timestamptz`, converts the SQLite slot withdrawal flag to a PostgreSQL boolean,
+and adds the scheduling defaults expected by the application. A disposable
+end-to-end regression starts the migrated app, reads the candidate's interview,
+creates a slot as HR, and books it as that candidate. These are explicit
+compatibility steps for this demo schema; they do not switch the main SQLite
+app, establish full runtime parity, or make the PostgreSQL app suitable for
+real recruitment data or production.
 
 Set `TAWZEEF_POSTGRES_REHEARSAL_DSN` privately to a disposable PostgreSQL
 database, choose a new `tawzeef_exp_` schema, and include the complete lifecycle

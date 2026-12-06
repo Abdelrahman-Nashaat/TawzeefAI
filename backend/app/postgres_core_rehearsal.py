@@ -1460,6 +1460,38 @@ def rehearse(source, connection, schema, *, include_lifecycle=False, application
                 )
                 connection.execute("""UPDATE interviews AS i SET slot_id = s.id
                     FROM interview_slots AS s WHERE s.interview_id = i.id""")
+                connection.execute(
+                    "ALTER TABLE interview_slots DROP CONSTRAINT interview_slots_withdrawn_check"
+                )
+                connection.execute("ALTER TABLE interview_slots ALTER COLUMN withdrawn TYPE boolean USING withdrawn <> 0")
+                connection.execute("ALTER TABLE interview_slots ALTER COLUMN withdrawn SET DEFAULT false")
+                connection.execute("""ALTER TABLE audit_events ALTER COLUMN created_at SET DEFAULT
+                    to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')""")
+                for table in ("interviews", "interview_slots"):
+                    for column in ("start_at", "end_at", "created_at"):
+                        connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN {} TYPE timestamptz USING {}::timestamptz").format(
+                            sql.Identifier(table), sql.Identifier(column), sql.Identifier(column)
+                        ))
+                    connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN created_at SET DEFAULT now()").format(
+                        sql.Identifier(table)
+                    ))
+                for table, column in (
+                    ("slot_audit_events", "created_at"),
+                    ("candidate_interview_bookings", "created_at"),
+                    ("candidate_interview_booking_reads", "read_at"),
+                    ("candidate_interview_cancellations", "created_at"),
+                    ("candidate_interview_cancellation_reads", "read_at"),
+                    ("hr_interview_cancellations", "created_at"),
+                    ("hr_interview_cancellations", "read_at"),
+                    ("interview_completions", "recorded_at"),
+                ):
+                    connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN {} TYPE timestamptz USING {}::timestamptz").format(
+                        sql.Identifier(table), sql.Identifier(column), sql.Identifier(column)
+                    ))
+                    if column != "read_at":
+                        connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN {} SET DEFAULT now()").format(
+                            sql.Identifier(table), sql.Identifier(column)
+                        ))
             for table in _IDENTITY_TABLES:
                 if table not in tables:
                     continue
