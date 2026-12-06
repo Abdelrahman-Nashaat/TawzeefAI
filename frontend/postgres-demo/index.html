@@ -132,6 +132,15 @@
           <label>Job ID <input id="knowledge-pdf-job" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
           <button type="button" id="knowledge-pdf-preview-button">Preview PDF</button><div id="knowledge-pdf-preview"></div><button id="knowledge-pdf-import" disabled>Import reviewed PDF</button>
         </form>
+        <form id="knowledge-docx" hidden><h3>Import synthetic DOCX</h3>
+          <p>DOCX imports preserve document heading sections. They do not have reliable physical page numbers.</p>
+          <label>DOCX <input id="knowledge-docx-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label>
+          <label>Title <input id="knowledge-docx-title" maxlength="200" required></label>
+          <label>Audience <select id="knowledge-docx-audience"><option value="public">Public</option><option value="staff">Staff</option><option value="hr">HR</option></select></label>
+          <label>Collection <select id="knowledge-docx-collection"><option value="handbook">Handbook</option><option value="job_description">Job descriptions</option><option value="past_hire_patterns">Past hire patterns (HR only)</option></select></label>
+          <label>Job ID <input id="knowledge-docx-job" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+          <button>Import DOCX</button>
+        </form>
         <div id="knowledge-management" hidden><button id="knowledge-list" type="button">Manage documents</button><div id="knowledge-documents"></div>
           <label id="sample-policy-setting" hidden><input id="include-sample-policies" type="checkbox"> Include fictional sample policies and hiring patterns in knowledge search</label>
         </div>

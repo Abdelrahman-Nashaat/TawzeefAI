@@ -807,22 +807,23 @@ app.
 
 ## Knowledge metadata filters
 
-HR can preview and import a synthetic text-based PDF in the PostgreSQL demo.
-The preview displays extracted lines for selecting section headings; a section
-continues across physical pages until the next selected heading. The import
-re-extracts the same PDF and requires a matching preview fingerprint. Stored
-segments retain physical page, selected section and the SHA-256 of the original
-PDF bytes. The PDF itself is not retained. Segments are managed individually;
-duplicate imports are possible. Empty pages create no segment. OCR is not
-available in this path; mixed text and image-only pages are rejected. Extracted
-text may still omit visual content on pages with a text layer, so review it
-against the source. Uploads are limited to 5 MiB, 100 pages, 200,000 extracted
-characters, 5,000 preview lines and 100 resulting segments. The existing
-500-active-segment capacity applies atomically to each import.
-At most two PDF previews and imports per application process can buffer or
-extract at once; additional requests receive HTTP 503 and can be retried.
-If the worker executor cannot start a task, PDF processing is disabled in that
-process until the server is restarted; requests receive HTTP 503.
+HR can import a synthetic PDF or DOCX through `POST /api/knowledge/documents`.
+Uploads are capped at 5 MiB and 100 text segments, with a 500-active-segment
+capacity enforced atomically. DOCX imports preserve Word heading sections, but
+do not claim physical page numbers. PDFs retain physical page numbers; optional
+OCR is available only when enabled and configured on the server. PDF heading
+selection is tied to a preview fingerprint, and literal Markdown headings can
+be marked explicitly. The original file is not retained; filename and source
+SHA-256 are stored with each segment, and each created segment receives an
+audit event. Failed or blank extraction is rejected. Review extracted content
+against the source because OCR and text extraction can omit or misread content.
+
+The separate `POST /api/knowledge/documents/pdf` flow remains available for
+reviewed text-based PDFs and does not use OCR. Its preview and import workers
+allow at most two concurrent PDF jobs per application process; busy requests
+receive HTTP 503. The browser content manager exposes the reviewed PDF flow and
+DOCX import. These import paths are experimental, synthetic-data features and
+do not establish full SQLite parity or answer quality.
 
 HR can optionally record a job ID and section for each synthetic text document.
 Users can filter extractive, experimental hybrid, and saved-conversation searches

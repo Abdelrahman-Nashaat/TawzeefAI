@@ -23,11 +23,13 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 123 SQLite operations and 153 PostgreSQL-demo
-operations. One hundred operation pairs have the same method and path; 23
-SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
-The OpenAPI comparison structurally matches all 100 overlapping operations,
-with zero parameter, request-body, or response-schema differences.
+The latest local source returns 123 SQLite operations and 154 PostgreSQL-demo
+operations. One hundred and one operation pairs have the same method and path;
+22 SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
+The OpenAPI comparison structurally matches all 101 overlapping operations,
+with zero parameter, request-body, or response-schema differences. This is a
+local source inventory; the new document-upload behavior has not yet run through
+PostgreSQL integration tests or CI.
 The PostgreSQL demo now also implements the SQLite-compatible
 `GET /api/knowledge/hybrid-status` route. It reports only whether the
 PostgreSQL hybrid and Groq features are configured, never their credentials.

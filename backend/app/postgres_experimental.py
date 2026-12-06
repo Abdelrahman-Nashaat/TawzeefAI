@@ -437,6 +437,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS filename text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS ocr_pages text')
                         collection_check = db.execute('''SELECT pg_get_constraintdef(oid) AS definition
                             FROM pg_constraint WHERE conrelid='knowledge_documents'::regclass
                             AND conname='knowledge_documents_collection_check' ''').fetchone()

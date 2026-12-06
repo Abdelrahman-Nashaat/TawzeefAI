@@ -2028,6 +2028,7 @@ async function openWorkspace(account) {
   $("hr-jobs").hidden = !canManageContent;
   $("knowledge-add").hidden = !canManageContent;
   $("knowledge-pdf").hidden = !canManageContent;
+  $("knowledge-docx").hidden = !canManageContent;
   $("knowledge-management").hidden = !canManageContent;
   $("sample-policy-setting").hidden = user.role !== "hr";
   if (user.role === "hr") {
@@ -2035,7 +2036,7 @@ async function openWorkspace(account) {
     $("include-sample-policies").checked = setting.include_sample_policies;
   }
   if (user.role !== "hr") {
-    for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection")]) {
+    for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection"), $("knowledge-docx-collection")]) {
       for (const option of select.options) if (option.value === "past_hire_patterns") option.disabled = true;
     }
   }
@@ -2235,6 +2236,19 @@ $("knowledge-add").addEventListener("submit", (event) => {
       audience: $("knowledge-audience").value, collection: $("knowledge-collection").value, page: page ? Number(page) : null,
       job_id: $("knowledge-job-id").value.trim() || null, section: $("knowledge-section").value.trim() || null}));
     ensureCurrent(generation); $("knowledge-add").reset(); message('Synthetic document added.');
+  });
+});
+$("knowledge-docx").addEventListener("submit", event => {
+  event.preventDefault();
+  action(event.submitter, async () => {
+    const generation = sessionGeneration, file = $("knowledge-docx-file").files[0];
+    if (!file) throw new Error('Select a DOCX file first.');
+    const params = new URLSearchParams({filename: file.name, title: $("knowledge-docx-title").value,
+      audience: $("knowledge-docx-audience").value, collection: $("knowledge-docx-collection").value});
+    if ($("knowledge-docx-job").value.trim()) params.set('job_id', $("knowledge-docx-job").value.trim());
+    const result = await api(`/api/knowledge/documents?${params}`, {method: 'POST', body: file});
+    ensureCurrent(generation); $("knowledge-docx").reset();
+    message(`Imported ${result.segments} DOCX text segments.`);
   });
 });
 $("knowledge-pdf-file").addEventListener('change', () => {

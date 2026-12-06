@@ -163,7 +163,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         "Bilingual interface: Candidate and HR controls, application stages, feedback ranges, safety notices, and interview dates switch between English and Arabic. PostgreSQL HR/candidate pages and the primary SQLite HR overview were checked in both directions; the candidate application-status conversation, selected application, current stage, and application-card status were also verified in a live isolated PostgreSQL browser run. User-provided titles and names stay verbatim.",
         "Bias mitigation brief: The name-associated gender risk, reviewed-mask control, four-pair synthetic counterfactual result, and limits of that evidence are documented.",
         "Dataset due diligence: The suggested public sources are identified and their host metadata reviewed; unlicensed or privacy-sensitive résumé collections remain excluded in favor of synthetic fixtures.",
-        "PostgreSQL experiment: Separate synthetic app with HR-reviewed résumé masks, opt-in pgvector retrieval and OCR, exact-span field reviews, atomic reviewed evidence bundles, criterion-level weighted rubric judgments, two audited per-job human-review queues, filtered recruitment and rubric audit timelines, and bounded exact normalized CV duplicate review. Duplicate responses omit résumé text and do not claim fraud detection. Queue summaries omit résumé text; rubric audit metadata covers criteria, evidence, assessments, candidate feedback publication/withdrawal, and threshold changes. The shared rubric UI supports source-bound candidate feedback publication and uncertainty-aware, job-wide assessment comparison. Candidate details stay redacted and access-controlled. An optional local screening worker now uses reviewed-mask gating, fenced leases, bounded retries, stale-input checks, and separate system-worker results; it does not advance or reject candidates. A dedicated regression passed locally against disposable PostgreSQL and in CI: it checks the mask gate, HR requeue, worker attribution, unchanged application status, and superseding a result when the job changes during screening. HR can add project or education criteria before applications arrive; candidate evidence details are opt-in. A 58-table synthetic rehearsal now also starts the experimental PostgreSQL app and verifies a migrated interview read, attempt history, HR slot creation, candidate booking and cancellation, offer presentation and acceptance, and HR hire recording. The app remains smaller than SQLite.",
+        "PostgreSQL experiment: Separate synthetic app with HR-reviewed résumé masks, opt-in pgvector retrieval and OCR, exact-span field reviews, atomic reviewed evidence bundles, criterion-level weighted rubric judgments, two audited per-job human-review queues, filtered recruitment and rubric audit timelines, and bounded exact normalized CV duplicate review. Duplicate responses omit résumé text and do not claim fraud detection. Queue summaries omit résumé text; rubric audit metadata covers criteria, evidence, assessments, candidate feedback publication/withdrawal, and threshold changes. The shared rubric UI supports source-bound candidate feedback publication and uncertainty-aware, job-wide assessment comparison. Candidate details stay redacted and access-controlled. An optional local screening worker now uses reviewed-mask gating, fenced leases, bounded retries, stale-input checks, and separate system-worker results; it does not advance or reject candidates. A dedicated regression passed locally against disposable PostgreSQL and in CI: it checks the mask gate, HR requeue, worker attribution, unchanged application status, and superseding a result when the job changes during screening. HR can add project or education criteria before applications arrive; candidate evidence details are opt-in. A 58-table synthetic rehearsal now also starts the experimental PostgreSQL app and verifies a migrated interview read, attempt history, HR slot creation, candidate booking and cancellation, offer presentation and acceptance, and HR hire recording. Bounded PDF/DOCX knowledge imports now retain section/page metadata, file hashes, and audit records; integration coverage is pending. The app remains smaller than SQLite.",
         "Decision review binding: The PostgreSQL HR browser flow previews the current masked résumé and job requirements before advancement or rejection. When submitted, its short-lived one-time reference binds the HR actor and session to the source, job, mask revision, and application status; stale or replayed references are rejected.",
         "Rubric-supported advancement: The primary SQLite decision API now accepts an audit event from the latest human assessment. It rechecks the résumé evidence, criteria, and full job fingerprint; old, tampered, or stale reviews cannot authorize advancement.",
         "Reviewed-mask gate: Screening, matching, rubric evidence, and model-proposed evidence are blocked until HR saves a current reviewed mask. Source or mask changes stale prior review and derived approvals; stale updates return a conflict.",
@@ -174,8 +174,6 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
                            ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 1),
                            ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
                        ])))
-    story.append(para("Verification snapshot", styles["section"]))
-
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
         ("GitHub CI and security", "Full CI run 47700347823 passed on b335dca: 1,622 passed, 13 skipped, and two warnings in 732.29 seconds. Ruff, all three CodeQL languages, and Docker hardening smoke passed. The CodeQL test-harness finding was removed by replacing dynamic VM execution with a static module import; CodeQL reported no new alerts, and GitGuardian detected no secrets.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
@@ -188,21 +186,26 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
         ("Container and observability", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable. Optional OpenTelemetry traces and request metrics are wired for both database modes; a local OTLP receiver accepted exports, with synthetic URL identifiers absent.", "Telemetry is disabled by default. No team collector or dashboard has been configured; request bodies, query strings, headers, and exception messages are omitted."),
         ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Candidate application-status conversations, selected-application labels, current-stage answers, and application-card status were checked live in both directions using a fresh disposable PostgreSQL schema. Unrecognized résumé text stayed verbatim.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
-        ("PostgreSQL migration and workflow parity", "The 58-table migration rehearsal passed an interview-to-hire journey. OpenAPI: 100 shared routes (123 SQLite; 153 PostgreSQL). Hybrid status is configuration-only. Optional local cross-encoder reranking of up to 20 PostgreSQL candidates is implemented but lacks a dedicated quality, latency, or memory evaluation. Full CI run 47700347823 passed on b335dca with the implementation included.", "Route schemas and one end-to-end journey do not prove behavior across the app. SQLite remains primary; full workflow parity, app-level live provider recovery, and production cutover remain open."),
+        ("PostgreSQL migration and workflow parity", "The 58-table rehearsal passed a synthetic interview-to-hire journey. Latest local OpenAPI inventory: 101 shared routes (123 SQLite; 154 PostgreSQL). Bounded PDF/DOCX imports now include source hashes and audit records; this change has compile and route-inventory checks, but no PostgreSQL integration run yet.", "SQLite remains primary; route matching and one journey do not prove full parity or production cutover. Reranker quality, latency, and memory remain unevaluated."),
     ]
     table_data = []
     for i, row in enumerate(rows):
         styles_key = "table_header" if i == 0 else "small"
         table_data.append([para(cell, styles[styles_key]) for cell in row])
-    verification = Table(table_data, colWidths=[1.20 * inch, 3.55 * inch, 2.59 * inch],
-                         repeatRows=1, hAlign="LEFT")
-    verification.setStyle(TableStyle([
+    col_widths = [1.20 * inch, 3.55 * inch, 2.59 * inch]
+    verification = Table(table_data[:-1], colWidths=col_widths, repeatRows=1, hAlign="LEFT")
+    verification_tail = Table([table_data[0], table_data[-1]], colWidths=col_widths,
+                              repeatRows=1, splitByRow=0, hAlign="LEFT")
+    verification_style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY), ("BACKGROUND", (0, 1), (-1, -1), WHITE),
         ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 0.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.2),
-    ]))
-    story.extend([verification, Spacer(1, 3), KeepTogether([
+    ])
+    verification.setStyle(verification_style)
+    verification_tail.setStyle(verification_style)
+    story.extend([para("Verification snapshot", styles["section"]), verification, verification_tail,
+        Spacer(1, 3), KeepTogether([
         para("NEXT MILESTONES", styles["eyebrow"]),
         para("What remains", styles["title"]),
         para("Close the evidence gaps with independent review and controlled end-to-end checks before presenting the system as a validated hiring product.", styles["subtitle"]),
@@ -230,16 +233,6 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         cards.append(KeepTogether([content, Spacer(1, 5)]))
     story.extend(cards)
 
-    final = Table([[para("<b>PROJECT STATUS</b><br/>Active development. Automated checks and role smoke results use synthetic data and draft labels. Independent hiring quality, fairness, human timing, inbox receipt, and production readiness remain open.", styles["callout"])]],
-                  colWidths=[7.34 * inch])
-    final.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), PALE), ("BOX", (0, 0), (-1, -1), 0.6, LINE),
-        ("LINEBEFORE", (0, 0), (0, -1), 3, TEAL), ("LEFTPADDING", (0, 0), (-1, -1), 11),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-    ]))
-    story.append(Spacer(1, 3))
-    story.append(final)
     doc.build(story)
 
 
