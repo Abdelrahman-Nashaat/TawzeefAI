@@ -27,13 +27,24 @@ closes the delivery; a verified non-send marks it rejected and requires a
 revised, re-reviewed draft before another attempt. The combined PostgreSQL
 confirmation, investigation, revision, and cancellation-email suites passed
 28 tests, and five browser-control regressions passed. The static inventory is
-now 121 SQLite operations, 152 PostgreSQL operations, and 98 structurally
-matching shared contracts. No live email was sent; this does not establish
-provider receipt or human verification quality.
+now 123 SQLite operations, 152 PostgreSQL operations, and 99 structurally
+matching shared contracts. This does not establish provider receipt or human
+verification quality. An earlier synthetic
+confirmation message was accepted by Gmail; inbox receipt remains unverified,
+and no candidate or teammate email was sent.
+
+The primary SQLite confirmation-email outbox now also records each generation
+in a durable attempt table and exposes HR-only attempt history and resolution.
+Send and resolution share a cross-process OS lock. Resolution requires an
+explicit HR attestation after checking Gmail, records the resolver in the audit
+log, and blocks another send in the same generation. A verified non-send moves
+the delivery to rejected, where retry requires the existing reprepare and fresh
+review flow. The focused SQLite outbox regression suite is being rerun for this
+change; live Gmail recovery has not been verified.
 
 The latest completed full GitHub CI run
-[47681761390](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47681761390)
-passed on `a05e83b`: 1,616 passed, 13 skipped, and two warnings in 714.07
+[47685703872](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47685703872)
+passed on `9f38706`: 1,619 passed, 13 skipped, and two warnings in 595.77
 seconds; Ruff, CodeQL, and the Docker hardening smoke passed. The warnings are
 an OpenTelemetry logging deprecation and a Pydantic alias warning. This confirms
 automated behavior for that commit. It does not establish semantic parity, live

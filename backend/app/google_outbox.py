@@ -10,10 +10,12 @@ cancellation. Google Calendar and Gmail delivery are distinct from local booking
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -30,6 +32,41 @@ HR = Annotated[User, Depends(require_roles('hr'))]
 _EMAIL = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$')
 _BINDING = re.compile(r'^[a-f0-9]{64}$')
 _ETAG = re.compile(r'^"[^"\r\n]{1,256}"$')
+
+
+@contextmanager
+def _delivery_lock(path: str | Path):
+    """Serialize confirmation sends and external-outcome resolution across processes."""
+    handle = None
+    try:
+        canonical = Path(path).resolve()
+        handle = open(f'{canonical}.google-deliveries.lock', 'a+b')  # noqa: SIM115 - closed in finally.
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b'0')
+            handle.flush()
+        handle.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if handle is not None:
+            handle.close()
+        raise HTTPException(status_code=409, detail='Another Google delivery operation is in progress') from exc
+    try:
+        yield
+    finally:
+        try:
+            handle.seek(0)
+            if os.name == 'nt':
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
 
 
 def initialize_google_outbox(path: str | Path) -> None:
@@ -54,6 +91,18 @@ def initialize_google_outbox(path: str | Path) -> None:
                 OR (kind='calendar' AND recipient IS NULL AND event_id IS NOT NULL))
         );
         CREATE INDEX IF NOT EXISTS google_deliveries_interview ON google_deliveries(interview_id, state);
+        CREATE TABLE IF NOT EXISTS google_email_attempts (
+            id INTEGER PRIMARY KEY,
+            delivery_id INTEGER NOT NULL REFERENCES google_deliveries(id),
+            generation INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('sending','confirmed','rejected','uncertain','verified_sent','verified_not_sent')),
+            provider_id TEXT,
+            created_by INTEGER NOT NULL REFERENCES users(id),
+            resolved_by INTEGER REFERENCES users(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            UNIQUE(delivery_id,generation)
+        );
         CREATE TABLE IF NOT EXISTS google_calendar_removals (
             delivery_id INTEGER PRIMARY KEY REFERENCES google_deliveries(id),
             state TEXT NOT NULL CHECK(state IN ('removing','removed','rejected','uncertain')),
@@ -87,6 +136,12 @@ def initialize_google_outbox(path: str | Path) -> None:
             db.execute('ALTER TABLE google_deliveries ADD COLUMN retry_generation INTEGER NOT NULL DEFAULT 0 CHECK (retry_generation >= 0)')
         if 'context_changed_during_send' not in columns:
             db.execute('ALTER TABLE google_deliveries ADD COLUMN context_changed_during_send INTEGER NOT NULL DEFAULT 0 CHECK (context_changed_during_send IN (0, 1))')
+        db.execute('''INSERT OR IGNORE INTO google_email_attempts(delivery_id,generation,state,provider_id,created_by)
+            SELECT id,retry_generation,
+                CASE WHEN state='confirmed' THEN 'confirmed' WHEN state='rejected' THEN 'rejected'
+                     WHEN state='uncertain' THEN 'uncertain' ELSE 'sending' END,
+                provider_id,created_by FROM google_deliveries WHERE kind='email'
+                  AND state IN ('sending','confirmed','rejected','uncertain')''')
         db.execute('''CREATE TABLE IF NOT EXISTS google_context_revisions (
             interview_id INTEGER PRIMARY KEY REFERENCES interviews(id), revision INTEGER NOT NULL DEFAULT 0)''')
         db.execute('''CREATE TABLE IF NOT EXISTS google_delivery_context (
@@ -416,6 +471,10 @@ def list_deliveries(interview_id: int, request: Request, user: HR):
         results = []
         for row in db.execute('SELECT * FROM google_deliveries WHERE interview_id=? ORDER BY id', (interview_id,)):
             item = _public(row)
+            if row['kind'] == 'email':
+                item['attempts'] = [dict(attempt) for attempt in db.execute('''SELECT id,generation,state,
+                    provider_id,created_by,resolved_by,created_at,updated_at FROM google_email_attempts
+                    WHERE delivery_id=? ORDER BY generation''', (row['id'],))]
             removal = db.execute('SELECT state FROM google_calendar_removals WHERE delivery_id=?', (row['id'],)).fetchone()
             item['calendar_removal_state'] = removal['state'] if removal else None
             results.append(item)
@@ -518,6 +577,11 @@ def prepare_delivery(interview_id: int, payload: Prepare, request: Request, user
 
 @router.post('/deliveries/{delivery_id}/send')
 def send_delivery(delivery_id: int, payload: SendConfirm, request: Request, user: HR):
+    with _delivery_lock(request.app.state.database_path):
+        return _send_delivery_locked(delivery_id, payload, request, user)
+
+
+def _send_delivery_locked(delivery_id: int, payload: SendConfirm, request: Request, user: HR):
     dispatcher = getattr(request.app.state, 'google_dispatcher', None)
     preflight = getattr(request.app.state, 'google_preflight', None)
     if not callable(dispatcher) and not callable(preflight):
@@ -573,6 +637,9 @@ def send_delivery(delivery_id: int, payload: SendConfirm, request: Request, user
             raise HTTPException(status_code=503, detail='Google calendar identity is not available')
         db.execute("""UPDATE google_deliveries SET state='sending',calendar_binding=?,
             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?""", (binding, delivery_id))
+        if row['kind'] == 'email':
+            db.execute("""INSERT INTO google_email_attempts(delivery_id,generation,state,created_by)
+                VALUES (?,?,'sending',?)""", (delivery_id, row['retry_generation'], user.id))
         _audit(db, row['application_id'], user.id, row['id'], row['kind'], 'google_delivery_started')
         arguments = {key: row[key] for key in ('kind', 'event_id', 'start_at', 'end_at', 'recipient')}
 
@@ -592,6 +659,11 @@ def send_delivery(delivery_id: int, payload: SendConfirm, request: Request, user
         with connect(path) as db:
             db.execute('BEGIN IMMEDIATE')
             db.execute("UPDATE google_deliveries SET state='rejected', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND state='sending'", (delivery_id,))
+            if row['kind'] == 'email':
+                db.execute("""UPDATE google_email_attempts SET state='rejected',
+                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE delivery_id=? AND generation=? AND state='sending'""",
+                    (delivery_id, row['retry_generation']))
             _audit(db, row['application_id'], user.id, row['id'], row['kind'], 'google_delivery_preflight_rejected')
         raise
 
@@ -630,6 +702,11 @@ def send_delivery(delivery_id: int, payload: SendConfirm, request: Request, user
             context_changed_during_send=MAX(context_changed_during_send,?),
             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND state='sending' ''',
             (state, provider_id, etag, int(context_changed), delivery_id))
+        if row['kind'] == 'email':
+            db.execute('''UPDATE google_email_attempts SET state=?,provider_id=?,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE delivery_id=? AND generation=? AND state='sending' ''',
+                (state, provider_id, delivery_id, row['retry_generation']))
         _audit(db, row['application_id'], user.id, row['id'], row['kind'], 'google_delivery_result')
         if context_changed:
             _audit(db, row['application_id'], user.id, row['id'], row['kind'], 'google_delivery_context_changed_during_send')
@@ -640,6 +717,66 @@ def send_delivery(delivery_id: int, payload: SendConfirm, request: Request, user
         db.execute('BEGIN')
         _actor(db, request, user)
         return result
+
+
+@router.get('/deliveries/{delivery_id}/email-attempts')
+def list_email_attempts(delivery_id: int, request: Request, user: HR):
+    with connect(request.app.state.database_path) as db:
+        db.execute('BEGIN')
+        _actor(db, request, user)
+        delivery = db.execute("SELECT id,kind FROM google_deliveries WHERE id=?", (delivery_id,)).fetchone()
+        if delivery is None:
+            raise HTTPException(status_code=404, detail='Delivery not found')
+        if delivery['kind'] != 'email':
+            raise HTTPException(status_code=409, detail='Delivery is not an email')
+        attempts = [dict(row) for row in db.execute('''SELECT id,delivery_id,generation,state,provider_id,
+            created_by,resolved_by,created_at,updated_at FROM google_email_attempts
+            WHERE delivery_id=? ORDER BY generation''', (delivery_id,))]
+        _actor(db, request, user)
+        return {'delivery_id': delivery_id, 'attempts': attempts}
+
+
+class ResolveEmailAttempt(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    confirmed: StrictBool
+    outcome: Literal['sent', 'not_sent']
+
+    @model_validator(mode='after')
+    def reviewed(self):
+        if not self.confirmed:
+            raise ValueError('Explicit external verification is required')
+        return self
+
+
+@router.post('/email-attempts/{attempt_id}/resolve')
+def resolve_email_attempt(attempt_id: int, payload: ResolveEmailAttempt, request: Request, user: HR):
+    with _delivery_lock(request.app.state.database_path):  # noqa: SIM117 - keep the provider lock through transaction cleanup.
+        with connect(request.app.state.database_path) as db:
+            db.execute('BEGIN IMMEDIATE')
+            _actor(db, request, user)
+            attempt = db.execute('SELECT * FROM google_email_attempts WHERE id=?', (attempt_id,)).fetchone()
+            if attempt is None:
+                raise HTTPException(status_code=404, detail='Email attempt not found')
+            delivery = db.execute('SELECT * FROM google_deliveries WHERE id=?', (attempt['delivery_id'],)).fetchone()
+            if (delivery is None or delivery['kind'] != 'email' or
+                    attempt['generation'] != delivery['retry_generation'] or
+                    attempt['state'] not in ('sending', 'uncertain') or
+                    delivery['state'] not in ('sending', 'uncertain')):
+                raise HTTPException(status_code=409, detail='Only the current unresolved email attempt can be resolved')
+            attempt_state = 'verified_sent' if payload.outcome == 'sent' else 'verified_not_sent'
+            delivery_state = 'confirmed' if payload.outcome == 'sent' else 'rejected'
+            provider_id = delivery['provider_id'] if payload.outcome == 'sent' else None
+            db.execute('''UPDATE google_email_attempts SET state=?,resolved_by=?,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?''',
+                (attempt_state, user.id, attempt_id))
+            db.execute('''UPDATE google_deliveries SET state=?,provider_id=?,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?''',
+                (delivery_state, provider_id, delivery['id']))
+            _audit(db, delivery['application_id'], user.id, attempt_id, 'email',
+                   f'google_email_attempt_{attempt_state}')
+            _actor(db, request, user)
+            return {'attempt_id': attempt_id, 'delivery_id': delivery['id'],
+                    'state': attempt_state, 'delivery_state': delivery_state}
 
 
 @router.post('/deliveries/{delivery_id}/calendar-removal')

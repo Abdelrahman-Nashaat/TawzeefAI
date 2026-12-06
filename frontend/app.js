@@ -3158,6 +3158,14 @@ function setupGoogleDeliveries(card, interview) {
       entry.append(element("h5", "", type), element("p", "", `الحالة: ${stateLabels[delivery.state] || "غير معروفة؛ راجع السجل"}.`));
       if (delivery.context_changed_during_send) entry.append(element("p", "form-error", "Candidate or interview details changed while a delivery attempt was in progress. Review the provider result and audit record before further action."));
       if (delivery.kind === "email" && delivery.recipient) entry.append(element("p", "", `المستلم: ${delivery.recipient}`));
+      if (delivery.kind === "email" && Array.isArray(delivery.attempts) && delivery.attempts.length) {
+        const history = element("details");
+        history.append(element("summary", "", "Email attempt history"));
+        for (const attempt of delivery.attempts) {
+          history.append(element("p", "subtle-note", `Generation ${attempt.generation}: ${attempt.state}${attempt.provider_id ? ` · Provider ID ${attempt.provider_id}` : ""}${attempt.resolved_by ? ` · Resolved by HR user ${attempt.resolved_by}` : ""}`));
+        }
+        entry.append(history);
+      }
       entry.append(element("p", "subtle-note", `الموعد: من ${displayDate(delivery.start_at)} إلى ${displayDate(delivery.end_at)}`));
       if (delivery.kind === "calendar") entry.append(element("p", "subtle-note", "عنوان الحدث: TawzeefAI interview · خاص وبدون مدعوين."));
       if (delivery.kind === "email") {
@@ -3199,7 +3207,30 @@ function setupGoogleDeliveries(card, interview) {
           entry.append(element("p", "form-error", "حالة إزالة الحدث غير متاحة؛ حدّث السجل وراجع Google قبل الإلغاء."));
         }
       }
-      if (delivery.state === "sending" || delivery.state === "uncertain") entry.append(element("p", "form-error", "تحقق من Google ومن سجل العملية؛ لا يمكن إعادة الإرسال تلقائيًا."));
+      if (delivery.state === "sending" || delivery.state === "uncertain") {
+        entry.append(element("p", "form-error", "تحقق من Google ومن سجل العملية؛ لا يمكن إعادة الإرسال تلقائيًا."));
+        const attempt = [...(delivery.attempts || [])].reverse().find((item) => item.generation === delivery.retry_generation && ["sending", "uncertain"].includes(item.state));
+        if (delivery.kind === "email" && attempt) {
+          entry.append(element("p", "subtle-note", "After independently checking Gmail, record the verified outcome here. This HR attestation is audited; it is not provider proof."));
+          for (const outcome of ["sent", "not_sent"]) {
+            const verified = element("input"); verified.type = "checkbox";
+            const verifyLabel = element("label", "admin-checkbox", outcome === "sent" ? "I checked Gmail and verified that this message was sent." : "I checked Gmail and verified that this message was not sent.");
+            verifyLabel.prepend(verified);
+            const resolve = element("button", "outline-button", outcome === "sent" ? "Record verified sent" : "Record verified not sent"); resolve.type = "button";
+            resolve.addEventListener("click", () => {
+              if (!verified.checked) { report("Check Gmail and confirm the verified outcome first.", true); return; }
+              perform(async () => {
+                await api(`/api/google/email-attempts/${encodeURIComponent(attempt.id)}/resolve`, {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ confirmed: true, outcome })
+                }, { errorMessages: { 409: "The email attempt changed. Refresh the delivery and check Gmail again." } });
+                return outcome === "sent" ? "Recorded the verified send. No retry is available." : "Recorded the verified non-send. Review and reprepare the draft before a new attempt.";
+              });
+            });
+            entry.append(verifyLabel, resolve);
+          }
+        }
+      }
       if (delivery.state === "rejected") {
         entry.append(element("p", "form-error", "رُفضت المحاولة. راجع الإعدادات؛ يمكنك إعادة تجهيز المسودة محليًا فقط، ثم مراجعتها وتأكيد الإرسال بشكل منفصل."));
         if (Number.isSafeInteger(delivery.retry_generation) && delivery.retry_generation >= 0) {

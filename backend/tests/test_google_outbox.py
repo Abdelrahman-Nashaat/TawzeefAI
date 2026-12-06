@@ -283,7 +283,7 @@ def test_preflight_request_local_dispatcher_is_used(demo):
 
 
 def test_timeout_and_crash_state_prevent_duplicate_send(demo):
-    client, app, path, interview, _ = demo
+    client, app, _path, interview, _ = demo
     login(client, 'hr')
     endpoint = f'/api/google/interviews/{interview}/deliveries'
     delivery = client.post(endpoint, json={'kind': 'email', 'recipient': 'candidate@example.test', 'confirmed': True}).json()
@@ -309,9 +309,69 @@ def test_timeout_and_crash_state_prevent_duplicate_send(demo):
     assert result.status_code == 200 and result.json()['state'] == 'uncertain'
     assert 'private provider details' not in result.text and len(calls) == 1
     assert client.post(target, json={'confirmed': True, 'expected_recipient': 'candidate@example.test'}).status_code == 409
-    with connect(path) as db:
+    with connect(_path) as db:
         audit = str([dict(row) for row in db.execute("SELECT * FROM audit_events WHERE action LIKE 'google_%'")])
     assert 'candidate@example.test' not in audit
+
+
+@pytest.mark.parametrize('outcome,attempt_state,delivery_state', [
+    ('sent', 'verified_sent', 'confirmed'),
+    ('not_sent', 'verified_not_sent', 'rejected'),
+])
+def test_uncertain_email_requires_audited_hr_resolution_before_any_retry(demo, outcome, attempt_state, delivery_state):
+    client, app, path, interview, hr = demo
+    login(client, 'hr')
+    delivery = client.post(f'/api/google/interviews/{interview}/deliveries', json={
+        'kind': 'email', 'recipient': 'candidate@example.test', 'confirmed': True,
+    }).json()
+    app.state.google_dispatcher = lambda **kwargs: (_ for _ in ()).throw(TimeoutError('synthetic timeout'))
+    target = f"/api/google/deliveries/{delivery['id']}"
+    result = client.post(target + '/send', json={
+        'confirmed': True, 'expected_recipient': 'candidate@example.test', 'expected_generation': 0,
+    })
+    assert result.status_code == 200 and result.json()['state'] == 'uncertain'
+    history = client.get(target + '/email-attempts')
+    assert history.status_code == 200 and len(history.json()['attempts']) == 1
+    attempt = history.json()['attempts'][0]
+    assert attempt['state'] == 'uncertain' and attempt['generation'] == 0
+    resolve = f"/api/google/email-attempts/{attempt['id']}/resolve"
+    payload = {'confirmed': True, 'outcome': outcome}
+    login(client, 'candidate')
+    assert client.post(resolve, json=payload).status_code == 403
+    login(client, 'hr')
+    assert client.post(resolve, json={**payload, 'confirmed': False}).status_code == 422
+    resolved = client.post(resolve, json=payload)
+    assert resolved.status_code == 200 and resolved.json()['state'] == attempt_state
+    assert resolved.json()['delivery_state'] == delivery_state
+    assert client.post(resolve, json=payload).status_code == 409
+    calls = []
+    app.state.google_dispatcher = lambda **kwargs: calls.append(kwargs)
+    assert client.post(target + '/send', json={
+        'confirmed': True, 'expected_recipient': 'candidate@example.test', 'expected_generation': 0,
+    }).status_code == 409
+    assert calls == []
+    with connect(path) as db:
+        row = db.execute('SELECT state,retry_generation FROM google_deliveries WHERE id=?', (delivery['id'],)).fetchone()
+        attempt_row = db.execute('SELECT state,resolved_by FROM google_email_attempts WHERE id=?', (attempt['id'],)).fetchone()
+        audit = db.execute("SELECT action FROM audit_events WHERE action LIKE 'google_email_attempt_%'").fetchone()
+    assert row['state'] == delivery_state and row['retry_generation'] == 0
+    assert attempt_row['state'] == attempt_state and attempt_row['resolved_by'] == hr
+    assert audit['action'] == f'google_email_attempt_{attempt_state}'
+
+
+def test_email_attempt_migration_backfills_existing_uncertain_state(demo):
+    client, _, path, interview, _ = demo
+    login(client, 'hr')
+    delivery = client.post(f'/api/google/interviews/{interview}/deliveries', json={
+        'kind': 'email', 'recipient': 'candidate@example.test', 'confirmed': True,
+    }).json()
+    with connect(path) as db:
+        db.execute("UPDATE google_deliveries SET state='uncertain' WHERE id=?", (delivery['id'],))
+        db.execute('DELETE FROM google_email_attempts WHERE delivery_id=?', (delivery['id'],))
+    importlib.import_module('app.google_outbox').initialize_google_outbox(path)
+    with connect(path) as db:
+        attempt = db.execute('SELECT generation,state FROM google_email_attempts WHERE delivery_id=?', (delivery['id'],)).fetchone()
+    assert attempt['generation'] == 0 and attempt['state'] == 'uncertain'
 
 
 def test_inactive_account_and_cancelled_interview_cannot_be_dispatched(demo):
