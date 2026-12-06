@@ -1,8 +1,88 @@
 """Role-filtered knowledge access against an isolated PostgreSQL schema."""
+import json
+from hashlib import sha256
+from io import BytesIO
+
+from docx import Document
 from fastapi.testclient import TestClient
-from test_postgres_experimental_api import db_for, login, mode  # noqa: F401
+from test_postgres_experimental_api import db_for, login, mode, pdf_bytes  # noqa: F401
 
 from app.main import create_app
+
+
+def test_hr_can_import_docx_with_heading_section_and_source_audit(mode):  # noqa: F811
+    document = Document()
+    document.add_heading('Nebula Leave Policy', level=1)
+    document.add_paragraph('Nebula staff request annual leave through the portal.')
+    source = BytesIO()
+    document.save(source)
+    content = source.getvalue()
+
+    with TestClient(create_app(seed_demo=True)) as hr, TestClient(create_app(seed_demo=True)) as employee:
+        login(hr, 'hr')
+        login(employee, 'employee')
+        response = hr.post('/api/knowledge/documents', params={
+            'title': 'Nebula Leave', 'audience': 'staff', 'collection': 'handbook',
+            'filename': r'C:\fake\nebula-policy.docx',
+        }, content=content)
+        assert response.status_code == 201, response.text
+        assert response.json()['filename'] == 'nebula-policy.docx'
+        assert response.json()['segments'] == 1
+
+        with db_for(mode) as db:
+            row = db.execute('''SELECT title,body,audience,collection,page,filename,ocr_pages,
+                source_sha256,section FROM knowledge_documents''').fetchone()
+            assert row['title'] == 'Nebula Leave'
+            assert row['body'] == 'Nebula Leave Policy\nNebula staff request annual leave through the portal.'
+            assert row['audience'] == 'staff' and row['collection'] == 'handbook'
+            assert row['page'] is None and row['filename'] == 'nebula-policy.docx'
+            assert row['ocr_pages'] is None and row['section'] == 'Nebula Leave Policy'
+            assert row['source_sha256'] == sha256(content).hexdigest()
+            audit = db.execute('SELECT action,actor_id FROM knowledge_audit').fetchone()
+            assert audit['action'] == 'created' and audit['actor_id'] is not None
+
+        listed = hr.get('/api/knowledge/documents')
+        assert listed.status_code == 200
+        assert listed.json()['items'][0]['filename'] == 'nebula-policy.docx'
+        assert 'body' not in listed.json()['items'][0]
+        answer = employee.post('/api/knowledge/answer', json={'question': 'Nebula annual leave portal'})
+        assert answer.status_code == 200, answer.text
+        assert any(source['section'] == 'Nebula Leave Policy' for source in answer.json()['sources'])
+
+
+def test_hr_can_import_pdf_with_preview_bound_heading_and_audit(mode):  # noqa: F811
+    content = pdf_bytes()
+    with TestClient(create_app(seed_demo=True)) as hr, TestClient(create_app(seed_demo=True)) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        preview = hr.post('/api/knowledge/documents/pdf-preview', params={'filename': 'nebula.pdf'}, content=content)
+        assert preview.status_code == 200, preview.text
+        marks = json.dumps([{'page': 1, 'line': 0}])
+        params = {
+            'filename': 'nebula.pdf', 'title': 'Nebula Policy', 'audience': 'public',
+            'collection': 'handbook', 'pdf_selected_headings': marks,
+            'pdf_preview_sha256': preview.json()['digest'],
+        }
+        stale = hr.post('/api/knowledge/documents', params={
+            **params, 'pdf_preview_sha256': '0' * 64,
+        }, content=content)
+        assert stale.status_code == 409
+        assert candidate.post('/api/knowledge/documents', params=params, content=content).status_code == 403
+
+        response = hr.post('/api/knowledge/documents', params=params, content=content)
+        assert response.status_code == 201, response.text
+        assert response.json()['filename'] == 'nebula.pdf'
+        assert response.json()['page_count'] == 2
+        assert response.json()['segments'] == 2
+        with db_for(mode) as db:
+            rows = db.execute('''SELECT page,filename,source_sha256,section FROM knowledge_documents
+                ORDER BY page''').fetchall()
+            assert [row['page'] for row in rows] == [1, 2]
+            assert all(row['filename'] == 'nebula.pdf' for row in rows)
+            assert all(row['source_sha256'] == sha256(content).hexdigest() for row in rows)
+            assert all(row['section'] == 'Leave policy' for row in rows)
+            assert db.execute('SELECT count(*) AS n FROM knowledge_audit').fetchone()['n'] == 2
+        assert candidate.post('/api/knowledge/answer', json={'question': 'vacation requests portal'}).json()['sources']
 
 
 def test_hr_can_list_and_deactivate_knowledge_without_exposing_bodies(mode):  # noqa: F811
