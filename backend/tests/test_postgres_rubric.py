@@ -84,6 +84,8 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         })
         assert compatible.status_code == 201, compatible.text
         assert compatible.json()['evidence_ref'] == ref
+        audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()['events']
+        assert [event['action'] for event in audit].count('evidence_created') == 1
         assert candidate.get(evidence_url).status_code == 403
         listed = hr.get(evidence_url)
         assert listed.status_code == 200, listed.text
@@ -124,6 +126,9 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
             'include_details': True,
         })
         assert publication.status_code == 200, publication.text
+        audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()['events']
+        assert audit[0]['action'] == 'assessment_published'
+        assert any(event['action'] == 'assessment_created' for event in audit)
         shared = candidate.get(f'/api/applications/{app_id}/candidate-assessment')
         assert shared.status_code == 200, shared.text
         assessment = shared.json()

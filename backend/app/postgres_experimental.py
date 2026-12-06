@@ -93,6 +93,10 @@ from app.postgres_rubric import (
 from app.postgres_rubric import DDL as RUBRIC_DDL
 from app.postgres_rubric import WEIGHTS as RUBRIC_WEIGHTS
 from app.postgres_rubric import install_routes as install_rubric_routes
+from app.postgres_rubric_audit import DDL as RUBRIC_AUDIT_DDL
+from app.postgres_rubric_audit import INDEX_DDL as RUBRIC_AUDIT_INDEX
+from app.postgres_rubric_audit import install_routes as install_rubric_audit_routes
+from app.postgres_rubric_audit import record_event as record_rubric_event
 from app.postgres_scheduling import DDL as SCHEDULING_DDL
 from app.postgres_scheduling import install_routes
 from app.postgres_submission_notices import DDL as SUBMISSION_NOTICE_DDL
@@ -374,6 +378,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute(EVIDENCE_DDL)
                         db.execute(HISTORY_DDL)
                         db.execute(HISTORY_INDEX)
+                        db.execute(RUBRIC_AUDIT_DDL)
+                        db.execute(RUBRIC_AUDIT_INDEX)
                         hr_actor = db.execute("SELECT id FROM users WHERE role='hr' ORDER BY id LIMIT 1").fetchone()
                         if hr_actor:
                             for job in db.execute('SELECT * FROM jobs ORDER BY id').fetchall():
@@ -969,8 +975,11 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             db.execute('''INSERT INTO rubric_triage_thresholds(job_id,threshold,version) VALUES (%s,%s,%s)
                 ON CONFLICT(job_id) DO UPDATE SET threshold=EXCLUDED.threshold,version=EXCLUDED.version''',
                 (job_id, payload.threshold, version))
-            db.execute('''INSERT INTO rubric_triage_audit(job_id,actor_id,threshold,version)
-                VALUES (%s,%s,%s,%s)''', (job_id, user.id, payload.threshold, version))
+            triage_event = db.execute('''INSERT INTO rubric_triage_audit(job_id,actor_id,threshold,version)
+                VALUES (%s,%s,%s,%s) RETURNING id''',
+                (job_id, user.id, payload.threshold, version)).fetchone()
+            record_rubric_event(db, user.id, 'triage_threshold_updated', job_id=job_id,
+                                reference_id=triage_event['id'])
             authorize_locked(db, request, user, 'hr')
             return {'threshold': payload.threshold, 'version': version}
 
@@ -1056,6 +1065,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     install_resume_structure_routes(app, connect, authenticate, authorize_locked)
     install_resume_field_review_routes(app, connect, authenticate, authorize_locked)
     install_audit_routes(app, connect, authenticate, authorize_locked)
+    install_rubric_audit_routes(app, connect, authenticate, authorize_locked)
     install_job_routes(app, connect, authenticate, authorize_locked)
     install_feedback_routes(app, connect, authenticate, authorize_locked)
     install_graph_review_routes(app, connect, authenticate, authorize_locked)

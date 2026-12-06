@@ -16,6 +16,9 @@ def review(hr, app_id, score=70):
     assert response.status_code == 200, response.text
     event_id = response.json()['audit_event_id']
     assert hr.get(f'/api/applications/{app_id}/rubric-history').json()['items'][0]['audit_event_id'] == event_id
+    audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()
+    assert audit['events'][0]['action'] == 'assessment_created'
+    assert audit['events'][0]['reference_id'] == event_id
     return event_id
 
 

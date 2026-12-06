@@ -16,6 +16,7 @@ from pydantic import (
 
 from app.auth import COOKIE_NAME, User, token_digest
 from app.postgres_resume_mask import masked_source
+from app.postgres_rubric_audit import record_event as record_rubric_event
 from app.resume_mask import require_reviewed_mask
 from app.rubric import WEIGHTS as CRITERION_WEIGHTS
 from app.rubric import Assessment as CriterionAssessment
@@ -310,6 +311,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 (job_id,payload.category,payload.label,user.id)).fetchone()
             if row is None:
                 raise HTTPException(status_code=409, detail='Criterion already exists')
+            record_rubric_event(db, user.id, 'criterion_created', job_id=job_id, reference_id=row['id'])
             authorize_locked(db, request, user, 'hr')
             return public_criterion(row)
 
@@ -365,8 +367,15 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=409, detail='Evidence reference limit reached')
             row = db.execute('''INSERT INTO hr_rubric_evidence(application_id,start_offset,end_offset,excerpt,created_by,source_context)
                 VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(application_id,source_context,start_offset,end_offset)
-                DO UPDATE SET excerpt=EXCLUDED.excerpt RETURNING id,start_offset,end_offset,excerpt''',
+                DO NOTHING RETURNING id,start_offset,end_offset,excerpt''',
                 (application_id,payload.start,payload.end,excerpt,user.id,source['context_sha256'])).fetchone()
+            if row:
+                record_rubric_event(db, user.id, 'evidence_created', application_id=application_id,
+                                    reference_id=row['id'])
+            else:
+                row = db.execute('''SELECT id,start_offset,end_offset,excerpt FROM hr_rubric_evidence
+                    WHERE application_id=%s AND source_context=%s AND start_offset=%s AND end_offset=%s FOR SHARE''',
+                    (application_id,source['context_sha256'],payload.start,payload.end)).fetchone()
             authorize_locked(db, request, user, 'hr')
             return {'evidence_ref': f"e-{row['id']}", 'start': row['start_offset'],
                     'end': row['end_offset'], 'excerpt': row['excerpt']}
@@ -623,6 +632,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
                        (application_id,user.id,json.dumps({'source_digest': digest, 'review_digest': hashlib.sha256(data.encode()).hexdigest()}))).fetchone()
             db.execute("INSERT INTO hr_rubric_history(audit_event_id,application_id,reviewer_id,source_digest,review_json) VALUES (%s,%s,%s,%s,%s)",
                        (event['id'],application_id,user.id,digest,data))
+            record_rubric_event(db, user.id, 'assessment_created', application_id=application_id,
+                                reference_id=event['id'])
             authorize_locked(db, request, user, 'hr')
             return {'source_digest': digest, 'audit_event_id': event['id'], **review,
                     'notice': 'Human assessment is provisional, not an automatic decision.'}

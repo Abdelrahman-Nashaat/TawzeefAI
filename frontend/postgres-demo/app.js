@@ -14,6 +14,9 @@ let pdfReview = null;
 let auditTimelineCursor = null;
 let auditTimelineGeneration = 0;
 let auditTimelineFilters = '';
+let rubricAuditCursor = null;
+let rubricAuditGeneration = 0;
+let rubricAuditFilters = '';
 class StaleSession extends Error {}
 function ensureCurrent(generation) { if (generation !== sessionGeneration) throw new StaleSession(); }
 
@@ -1849,6 +1852,34 @@ async function loadRecruitmentAudit(append = false) {
   $('more-audit-timeline').hidden = auditTimelineCursor === null;
 }
 
+async function loadRubricAudit(append = false) {
+  const generation = sessionGeneration;
+  const view = append ? rubricAuditGeneration : ++rubricAuditGeneration;
+  const query = new URLSearchParams();
+  for (const [key, id] of [['application_id', 'audit-application-filter'], ['job_id', 'audit-job-filter']]) {
+    const value = $(id).value.trim();
+    if (value) query.set(key, value);
+  }
+  const filterKey = query.toString();
+  if (append && filterKey !== rubricAuditFilters) return loadRubricAudit(false);
+  if (append && rubricAuditCursor !== null) query.set('before', String(rubricAuditCursor));
+  const panel = $('rubric-audit-timeline');
+  if (!append) {
+    rubricAuditFilters = filterKey; rubricAuditCursor = null;
+    $('more-rubric-audit').hidden = true;
+    panel.replaceChildren(element('p', 'Loading rubric audit…'));
+  }
+  const result = await api(`/api/audit/rubric?${query.toString()}`);
+  ensureCurrent(generation);
+  if (view !== rubricAuditGeneration) return;
+  const events = (result.events || []).map((item) => element('p',
+    `#${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`));
+  if (append) panel.append(...events); else panel.replaceChildren(...events);
+  if (!append && !events.length) panel.append(element('p', 'No rubric events recorded.'));
+  rubricAuditCursor = result.next_before;
+  $('more-rubric-audit').hidden = rubricAuditCursor === null;
+}
+
 async function openWorkspace(account) {
   const generation = sessionGeneration;
   user = account;
@@ -2222,6 +2253,8 @@ $("load-withdrawals").addEventListener("click", () => action($("load-withdrawals
 $("more-withdrawals").addEventListener("click", () => action($("more-withdrawals"), () => loadWithdrawalNotices(true)));
 $("load-audit-timeline").addEventListener("click", () => action($("load-audit-timeline"), () => loadRecruitmentAudit(false)));
 $("more-audit-timeline").addEventListener("click", () => action($("more-audit-timeline"), () => loadRecruitmentAudit(true)));
+$("load-rubric-audit").addEventListener("click", () => action($("load-rubric-audit"), () => loadRubricAudit(false)));
+$("more-rubric-audit").addEventListener("click", () => action($("more-rubric-audit"), () => loadRubricAudit(true)));
 $("new-hr-job").addEventListener("click", () => {
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
 });

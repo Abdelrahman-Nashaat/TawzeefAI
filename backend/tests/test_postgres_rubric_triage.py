@@ -73,6 +73,8 @@ def test_postgres_rubric_triage_requires_current_review_and_hr(mode):  # noqa: F
         next_threshold = hr.put(threshold, json={'threshold': 0, 'expected_version': 1})
         assert next_threshold.status_code == 200
         assert hr.get(triage).json()['items'][0]['recommendation'] == 'priority_review'
+        rubric_events = hr.get('/api/audit/rubric', params={'job_id': job}).json()['events']
+        assert [event['action'] for event in rubric_events].count('triage_threshold_updated') == 2
 
         review_mask(hr, application_id)
         stale = hr.get(triage).json()['items'][0]

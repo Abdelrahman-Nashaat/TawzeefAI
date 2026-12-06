@@ -23,10 +23,10 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 121 SQLite operations and 128 PostgreSQL-demo
-operations. Seventy-six operation pairs have the same method and path; 45 SQLite
-operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches all 76 overlapping operations.
+The latest source returns 121 SQLite operations and 129 PostgreSQL-demo
+operations. Seventy-seven operation pairs have the same method and path; 44
+SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
+The OpenAPI comparison structurally matches all 77 overlapping operations.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
@@ -59,6 +59,19 @@ At that commit, the inventory was 76/76 exact path overlaps and 75/76 matching
 request and response contracts. The SQLite decision body has since been aligned.
 This does not make PostgreSQL primary or verify runtime parity.
 
+**PostgreSQL rubric audit event stream (6 December 2026):** The PostgreSQL app
+now writes bounded metadata for rubric criterion/evidence creation, HR
+assessments, candidate-feedback publication and withdrawal, and threshold
+changes. A new HR-only `/api/audit/rubric` route supports application/job
+filters and keyset pagination. The timeline stores no excerpts, criterion
+labels, judgments, or notes. It uses the same additive `rubric_audit_events`
+table shape used by the migration rehearsal. Eighteen focused PostgreSQL
+integration tests passed against a fresh disposable pgvector database; the
+browser pagination regression, Ruff, JavaScript syntax checks, and the 77/77
+structural API contract comparison passed locally. CI for this code is pending.
+This is a narrower improvement to rubric event coverage, not complete audit
+parity or PostgreSQL-primary readiness.
+
 **SQLite rubric advancement parity (6 December 2026):** The primary SQLite
 decision route now accepts the same optional `rubric_event_id` as PostgreSQL.
 It verifies that the event belongs to the application and assessment, then
@@ -67,9 +80,12 @@ definitions, and a fingerprint of the complete job context. Replays of old,
 tampered, or stale assessments cannot support advancement. Assessment GET and
 POST responses expose their audit event ID. Local verification passed 13
 SQLite rubric/matching/decision tests, 12 PostgreSQL rehearsal tests against a
-disposable database, Ruff, and the 76/76 OpenAPI contract comparison. These are
-local checks; full CI for this update is pending. The primary application
-remains SQLite, and PostgreSQL runtime parity is still unverified.
+disposable database, Ruff, and the 77/77 OpenAPI contract comparison. Full CI
+run [`47607693649`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47607693649)
+passed on `3bf29cb`: 1,602 passed, 13 skipped, Ruff, and Docker hardening
+smoke. This run predates the new PostgreSQL rubric audit stream; CI for that
+change is pending. The primary application remains SQLite, and PostgreSQL
+runtime parity is still unverified.
 
 After adding collection, job, and section filters plus the explicit
 `experimental_hybrid` and `generate_answer` flags to the SQLite knowledge-answer

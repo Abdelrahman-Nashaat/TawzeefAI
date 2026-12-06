@@ -13,6 +13,7 @@ from app.postgres_rubric import (
     criterion_ref,
     validate_saved_review,
 )
+from app.postgres_rubric_audit import record_event as record_rubric_event
 
 DDL = ('''CREATE TABLE IF NOT EXISTS candidate_rubric_feedback (
     application_id bigint PRIMARY KEY REFERENCES applications(id),
@@ -87,6 +88,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
             db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (%s,%s,'feedback_published',%s)",
                        (application_id,user.id,json.dumps({'assessment_event_id': payload.audit_event_id,
                                                            'include_details': payload.include_details})))
+            record_rubric_event(db, user.id, 'assessment_published', application_id=application_id,
+                                reference_id=payload.audit_event_id)
             authorize_locked(db, request, user, 'hr')
             return {'lower': bounds[0], 'upper': bounds[1], 'explanation': explanation,
                     'assessment_event_id': payload.audit_event_id, 'include_details': payload.include_details}
@@ -189,5 +192,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if removed:
                 db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (%s,%s,'feedback_retracted',%s)",
                            (application_id,user.id,json.dumps({'assessment_event_id': removed['assessment_event_id']})))
+                record_rubric_event(db, user.id, 'assessment_withdrawn', application_id=application_id,
+                                    reference_id=removed['assessment_event_id'])
             authorize_locked(db, request, user, 'hr')
             return {'status': 'retracted' if removed else 'unavailable'}
