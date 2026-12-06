@@ -135,14 +135,14 @@ WORKFLOW_DDL = (
 )
 
 
-def _record_postgres_screening(db, application_id: int, actor_id: int) -> dict:
+def _record_postgres_screening(db, application_id: int, actor_id: int, *, allow_advanced: bool = False) -> dict:
     """Persist one bounded HR screening in the caller's transaction."""
     row = db.execute('''SELECT a.*, j.required_skills, j.preferred_skills
         FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=%s
         FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail='Application not found')
-    if row['status'] != 'submitted':
+    if row['status'] != 'submitted' and not (allow_advanced and row['status'] == 'advanced'):
         raise HTTPException(status_code=409, detail='Application is not awaiting screening')
     source = postgres_masked_source(db, application_id)
     if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
@@ -167,6 +167,21 @@ def _record_postgres_screening(db, application_id: int, actor_id: int) -> dict:
         (application_id, actor_id, screening_audit_details(score, serialized))).fetchone()
     db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (%s,%s)',
                (event['id'], serialized))
+    job_revision = db.execute('SELECT revision FROM provisional_job_revisions WHERE job_id=%s',
+                              (row['job_id'],)).fetchone()
+    assignment_revision = db.execute('SELECT revision FROM provisional_application_revisions WHERE application_id=%s',
+                                     (application_id,)).fetchone()
+    required = score['required']
+    db.execute('''INSERT INTO provisional_snapshots
+        (application_id,job_id,job_revision,assignment_revision,source_context,source_revision,mask_revision,
+         source_review_status,automatic_masked,additional_masked,score,required_mentioned,required_total,
+         snapshot_kind,created_by,audit_event_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'scored',%s,%s)''',
+        (application_id,row['job_id'],job_revision['revision'] if job_revision else 0,
+         assignment_revision['revision'] if assignment_revision else 0,source['context_sha256'],
+         source['source_revision'],source['mask_revision'],source['status'],source['automatic_masked'],
+         source['additional_masked'],score['score'],sum(item['mentioned'] for item in required),
+         len(required),actor_id,event['id']))
     return score
 
 

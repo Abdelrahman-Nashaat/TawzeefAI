@@ -588,9 +588,10 @@ HR can create jobs with `POST /api/hr/jobs` and edit them with
 requires the current revision and records an audit event; after an application
 exists, HR must create a new job ID so existing reviews retain their original
 job requirements. This mode has no candidate résumé-editing endpoint. Direct
-database edits to a job bypass the application-level revision and audit checks
-and do not invalidate earlier screening snapshots; do not modify demo tables
-outside the API while the server is running.
+database edits to tracked job requirements advance the provisional screening
+revision and stale earlier snapshots, but bypass application-level audit and
+job-edit checks; do not modify demo tables outside the API while the server
+is running.
 
 Use a disposable database and a PostgreSQL user allowed to create schemas.
 Configure the DSN privately in the process environment; never commit credentials.
@@ -757,8 +758,19 @@ HR can inspect a threshold with `GET
 100. Each update increments the version and appends an HR-attributed record to
 `provisional_threshold_history`; stale concurrent updates receive HTTP 409.
 Only HR sessions can access these routes, and active-session authorization is
-rechecked during the database transaction. The queue operates on the existing
-experimental keyword-screening records and does not alter the main SQLite app.
+rechecked during the database transaction. Queue items report the current
+snapshot ID, source-mask review status, whether a verified score still matches
+the current source, and an explicit stale or review-needed state. PostgreSQL
+mode has no automatic screening worker; its worker heartbeat is always false.
+HR can refresh a submitted or advanced application with
+`POST /api/applications/{id}/provisional-screening` and the current
+`expected_snapshot_id`. Refresh requires a reviewed mask, appends an
+audit-linked score snapshot, and rejects stale snapshot IDs with HTTP 409.
+`GET /api/applications/{id}/provisional-history` returns up to 100 snapshot
+metadata records without résumé text. Changes to the résumé mask, source,
+job requirements, or job assignment make older snapshots stale. These routes
+operate in the experimental PostgreSQL mode and do not alter the main SQLite
+app.
 
 ## Knowledge metadata filters
 

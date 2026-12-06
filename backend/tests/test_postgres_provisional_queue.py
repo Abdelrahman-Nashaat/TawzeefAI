@@ -31,7 +31,11 @@ def test_postgres_provisional_queue_is_hr_only_bounded_and_audited(mode):  # noq
         application_id = application_ids[0]
         initial = hr.get(queue).json()
         assert initial['threshold'] is None and initial['version'] == 0
-        assert initial['items'][0]['recommendation'] == 'not_screened'
+        assert initial['items'][0]['recommendation'] == 'pending'
+        assert initial['worker']['recent_heartbeat'] is False
+        assert initial['items'][0]['snapshot_id'] is not None
+        assert initial['items'][0]['source_review_status'] == 'unreviewed'
+        assert not initial['items'][0]['current'] and initial['items'][0]['score'] is None
         first_page = hr.get(queue + '?limit=1').json()
         assert [item['application_id'] for item in first_page['items']] == [application_ids[0]]
         assert first_page['next_after'] == application_ids[0]
@@ -77,6 +81,65 @@ def test_postgres_provisional_queue_is_hr_only_bounded_and_audited(mode):  # noq
             score = db.execute('SELECT score_json FROM applications WHERE id=%s',
                                (application_id,)).fetchone()['score_json']
             assert json.loads(score)['score'] == item['score']
+
+
+def test_postgres_provisional_refresh_and_history_are_snapshot_bound(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        job = 'job-backend-python'
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        submitted = candidate.post('/api/applications', params={
+            'job_id': job, 'filename': 'synthetic.docx'}, content=resume_bytes())
+        assert submitted.status_code == 201, submitted.text
+        application_id = submitted.json()['id']
+        queue_path = f'/api/jobs/{job}/provisional-queue'
+        refresh_path = f'/api/applications/{application_id}/provisional-screening'
+        history_path = f'/api/applications/{application_id}/provisional-history'
+        assert candidate.get(history_path).status_code == 403
+        assert candidate.post(refresh_path, json={'expected_snapshot_id': 1}).status_code == 403
+
+        initial = hr.get(queue_path).json()['items'][0]
+        assert initial['application_id'] == application_id
+        assert initial['recommendation'] == 'pending'
+        assert hr.post(refresh_path, json={'expected_snapshot_id': initial['snapshot_id']}).status_code == 409
+
+        mask_path = f'/api/applications/{application_id}/resume/mask'
+        source = hr.get(mask_path).json()
+        saved = hr.put(mask_path, json={
+            'source_sha256': source['source_sha256'],
+            'expected_source_revision': source['source_revision'],
+            'expected_revision': source['revision'], 'spans': [],
+        })
+        assert saved.status_code == 200, saved.text
+        first = hr.post(refresh_path, json={'expected_snapshot_id': initial['snapshot_id']})
+        assert first.status_code == 201, first.text
+        scored_id = first.json()['snapshot_id']
+        assert scored_id > initial['snapshot_id']
+        assert hr.post(refresh_path, json={'expected_snapshot_id': initial['snapshot_id']}).status_code == 409
+
+        item = hr.get(queue_path).json()['items'][0]
+        assert item['snapshot_id'] == scored_id and item['current']
+        assert item['source_review_status'] == 'reviewed'
+        assert item['score'] is not None and item['required_total'] > 0
+        assert item['recommendation'] in {'priority_review', 'needs_review', 'threshold_not_configured'}
+        assert 'Synthetic candidate' not in str(item)
+
+        history = hr.get(history_path)
+        assert history.status_code == 200, history.text
+        entries = history.json()['items']
+        assert len(entries) == 2
+        assert entries[0]['id'] == scored_id and entries[0]['snapshot_kind'] == 'scored'
+        assert 'audit_event_id' not in entries[0]
+        assert entries[1]['snapshot_kind'] == 'pending'
+        assert 'Synthetic candidate' not in history.text
+
+        with db_for(mode) as db:
+            before = db.execute('SELECT revision FROM provisional_job_revisions WHERE job_id=%s', (job,)).fetchone()
+            assert before is None or before['revision'] == 0
+            db.execute("UPDATE jobs SET title=title || ' revised' WHERE id=%s", (job,))
+        stale = hr.get(queue_path).json()['items'][0]
+        assert stale['recommendation'] == 'stale' and not stale['current'] and stale['score'] is None
+        assert hr.post(refresh_path, json={'expected_snapshot_id': scored_id}).status_code == 201
 
 
 def test_postgres_provisional_queue_requires_active_session(mode):  # noqa: F811

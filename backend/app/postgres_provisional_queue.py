@@ -1,10 +1,11 @@
 """HR-only threshold and summary queue for current PostgreSQL keyword screens."""
 
+import hashlib
 import json
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from app.auth import User
 
@@ -18,6 +19,39 @@ DDL = (
         job_id text NOT NULL REFERENCES jobs(id), threshold integer NOT NULL CHECK(threshold BETWEEN 0 AND 100),
         version integer NOT NULL CHECK(version > 0), actor_id bigint NOT NULL REFERENCES users(id),
         created_at timestamptz NOT NULL DEFAULT clock_timestamp())''',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS source_context text',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS source_revision bigint',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS mask_revision bigint',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS automatic_masked boolean',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS additional_masked boolean',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS score integer',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS required_mentioned integer',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS required_total integer',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS audit_event_id bigint REFERENCES audit_events(id)',
+    'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT clock_timestamp()',
+    '''CREATE OR REPLACE FUNCTION bump_provisional_job_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            INSERT INTO provisional_job_revisions(job_id,revision) VALUES(NEW.id,1)
+            ON CONFLICT(job_id) DO UPDATE SET revision=provisional_job_revisions.revision+1;
+            RETURN NEW;
+        END $$''',
+    'DROP TRIGGER IF EXISTS provisional_job_revision_after_update ON jobs',
+    '''CREATE TRIGGER provisional_job_revision_after_update AFTER UPDATE ON jobs
+        FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.location IS DISTINCT FROM NEW.location
+            OR OLD.required_skills IS DISTINCT FROM NEW.required_skills
+            OR OLD.preferred_skills IS DISTINCT FROM NEW.preferred_skills
+            OR OLD.responsibilities IS DISTINCT FROM NEW.responsibilities)
+        EXECUTE FUNCTION bump_provisional_job_revision()''',
+    '''CREATE OR REPLACE FUNCTION bump_provisional_assignment_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            INSERT INTO provisional_application_revisions(application_id,revision) VALUES(NEW.id,1)
+            ON CONFLICT(application_id) DO UPDATE SET revision=provisional_application_revisions.revision+1;
+            RETURN NEW;
+        END $$''',
+    'DROP TRIGGER IF EXISTS provisional_assignment_revision_after_update ON applications',
+    '''CREATE TRIGGER provisional_assignment_revision_after_update AFTER UPDATE OF job_id ON applications
+        FOR EACH ROW WHEN (OLD.job_id IS DISTINCT FROM NEW.job_id)
+        EXECUTE FUNCTION bump_provisional_assignment_revision()''',
 )
 
 
@@ -43,6 +77,40 @@ def _classify(status, score, threshold):
     if score >= threshold:
         return 'priority_review'
     return 'needs_review'
+
+
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_snapshot_id: StrictInt | None
+
+
+def _revision(db, table, key, value):
+    row = db.execute(f'SELECT revision FROM {table} WHERE {key}=%s', (value,)).fetchone()
+    return row['revision'] if row else 0
+
+
+def _verified_score(db, snapshot):
+    if snapshot is None or snapshot['snapshot_kind'] != 'scored' or snapshot['audit_event_id'] is None:
+        return None
+    row = db.execute('''SELECT e.details,h.score_json FROM audit_events e
+        LEFT JOIN screening_history h ON h.audit_event_id=e.id
+        WHERE e.id=%s AND e.application_id=%s AND e.action='screened' ''',
+        (snapshot['audit_event_id'],snapshot['application_id'])).fetchone()
+    if row is None or row['score_json'] is None:
+        return None
+    try:
+        details = json.loads(row['details'])
+        decoded = json.loads(row['score_json'])
+        expected = details.get('result_sha256') if isinstance(details, dict) else None
+        if (not isinstance(decoded, dict) or not isinstance(expected, str)
+                or hashlib.sha256(row['score_json'].encode('utf-8')).hexdigest() != expected):
+            return None
+        summary = _score_summary(row['score_json'])
+        if summary is None:
+            return None
+        return summary
+    except (TypeError, ValueError, AttributeError):
+        return None
 
 
 def _score_summary(raw):
@@ -110,17 +178,104 @@ def install_routes(app, connect, authenticate, authorize_locked):
             more = len(rows) > limit
             items = []
             for row in rows[:limit]:
-                summary = _score_summary(row['score_json'])
-                score = summary['score'] if summary else None
-                if row['score_json'] is not None and summary is None:
+                snapshot = db.execute('''SELECT * FROM provisional_snapshots
+                    WHERE application_id=%s ORDER BY id DESC LIMIT 1''', (row['id'],)).fetchone()
+                summary = _verified_score(db, snapshot)
+                job_revision = _revision(db, 'provisional_job_revisions', 'job_id', job_id)
+                assignment_revision = _revision(db, 'provisional_application_revisions', 'application_id', row['id'])
+                source_status, source_context, source_revision, mask_revision = 'stale', None, None, None
+                automatic_masked = additional_masked = None
+                try:
+                    from app.postgres_resume_mask import masked_source
+                    source = masked_source(db, row['id'])
+                    source_status = source['status']
+                    source_context = source['context_sha256']
+                    source_revision = source['source_revision']
+                    mask_revision = source['mask_revision']
+                    automatic_masked = source['automatic_masked']
+                    additional_masked = source['additional_masked']
+                except HTTPException as exc:
+                    if exc.status_code != 409:
+                        raise
+                current = bool(snapshot and snapshot['snapshot_kind'] == 'scored' and summary
+                    and snapshot['job_id'] == job_id and snapshot['job_revision'] == job_revision
+                    and snapshot['assignment_revision'] == assignment_revision
+                    and snapshot['source_context'] == source_context
+                    and snapshot['source_revision'] == source_revision
+                    and snapshot['mask_revision'] == mask_revision)
+                score = summary['score'] if current else None
+                if row['status'] in ('hired','rejected','withdrawn'):
+                    recommendation = 'finalized'
+                elif snapshot is None:
+                    recommendation = 'not_screened'
+                elif snapshot['snapshot_kind'] == 'pending':
+                    recommendation = 'stale' if row['score_json'] is not None else 'pending'
+                elif not summary:
                     recommendation = 'review_record_invalid'
+                elif not current:
+                    recommendation = 'stale'
+                elif snapshot['source_review_status'] != 'reviewed':
+                    recommendation = 'mask_review_required'
+                elif summary['required_total'] == 0:
+                    recommendation = 'no_required_skills'
+                elif setting['threshold'] is None:
+                    recommendation = 'threshold_not_configured'
+                elif score >= setting['threshold']:
+                    recommendation = 'priority_review'
                 else:
-                    recommendation = _classify(row['status'], score, setting['threshold'])
-                items.append({'application_id': row['id'], 'application_status': row['status'],
-                              **(summary or {'score': None, 'required_mentioned': None, 'required_total': None}),
-                              'recommendation': recommendation})
+                    recommendation = 'needs_review'
+                items.append({'application_id':row['id'],'application_status':row['status'],
+                    'snapshot_id':snapshot['id'] if snapshot else None,'current':current,
+                    'origin':'hr' if snapshot and snapshot['snapshot_kind']=='scored' else None,
+                    'automatic_state':None,'score':score,
+                    'required_mentioned':summary['required_mentioned'] if current else None,
+                    'required_total':summary['required_total'] if current else None,
+                    'source_review_status':snapshot['source_review_status'] if snapshot and snapshot['snapshot_kind']=='scored'
+                        else source_status,
+                    'automatic_masked':snapshot['automatic_masked'] if current else automatic_masked,
+                    'additional_masked':snapshot['additional_masked'] if current else additional_masked,
+                    'recommendation':recommendation})
             authorize_locked(db, request, user, 'hr')
-            return {'job_id': job_id, **setting, 'items': items,
+            return {'job_id': job_id, **setting,
+                    'worker':{'recent_heartbeat':False,'note':'Automatic screening worker is not enabled in PostgreSQL mode.'},
+                    'items': items,
                     'next_after': rows[limit - 1]['id'] if more else None,
-                    'notice': 'Local keyword-mention scores are provisional evidence only, not verified ability or a hiring decision. '
+                    'notice': 'Pending means no provisional score exists; it is not a negative result. PostgreSQL refresh is an explicit HR action. '
+                              'Keyword mentions are provisional evidence only, not verified ability or a hiring decision. '
                               'All applications require human review; none is rejected automatically.'}
+
+    @app.post('/api/applications/{application_id}/provisional-screening', status_code=201)
+    def refresh(application_id:int,payload:RefreshRequest,request:Request,user:HR):
+        from app.postgres_experimental import _record_postgres_screening
+        with connect() as db:
+            authorize_locked(db,request,user,'hr')
+            application=db.execute('SELECT id,status,job_id FROM applications WHERE id=%s FOR UPDATE',
+                                   (application_id,)).fetchone()
+            if application is None:
+                raise HTTPException(status_code=404,detail='Application not found')
+            if application['status'] in ('hired','rejected','withdrawn'):
+                raise HTTPException(status_code=409,detail='Application is finalized')
+            latest=db.execute('SELECT id FROM provisional_snapshots WHERE application_id=%s ORDER BY id DESC LIMIT 1',
+                              (application_id,)).fetchone()
+            current_id=latest['id'] if latest else None
+            if current_id != payload.expected_snapshot_id:
+                raise HTTPException(status_code=409,detail='Screening changed; reload before refreshing')
+            _record_postgres_screening(db,application_id,user.id,allow_advanced=True)
+            refreshed=db.execute('SELECT id FROM provisional_snapshots WHERE application_id=%s ORDER BY id DESC LIMIT 1',
+                                 (application_id,)).fetchone()
+            authorize_locked(db,request,user,'hr')
+            return {'snapshot_id':refreshed['id']}
+
+    @app.get('/api/applications/{application_id}/provisional-history')
+    def history(application_id:int,request:Request,user:HR):
+        with connect() as db:
+            authorize_locked(db,request,user,'hr')
+            if not db.execute('SELECT id FROM applications WHERE id=%s FOR SHARE',(application_id,)).fetchone():
+                raise HTTPException(status_code=404,detail='Application not found')
+            rows=db.execute('''SELECT id,job_id,job_revision,assignment_revision,source_review_status,
+                    snapshot_kind,automatic_masked,additional_masked,score,required_mentioned,required_total,
+                    created_by,created_at FROM provisional_snapshots WHERE application_id=%s
+                ORDER BY id DESC LIMIT 100''',(application_id,)).fetchall()
+            automatic=[]
+            authorize_locked(db,request,user,'hr')
+            return {'items':[dict(row) for row in rows],'automatic_results':automatic}
