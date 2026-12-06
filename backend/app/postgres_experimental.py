@@ -412,7 +412,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                         db.execute(KNOWLEDGE_SETTINGS_DDL)
                         db.execute(KNOWLEDGE_SETTINGS_AUDIT_DDL)
                         if seed_demo:
-                            db.execute('''INSERT INTO knowledge_settings(id,include_sample_policies) VALUES (1,true)
+                            db.execute('''INSERT INTO knowledge_settings(id,include_sample_policies) VALUES (1,false)
                                 ON CONFLICT(id) DO NOTHING''')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')

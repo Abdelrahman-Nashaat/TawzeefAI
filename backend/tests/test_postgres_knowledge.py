@@ -30,15 +30,18 @@ def test_hr_controls_sample_policy_retrieval_and_audit(mode):  # noqa: F811
     with TestClient(app) as hr, TestClient(app) as candidate:
         login(hr, 'hr')
         login(candidate, 'candidate')
-        assert hr.get('/api/knowledge/settings').json() == {'include_sample_policies': True}
+        assert hr.get('/api/knowledge/settings').json() == {'include_sample_policies': False}
         assert candidate.get('/api/knowledge/settings').status_code == 403
         assert candidate.post('/api/knowledge/settings', json={'include_sample_policies': False}).status_code == 403
-        result = candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()
+        assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'
+        assert hr.post('/api/knowledge/settings', json={'include_sample_policies': True}).json() == {
+            'include_sample_policies': True}
+        result = candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()
         assert result['mode'] == 'extractive'
-        assert {source['id'] for source in result['sources']} == {'pol-leave'}
+        assert {source['id'] for source in result['sources']} == {'pol-application'}
         assert hr.post('/api/knowledge/settings', json={'include_sample_policies': False}).json() == {
             'include_sample_policies': False}
-        assert candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()['mode'] == 'abstain'
+        assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'
         with db_for(mode) as db:
             row = db.execute('SELECT actor_id,include_sample_policies FROM knowledge_settings_audit').fetchone()
             assert row['actor_id'] is not None and row['include_sample_policies'] is False
