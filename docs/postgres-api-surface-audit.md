@@ -23,10 +23,10 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The current source returns 121 SQLite operations and 127 PostgreSQL-demo
-operations. Seventy-five operation pairs have the same method and path; 46 SQLite
+The latest source returns 121 SQLite operations and 128 PostgreSQL-demo
+operations. Seventy-six operation pairs have the same method and path; 45 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 74 of the 75 overlapping operations;
+OpenAPI comparison structurally matches 75 of the 76 overlapping operations;
 one differs in its request body: application decisions.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
@@ -45,6 +45,20 @@ candidate denial for PostgreSQL résumé mask, rubric assessment/source/history,
 application audit, global audit, dashboard, and cross-candidate application
 reads. These checks do not establish semantic parity or zero leaks across all
 roles and routes.
+
+**Current run (6 December 2026):** PostgreSQL HR decisions can include a
+short-lived, single-use review reference. The browser obtains it with a preview
+of the current masked résumé and job requirements; the server checks the HR
+actor, session, résumé/job digest, mask revision, application status revision,
+and expiry before consuming it. The feature passed two focused PostgreSQL
+integration tests, the browser decision regression, and 29 PostgreSQL API tests
+against a disposable instance. GitHub Actions run
+[`47604854908`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47604854908)
+passed on `5f3c59e` with 1,600 passed and 13 skipped, Ruff, and Docker hardening
+smoke. Pytest reported the OpenTelemetry deprecation and Pydantic alias warning.
+The inventory is now 76/76 exact path overlaps and 75/76 matching request and
+response contracts; application decisions remain the only contract difference.
+This does not make PostgreSQL primary or verify runtime parity.
 
 After adding collection, job, and section filters plus the explicit
 `experimental_hybrid` and `generate_answer` flags to the SQLite knowledge-answer

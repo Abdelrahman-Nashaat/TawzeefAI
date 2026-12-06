@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run [`47599899762`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762) passed on `4966f33` with 1,598 passed, 13 skipped, Ruff, CodeQL, and Docker hardening smoke; pytest reported OpenTelemetry deprecation and Pydantic alias warnings. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run [`47604854908`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47604854908) passed on `5f3c59e` with 1,600 passed, 13 skipped, Ruff, and Docker hardening smoke; pytest reported OpenTelemetry deprecation and Pydantic alias warnings. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -37,6 +37,17 @@ policy, and fairness review; human screening-time study; provider-enabled
 browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
+
+**Latest code update (6 December 2026):** Commit `5f3c59e` adds a PostgreSQL
+decision-preview flow that binds a one-time HR reference to the active session,
+current résumé/job source, mask revision, application status, and expiration.
+Two focused tests cover session isolation, replay prevention, expiry, source
+changes, and status changes. The full CI run
+[`47604854908`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47604854908)
+passed with 1,600 passed, 13 skipped, Ruff, and Docker hardening smoke. The
+OpenAPI inventory is now 76 exact path overlaps with 75 matching contracts;
+application decisions remain the only request-body difference. PostgreSQL is
+still an experimental slice, not the primary application store.
 
 **PostgreSQL candidate status conversations (6 December 2026):** Saved
 application-status turns now return current candidate-owned interview details
