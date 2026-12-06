@@ -118,6 +118,34 @@ class EvidenceCreate(BaseModel):
         return self
 
 
+class ReviewedPassage(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
+    start: StrictInt = Field(ge=0)
+    end: StrictInt = Field(gt=0)
+    excerpt: str = Field(min_length=1, max_length=500)
+    reviewed: StrictBool
+
+    @model_validator(mode='after')
+    def validate_range(self):
+        if not self.reviewed or self.end <= self.start or self.end - self.start > 500:
+            raise ValueError('Each passage requires explicit review and a valid range')
+        return self
+
+
+class EvidenceBundle(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    snapshot: str = Field(pattern=r'^[a-f0-9]{64}$')
+    items: list[ReviewedPassage] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode='after')
+    def unique_passages(self):
+        keys = [(item.criterion_ref, item.start, item.end) for item in self.items]
+        if len(set(keys)) != len(keys):
+            raise ValueError('Duplicate criterion and passage selections are not allowed')
+        return self
+
+
 class RubricSubmission(BaseModel):
     model_config = ConfigDict(extra='forbid')
     source_digest: str = Field(pattern='^[a-f0-9]{64}$')
@@ -334,6 +362,73 @@ def install_routes(app, connect, authenticate, authorize_locked):
                                     'start': start, 'end': end, 'excerpt': row['excerpt']})
             authorize_locked(db, request, user, 'hr')
             return current
+
+    @app.get('/api/applications/{application_id}/rubric/evidence-bundle/context')
+    def evidence_bundle_context(application_id: int, request: Request,
+                                user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, _, digest, source = _source(db, application_id)
+            authorize_locked(db, request, user, 'hr')
+            return {'snapshot': digest, 'source_sha256': source['source_sha256'],
+                    'offset_unit': 'unicode_code_points',
+                    'notice': 'Review each passage in context; a mention does not establish a qualification.'}
+
+    @app.post('/api/applications/{application_id}/rubric/evidence-bundle')
+    def save_evidence_bundle(application_id: int, payload: EvidenceBundle, request: Request,
+                             user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, masked, digest, source = _source(db, application_id)
+            if digest != payload.snapshot:
+                raise HTTPException(status_code=409, detail='Source or criteria changed; review again')
+            criteria = {criterion_ref(item) for item in source['criteria']}
+            context = source['context_sha256']
+            for item in payload.items:
+                if item.criterion_ref not in criteria:
+                    raise HTTPException(status_code=409, detail='Criterion changed; review again')
+                if (item.end > len(masked) or masked[item.start:item.end] != item.excerpt
+                        or not item.excerpt.strip()):
+                    raise HTTPException(status_code=409, detail='Passage changed; review again')
+
+            unique_spans = {(item.start, item.end) for item in payload.items}
+            existing_count = db.execute('SELECT count(*) AS n FROM hr_rubric_evidence WHERE application_id=%s',
+                                        (application_id,)).fetchone()['n']
+            existing_spans = { (row['start_offset'], row['end_offset']) for row in db.execute(
+                '''SELECT start_offset,end_offset FROM hr_rubric_evidence
+                   WHERE application_id=%s AND source_context=%s''', (application_id, context)).fetchall() }
+            additions = len(unique_spans - existing_spans)
+            if existing_count + additions > 250:
+                raise HTTPException(status_code=409, detail='Evidence reference limit reached')
+
+            results = []
+            for item in payload.items:
+                row = db.execute('''INSERT INTO hr_rubric_evidence
+                    (application_id,start_offset,end_offset,excerpt,created_by,source_context)
+                    VALUES (%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(application_id,source_context,start_offset,end_offset) DO NOTHING
+                    RETURNING id,application_id,start_offset,end_offset,excerpt''',
+                    (application_id,item.start,item.end,item.excerpt,user.id,context)).fetchone()
+                created = row is not None
+                if created:
+                    record_rubric_event(db, user.id, 'evidence_created', application_id=application_id,
+                                        reference_id=row['id'])
+                else:
+                    row = db.execute('''SELECT id,application_id,start_offset,end_offset,excerpt
+                        FROM hr_rubric_evidence
+                        WHERE application_id=%s AND source_context=%s AND start_offset=%s AND end_offset=%s
+                        FOR SHARE''', (application_id,context,item.start,item.end)).fetchone()
+                    if row is None or row['excerpt'] != item.excerpt:
+                        raise HTTPException(status_code=409, detail='Passage changed; review again')
+                results.append({'criterion_ref': item.criterion_ref,
+                                'evidence': {'evidence_ref': f"e-{row['id']}",
+                                             'application_id': row['application_id'],
+                                             'start': row['start_offset'], 'end': row['end_offset'],
+                                             'excerpt': row['excerpt']},
+                                'created': created})
+            authorize_locked(db, request, user, 'hr')
+            return {'items': results,
+                    'notice': 'Evidence saved for review; no judgment or score was changed.'}
 
     @app.post('/api/applications/{application_id}/rubric/evidence', status_code=201)
     def create_evidence(application_id: int, payload: EvidenceCreate, request: Request,

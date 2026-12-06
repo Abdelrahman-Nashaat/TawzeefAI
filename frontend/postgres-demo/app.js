@@ -624,6 +624,8 @@ async function showRubric(application, container) {
   const availableEvidence = [...savedEvidence];
   const evidenceSelectors = [];
   const panel = element("div");
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const pendingEvidence = [];
   panel.append(element("p", "Assess each job criterion as met, missing from the available source, or unknown. HR must review every judgment. Missing means not demonstrated in this source, not inability. Masking is incomplete; evidence does not verify qualifications."));
   panel.append(element("pre", JSON.stringify(source.job, null, 2)));
   const cv = element("textarea");
@@ -656,7 +658,7 @@ async function showRubric(application, container) {
   const form = element("form");
   const labels = {mandatory: "Mandatory", preferred: "Preferred", experience: "Experience", projects: "Projects", education: "Education"};
   const fields = [];
-  async function saveEvidence() {
+  function selectEvidence(criterionRef) {
     ensureCurrent(generation);
     const start = cv.selectionStart, end = cv.selectionEnd;
     if (cv.value !== source.resume_text.replace(/\r\n?/g, "\n")) throw new Error("CV display changed; reopen the rubric.");
@@ -674,8 +676,8 @@ async function showRubric(application, container) {
     if (splitsSurrogate(originalStart) || splitsSurrogate(originalEnd)) throw new Error("Select complete characters.");
     const span = {start: Array.from(source.resume_text.slice(0, originalStart)).length,
       end: Array.from(source.resume_text.slice(0, originalEnd)).length};
-    if (span.end - span.start > 1000) throw new Error("Evidence exceeds 1000 characters.");
-    return api(`/api/applications/${application.id}/rubric/evidence`, jsonPost({source_digest: source.source_digest, ...span}));
+    if (span.end - span.start > 500) throw new Error("Evidence exceeds 500 characters.");
+    return {criterion_ref: criterionRef, ...span, excerpt: source.resume_text.slice(originalStart, originalEnd), reviewed: true};
   }
   for (const criterion of source.criteria || []) {
     const row = element("div");
@@ -688,6 +690,7 @@ async function showRubric(application, container) {
     statusLabel.append(status);
     const evidence = element("span", "No evidence selected");
     const evidenceRefs = [];
+    const pendingForCriterion = [];
     const savedEvidenceLabel = element("label", "Attach a saved excerpt ");
     const savedEvidenceSelect = element("select");
     savedEvidenceSelect.setAttribute("aria-label", `Saved evidence for ${criterion.label}`);
@@ -716,16 +719,68 @@ async function showRubric(application, container) {
     attestationLabel.prepend(absenceAttestation);
     attestationLabel.hidden = true;
     status.addEventListener("change", () => { attestationLabel.hidden = status.value !== "missing"; });
-    row.append(statusLabel, button("Add selected evidence", async () => {
-      const saved = await saveEvidence();
-      ensureCurrent(generation);
-      evidenceRefs.push(saved.evidence_ref);
-      availableEvidence.push({evidence_ref: saved.evidence_ref, excerpt: saved.excerpt});
-      evidenceSelectors.forEach((refresh) => refresh());
-      evidence.textContent = `${evidenceRefs.length} evidence reference(s); latest: ${saved.excerpt}`;
+    row.append(statusLabel, button("Queue selected evidence", async () => {
+      if (pendingEvidence.length >= 30) throw new Error("Select no more than 30 excerpts in one evidence bundle.");
+      const queued = selectEvidence(criterion.criterion_ref);
+      if (pendingForCriterion.some((item) => item.start === queued.start && item.end === queued.end)) {
+        throw new Error("This excerpt is already queued for this criterion.");
+      }
+      pendingEvidence.push(queued); pendingForCriterion.push(queued); renderPendingEvidence();
+      evidence.textContent = `${pendingForCriterion.length} excerpt(s) queued; save the bundle to attach them.`;
     }), savedEvidenceLabel, attachSavedEvidence, evidence, attestationLabel);
-    fields.push({criterion, status, evidenceRefs, absenceAttestation}); form.append(row);
+    fields.push({criterion, status, evidenceRefs, absenceAttestation, evidence, pendingForCriterion}); form.append(row);
   }
+  const bundleStatus = element("p", translate("Pending excerpts are not saved until the evidence bundle is committed."));
+  const bundleList = element("ul");
+  function renderPendingEvidence() {
+    bundleList.replaceChildren(...pendingEvidence.map((item, index) => {
+      const criterion = (source.criteria || []).find((candidate) => candidate.criterion_ref === item.criterion_ref);
+      const row = element("li", `${criterion?.label || item.criterion_ref}: ${item.excerpt}`);
+      row.append(button("Remove", () => {
+        pendingEvidence.splice(index, 1);
+        const owner = fields.find((field) => field.criterion.criterion_ref === item.criterion_ref);
+        if (owner) {
+          const itemIndex = owner.pendingForCriterion.indexOf(item);
+          if (itemIndex >= 0) owner.pendingForCriterion.splice(itemIndex, 1);
+          owner.evidence.textContent = owner.pendingForCriterion.length
+            ? `${owner.pendingForCriterion.length} excerpt(s) queued; save the bundle to attach them.`
+            : (owner.evidenceRefs.length ? `${owner.evidenceRefs.length} evidence reference(s) selected` : "No evidence selected");
+        }
+        renderPendingEvidence();
+      }));
+      return row;
+    }));
+    bundleStatus.textContent = pendingEvidence.length
+      ? translate(`Queued excerpts: ${pendingEvidence.length}`)
+      : translate("Pending excerpts are not saved until the evidence bundle is committed.");
+    bundleSave.disabled = pendingEvidence.length === 0;
+  }
+  const bundleSave = button("Save selected evidence bundle", async () => {
+    ensureCurrent(generation);
+    if (!pendingEvidence.length || pendingEvidence.length > 30) {
+      throw new Error("Select between 1 and 30 reviewed excerpts.");
+    }
+    const result = await api(`/api/applications/${application.id}/rubric/evidence-bundle`,
+      jsonPost({snapshot: source.source_digest, items: pendingEvidence}));
+    ensureCurrent(generation);
+    for (const item of result.items || []) {
+      if (!availableEvidence.some((saved) => saved.evidence_ref === item.evidence.evidence_ref)) {
+        availableEvidence.push(item.evidence);
+      }
+      const owner = fields.find((field) => field.criterion.criterion_ref === item.criterion_ref);
+      if (owner && !owner.evidenceRefs.includes(item.evidence.evidence_ref)) {
+        owner.evidenceRefs.push(item.evidence.evidence_ref);
+        owner.evidence.textContent = `${owner.evidenceRefs.length} evidence reference(s); latest: ${item.evidence.excerpt}`;
+      }
+    }
+    evidenceSelectors.forEach((refresh) => refresh());
+    pendingEvidence.length = 0;
+    for (const field of fields) field.pendingForCriterion.length = 0;
+    renderPendingEvidence();
+    bundleStatus.textContent = translate("Evidence bundle saved; no judgment or score was changed.");
+  });
+  bundleSave.disabled = true;
+  form.append(bundleStatus, bundleList, bundleSave);
   if (!fields.length) form.append(element("p", "No criteria are configured for this job. Add job requirements before applicants are submitted."));
   const submit = element("button", "Save HR rubric review"); submit.type = "submit"; form.append(submit);
   form.addEventListener("submit", (event) => {
@@ -733,6 +788,7 @@ async function showRubric(application, container) {
     action(event.submitter, async () => {
       ensureCurrent(generation);
       if (!fields.length) throw new Error("This job has no rubric criteria.");
+      if (pendingEvidence.length) throw new Error("Save the pending evidence bundle before submitting the assessment.");
       const judgments = fields.map(({criterion, status, evidenceRefs, absenceAttestation}) => ({
         criterion_ref: criterion.criterion_ref, status: status.value, evidence_refs: evidenceRefs,
         reviewed_by_hr: status.value !== "unknown",

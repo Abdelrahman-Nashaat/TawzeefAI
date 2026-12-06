@@ -1640,6 +1640,9 @@
     "Complete": "مكتمل",
     "HR decisions remain manual; this status summarizes saved records.": "تظل قرارات الموارد البشرية يدوية؛ وتلخص هذه الحالة السجلات المحفوظة.",
     "Could not load workflow status. Refresh and try again.": "تعذر تحميل حالة سير العمل. حدّث الصفحة وحاول مجددًا.",
+    "Pending excerpts are not saved until the evidence bundle is committed.": "لن تُحفظ المقتطفات المعلقة حتى اعتماد حزمة الأدلة.",
+    "Queued excerpts: ${count}": "المقتطفات المحددة: ${count}",
+    "Evidence bundle saved; no judgment or score was changed.": "حُفظت حزمة الأدلة؛ لم يتغير أي حكم أو تقييم.",
   }));
 
   const englishSourceTemplates = [...englishSourceTranslations]

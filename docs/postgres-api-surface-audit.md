@@ -23,10 +23,10 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 121 SQLite operations and 129 PostgreSQL-demo
-operations. Seventy-seven operation pairs have the same method and path; 44
+The latest source returns 121 SQLite operations and 131 PostgreSQL-demo
+operations. Seventy-nine operation pairs have the same method and path; 42
 SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
-The OpenAPI comparison structurally matches all 77 overlapping operations.
+The OpenAPI comparison structurally matches all 79 overlapping operations.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
@@ -58,6 +58,17 @@ smoke. Pytest reported the OpenTelemetry deprecation and Pydantic alias warning.
 At that commit, the inventory was 76/76 exact path overlaps and 75/76 matching
 request and response contracts. The SQLite decision body has since been aligned.
 This does not make PostgreSQL primary or verify runtime parity.
+
+**Atomic reviewed evidence bundles (6 December 2026):** PostgreSQL now exposes
+the same rubric evidence-bundle context and save paths as SQLite. The save
+operation validates a current source snapshot, reviewed passages, criterion
+references, and exact masked-source offsets, then writes the entire bundle and
+its metadata audit events in one database transaction. The PostgreSQL demo UI
+queues up to 30 selections for a single explicit save and prevents assessment
+submission while a bundle remains pending. The API contract inventory now
+matches all 79 overlapping operations. This is route/schema parity only; the
+current feature still requires execution in a PostgreSQL browser journey and
+does not establish general semantic parity or primary-store readiness.
 
 **PostgreSQL rubric audit event stream (6 December 2026):** The PostgreSQL app
 now writes bounded metadata for rubric criterion/evidence creation, HR

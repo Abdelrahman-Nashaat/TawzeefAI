@@ -677,6 +677,16 @@ leave categories unknown. Selections are source-bound and become stale if the
 CV or job changes. This is a subjective HR review, not verified qualification
 or an automatic hiring decision; masking is incomplete.
 
+HR can queue up to 30 reviewed passages and save them together using
+`GET /api/applications/{id}/rubric/evidence-bundle/context` and
+`POST /api/applications/{id}/rubric/evidence-bundle`. The save binds all
+selections to one current source snapshot, verifies each criterion and exact
+masked-source span, and commits all new excerpts and audit metadata atomically.
+The browser requires this explicit bundle save before attaching queued evidence
+to an assessment. Existing excerpts remain individually selectable. A mention
+in a résumé does not establish a qualification; HR remains responsible for the
+assessment.
+
 HR can use `GET /api/applications/{id}/rubric-source` to obtain the partially
 masked résumé, job requirements and a source digest. `POST
 /api/applications/{id}/rubric-assessment` saves exactly five human judgments:
