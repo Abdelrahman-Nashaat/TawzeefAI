@@ -26,9 +26,9 @@ HR-only resolution only after independent Gmail inspection. A verified send
 closes the delivery; a verified non-send marks it rejected and requires a
 revised, re-reviewed draft before another attempt. The combined PostgreSQL
 confirmation, investigation, revision, and cancellation-email suites passed
-28 tests, and five browser-control regressions passed. The static inventory is
-now 123 SQLite operations, 152 PostgreSQL operations, and 99 structurally
-matching shared contracts. This does not establish provider receipt or human
+28 tests, and five browser-control regressions passed. The current static
+inventory is 123 SQLite operations, 154 PostgreSQL operations, and 101
+structurally matching shared contracts. This does not establish provider receipt or human
 verification quality. An earlier synthetic
 confirmation message was accepted by Gmail; inbox receipt remains unverified,
 and no candidate or teammate email was sent.
@@ -43,12 +43,12 @@ review flow. The focused SQLite outbox regression suite is being rerun for this
 change; live Gmail recovery has not been verified.
 
 The latest completed full GitHub CI run
-[47688484511](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47688484511)
-passed on `f1a1ead`: 1,622 passed, 13 skipped, and two warnings in 769.79
-seconds; Ruff, CodeQL, and the Docker hardening smoke passed. The warnings are
-an OpenTelemetry logging deprecation and a Pydantic alias warning. This confirms
-automated behavior for that commit. It does not establish semantic parity, live
-provider quality, or production readiness.
+[`47705982867`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47705982867)
+passed on `89ee646`: 1,622 passed, 13 skipped, and one warning in 493.27
+seconds; Ruff and the Docker hardening smoke passed. The run includes the new
+PostgreSQL PDF/DOCX upload code, but no dedicated integration case exercises
+that route. It does not establish semantic parity, live provider quality, or
+production readiness.
 
 The collection-filter implementation was checked with the knowledge collection,
 knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,

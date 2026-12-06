@@ -464,8 +464,10 @@ returned a generated answer with a permitted page-2 citation using the live
 provider. This single development check is not an answer-quality evaluation or
 evidence of reliability across policies, languages, or access scenarios.
 Document changes are audited without storing document text in the audit row.
-Documents are limited to 4,000 characters each and 500 active documents; the
-local interface accepts synthetic material only.
+The text endpoint accepts up to 200,000 characters per request; the manual text
+form is limited to 4,000 characters. Extracted file imports create bounded
+4,000-character segments, and the store limits the total to 500 active
+segments. The local interface accepts synthetic material only.
 HR can list active document metadata in the browser or through
 `GET /api/knowledge/documents`, and deactivate documents from the browser or via
 `POST /api/knowledge/documents/{id}/deactivate`. The list excludes document bodies;

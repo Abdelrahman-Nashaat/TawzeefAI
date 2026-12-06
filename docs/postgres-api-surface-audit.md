@@ -37,9 +37,10 @@ PostgreSQL hybrid search also supports the pinned local cross-encoder for up to
 20 fused lexical candidates when explicitly enabled; this path still needs
 quality, latency, and memory evaluation. This is route/configuration evidence,
 not a provider health check or feature-parity result. CI run
-[`47700347823`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47700347823)
-passed on `b335dca` with the hybrid-status and optional reranker code included;
-the run does not measure PostgreSQL ranking quality or latency.
+[`47705982867`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47705982867)
+passed on `89ee646` with 1,622 passed, 13 skipped, one warning, Ruff, and the
+Docker hardening smoke; the run does not measure PostgreSQL ranking quality or
+latency and does not include a dedicated upload integration case.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
