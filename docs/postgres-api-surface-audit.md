@@ -23,10 +23,11 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 121 SQLite operations and 131 PostgreSQL-demo
-operations. Seventy-nine operation pairs have the same method and path; 42
+The latest source returns 121 SQLite operations and 147 PostgreSQL-demo
+operations. Ninety-five operation pairs have the same method and path; 26
 SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
-The OpenAPI comparison structurally matches all 79 overlapping operations.
+The OpenAPI comparison structurally matches all 95 overlapping operations,
+with zero parameter, request-body, or response-schema differences.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
