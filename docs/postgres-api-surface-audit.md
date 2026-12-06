@@ -21,15 +21,16 @@ operations. It does not compare authorization, side effects, transactions, or
 user-interface behavior. Matching contracts are not evidence that the two
 implementations behave the same.
 
-## Current inventory observed 6 December 2026
+## Current inventory observed 7 December 2026
 
 The latest local source returns 123 SQLite operations and 154 PostgreSQL-demo
 operations. One hundred and one operation pairs have the same method and path;
 22 SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
 The OpenAPI comparison structurally matches all 101 overlapping operations,
 with zero parameter, request-body, or response-schema differences. This is a
-local source inventory; the new document-upload behavior has not yet run through
-PostgreSQL integration tests or CI.
+local source inventory and does not establish runtime parity. The new generic
+document-upload route passed eight focused PostgreSQL integration tests locally
+on 7 December; full CI for its test commit is pending.
 The PostgreSQL demo now also implements the SQLite-compatible
 `GET /api/knowledge/hybrid-status` route. It reports only whether the
 PostgreSQL hybrid and Groq features are configured, never their credentials.
@@ -39,8 +40,10 @@ quality, latency, and memory evaluation. This is route/configuration evidence,
 not a provider health check or feature-parity result. CI run
 [`47705982867`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47705982867)
 passed on `89ee646` with 1,622 passed, 13 skipped, one warning, Ruff, and the
-Docker hardening smoke; the run does not measure PostgreSQL ranking quality or
-latency and does not include a dedicated upload integration case.
+Docker hardening smoke. A later CI run for the upload integration tests is
+[`47708780907`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47708780907)
+on `56d5d13`; it was still in progress at this update. Neither run measures
+PostgreSQL ranking quality, latency, or full semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
