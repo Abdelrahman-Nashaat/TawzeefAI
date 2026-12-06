@@ -560,7 +560,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 WHERE active AND (%s='hr' OR collection IN ('handbook','job_description'))
                 ORDER BY id DESC LIMIT 500 FOR SHARE''', (user.role,)).fetchall()
             authorize_locked(db, request, user, 'content_manager')
-            return {'items': [{key: value for key, value in dict(row).items() if key not in ('job_id', 'section') or value is not None} for row in rows]}
+            return {'items': [{key: value for key, value in dict(row).items() if value is not None} for row in rows]}
 
     @app.post('/api/knowledge/documents/text', status_code=201)
     def create(payload: Document, request: Request, user: Annotated[User, Depends(authenticate)]):
