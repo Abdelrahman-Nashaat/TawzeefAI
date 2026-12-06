@@ -52,6 +52,9 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         assert compatible_review.status_code == 200, compatible_review.text
         assert compatible_review.json()['audit_event_id'] == response.json()['audit_event_id']
         assert compatible_review.json()['outdated'] is False
+        assert compatible_review.json()['result']['coverage_percent'] == 40
+        assert len(compatible_review.json()['result']['components']) == 5
+        assert all(component['claims'] == [] for component in compatible_review.json()['result']['components'])
         assert candidate.post(review_url, json={'source_digest': source['source_digest'], 'items': items}).status_code == 403
         with db_for(mode) as db:
             event = db.execute("SELECT details FROM audit_events WHERE application_id=%s AND action='rubric_reviewed'", (app_id,)).fetchone()

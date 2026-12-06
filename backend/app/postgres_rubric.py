@@ -791,7 +791,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
             if review['source_digest'] != digest:
                 raise HTTPException(status_code=409, detail='Source changed; review again')
             data = json.loads(review['review_json'])
-            if data.get('version') == 2 and validate_saved_review(db, application_id, data, digest) is None:
+            validated = validate_saved_review(db, application_id, data, digest)
+            if validated is None:
                 raise HTTPException(status_code=409, detail='Assessment evidence or criteria cannot be verified')
             history = db.execute('''SELECT h.audit_event_id,e.actor_id,e.action,e.application_id AS audit_application,
                     e.details,h.reviewer_id,h.source_digest,h.review_json
@@ -814,10 +815,23 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=409, detail='Assessment audit history cannot be verified')
             result = data.get('result')
             if result is None:
-                validated = validate_saved_review(db, application_id, data, digest)
-                if validated is None:
-                    raise HTTPException(status_code=409, detail='Assessment cannot be verified')
-                result = {'minimum_score': validated['lower'], 'maximum_score': validated['upper']}
+                legacy_labels = {
+                    'mandatory_skills': 'mandatory', 'preferred_skills': 'preferred',
+                    'experience': 'experience', 'projects': 'projects', 'education': 'education',
+                }
+                by_category = {item.category: item for item in validated['items']}
+                components = []
+                for category, label in legacy_labels.items():
+                    item = by_category[category]
+                    weight = WEIGHTS[category]
+                    minimum = round(weight * item.score / 100, 2) if item.score is not None else 0
+                    maximum = minimum if item.score is not None else weight
+                    components.append({'category': label, 'minimum_points': minimum,
+                        'maximum_points': maximum, 'unconfigured': False, 'claims': []})
+                result = {'minimum_score': validated['lower'], 'maximum_score': validated['upper'],
+                    'coverage_percent': sum(WEIGHTS[item.category] for item in validated['items']
+                                             if item.score is not None),
+                    'components': components}
             return {'id': history['audit_event_id'], 'audit_event_id': history['audit_event_id'],
                     'actor_id': review['reviewer_id'], 'created_at': review['reviewed_at'],
                     'source_digest': digest, 'reviewer_id': review['reviewer_id'],
