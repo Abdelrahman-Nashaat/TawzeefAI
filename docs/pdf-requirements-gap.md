@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. SQLite and PostgreSQL now use the same exact NFKC/case/whitespace normalization for duplicates; PostgreSQL scans at most the newest 2,000 applications and returns up to 50 matches. | Partial: exact duplicate text is not fake-CV detection; labels are synthetic and unreviewed, and no human time-to-hire or screening-volume outcome is established. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | CI run [`47668837829`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47668837829) passed on `c471c3b` with 1,613 passed, 13 skipped, one warning, Ruff, CodeQL, and Docker hardening smoke; the backend suite took 591.40 seconds. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | CI run [`47675620795`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47675620795) passed on `3fd8843` with 1,614 passed, 13 skipped, two warnings, Ruff, all three CodeQL analyses, GitGuardian, and Docker hardening smoke; the backend suite took 480.68 seconds. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -38,11 +38,21 @@ browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
+**Synthetic migration scheduling check (6 December 2026):** the explicit
+application-demo schema option now converts SQLite interview and slot timestamps
+to PostgreSQL `timestamptz`, maps the booked-slot relation, converts the slot
+withdrawal flag to boolean, and supplies required scheduling defaults. Against
+a newly created disposable PostgreSQL database, the full 13-test rehearsal
+module passed. Its migrated-app regression read an existing candidate interview,
+created a new slot as HR, and booked it as the candidate. Ruff, Python compilation,
+and `git diff --check` also passed locally. This narrows one application-startup
+gap; it does not prove all-route parity or a primary-store cutover.
+
 **Latest verified CI update (6 December 2026):** Run
-[`47668837829`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47668837829)
-passed for commit `c471c3b` with 1,613 passed, 13 skipped, one warning,
-Ruff, all three CodeQL analyses, and Docker hardening smoke. The backend suite
-completed in 591.40 seconds against disposable PostgreSQL/pgvector. The
+[`47675620795`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47675620795)
+passed for commit `3fd8843` with 1,614 passed, 13 skipped, two warnings,
+Ruff, all three CodeQL analyses, GitGuardian, and Docker hardening smoke. The
+backend suite completed in 480.68 seconds against disposable PostgreSQL/pgvector. The
 PostgreSQL knowledge-settings flag and audit value now use a constrained
 smallint 0/1 representation aligned with the rehearsal schema; the demo seed
 writes numeric zero. PostgreSQL also now exposes SQLite's HR-only `/api/audit`
