@@ -23,6 +23,7 @@ from app.rubric import Assessment as CriterionAssessment
 from app.rubric import Claim, calculate_rubric, criteria_fingerprint, evidence_is_current
 
 WEIGHTS = {'mandatory_skills': 40, 'preferred_skills': 15, 'experience': 20, 'projects': 15, 'education': 10}
+MAX_COMPARISON_APPLICATIONS = 200
 DDL = '''CREATE TABLE IF NOT EXISTS hr_rubric_assessments (
     application_id bigint PRIMARY KEY REFERENCES applications(id),
     reviewer_id bigint NOT NULL REFERENCES users(id),
@@ -653,6 +654,90 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'hr')
             return {'assessment_event_id': latest['audit_event_id'], 'questions': questions, 'omitted_count': omitted,
                     'notice': 'Suggestions require HR review for job relevance and fairness. Evidence offsets refer to the overall category in the masked résumé, not each skill; they do not verify qualifications. The direct-attribute filter is incomplete.'}
+
+    @app.get('/api/jobs/{job_id}/rubric/comparison')
+    def compare_job_rubrics(job_id: str, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Compare only current, human-reviewed ranges for applications in one job."""
+        from app.postgres_feedback import current_review_record
+
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT id FROM jobs WHERE id=%s FOR SHARE', (job_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Job not found')
+            applications = db.execute('''SELECT id FROM applications WHERE job_id=%s
+                ORDER BY id LIMIT %s''', (job_id, MAX_COMPARISON_APPLICATIONS + 1)).fetchall()
+            if len(applications) > MAX_COMPARISON_APPLICATIONS:
+                raise HTTPException(status_code=409, detail='Too many applications for a single comparison')
+
+            results = []
+            for application in applications:
+                application_id = application['id']
+                item = {'application_id': application_id, 'assessment_id': None,
+                        'status': 'not_assessed', 'outdated': False, 'bounds': None, 'questions': []}
+                latest = db.execute('''SELECT max(audit_event_id) AS id FROM hr_rubric_history
+                    WHERE application_id=%s''', (application_id,)).fetchone()['id']
+                if latest is not None:
+                    item['assessment_id'] = latest
+                    try:
+                        _, _, digest, _ = _source(db, application_id)
+                    except HTTPException as error:
+                        if error.status_code not in (409, 422):
+                            raise
+                        item.update(status='outdated', outdated=True)
+                    else:
+                        review = current_review_record(db, application_id, latest, digest)
+                        if review is None:
+                            item.update(status='outdated', outdated=True)
+                        else:
+                            if review['version'] == 2:
+                                result = review['result']
+                                item.update(status='current', bounds={
+                                    'minimum': result['minimum_score'],
+                                    'maximum': result['maximum_score'],
+                                    'coverage_percent': result['coverage_percent'],
+                                })
+                                labels = {criterion_ref(criterion): criterion['label']
+                                          for criterion in review['criteria']}
+                                for category in CRITERION_WEIGHTS:
+                                    for claim in getattr(review['assessment'], category):
+                                        if claim.status not in ('unknown', 'missing'):
+                                            continue
+                                        label = labels[claim.criterion_ref]
+                                        item['questions'].append({
+                                            'criterion_ref': claim.criterion_ref,
+                                            'criterion': label,
+                                            'status': claim.status,
+                                            'question': f'Can you describe any relevant experience or evidence for: {label}?',
+                                            'question_ar': f'هل يمكنك وصف خبرتك أو تقديم مثال ذي صلة بالمعيار التالي: {label}؟',
+                                        })
+                            else:
+                                coverage = sum(WEIGHTS[entry.category] for entry in review['items']
+                                               if entry.score is not None)
+                                item.update(status='current', bounds={
+                                    'minimum': review['lower'], 'maximum': review['upper'],
+                                    'coverage_percent': coverage,
+                                })
+                results.append(item)
+
+            comparisons = []
+            current = [item for item in results if item['status'] == 'current']
+            for index, left in enumerate(current):
+                for right in current[index + 1:]:
+                    left_bounds, right_bounds = left['bounds'], right['bounds']
+                    relation = ('left_higher' if left_bounds['minimum'] > right_bounds['maximum'] else
+                                'right_higher' if right_bounds['minimum'] > left_bounds['maximum'] else
+                                'inconclusive')
+                    comparisons.append({'left_application_id': left['application_id'],
+                                        'right_application_id': right['application_id'],
+                                        'relation': relation})
+            result = {'job_id': job_id, 'applications': results, 'comparisons': comparisons,
+                      'notice': 'These ranges summarize reviewed evidence, not ability or a hiring decision. '
+                                'Overlapping or touching ranges are inconclusive; a human must review each assessment.'}
+
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+        return result
 
     @app.post('/api/hr/rubric-comparison')
     def compare(payload: Comparison, request: Request, user: Annotated[User, Depends(authenticate)]):

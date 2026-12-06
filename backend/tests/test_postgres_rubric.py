@@ -102,6 +102,66 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         assert candidate.get('/api/applications').json()[0]['status'] == 'submitted'
 
 
+def test_shared_job_rubric_comparison_is_hr_only_and_uncertainty_aware(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app_ids = [candidate.post('/api/applications', params={
+            'job_id': job, 'filename': f'resume-{index}.docx',
+        }, content=resume_bytes()).json()['id'] for index in range(3)]
+        endpoint = f'/api/jobs/{job}/rubric/comparison'
+        assert candidate.get(endpoint).status_code == 403
+        assert candidate.get('/api/jobs/not-a-real-job/rubric/comparison').status_code == 403
+
+        login(hr, 'hr')
+        assert hr.get('/api/jobs/not-a-real-job/rubric/comparison').status_code == 404
+        criteria = hr.get(f'/api/jobs/{job}/rubric/criteria').json()
+        for app_id, judgment_status in zip(app_ids[:2], ('met', 'missing'), strict=True):
+            review_mask(hr, app_id)
+            source = hr.get(f'/api/applications/{app_id}/rubric/source').json()
+            text = source['text']
+            start = next(index for index, character in enumerate(text) if not character.isspace())
+            evidence = hr.post(f'/api/applications/{app_id}/rubric/evidence', json={
+                'start': start, 'end': start + 1, 'expected_source_context': source['source_context'],
+            })
+            assert evidence.status_code == 201, evidence.text
+            judgments = [{
+                'criterion_ref': criterion['criterion_ref'], 'status': judgment_status,
+                'evidence_refs': [evidence.json()['evidence_ref']],
+                'absence_review_attested': judgment_status == 'missing',
+            } for criterion in criteria]
+            saved = hr.post(f'/api/applications/{app_id}/rubric/assessment', json={
+                'source_digest': source['source_digest'],
+                'expected_source_context': source['source_context'], 'judgments': judgments,
+            })
+            assert saved.status_code == 201, saved.text
+
+        response = hr.get(endpoint)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert [item['application_id'] for item in result['applications']] == app_ids
+        reviewed = {item['application_id']: item for item in result['applications']}
+        configured_weight = sum({'mandatory': 40, 'preferred': 15, 'experience': 20,
+                                 'projects': 15, 'education': 10}[category]
+                                for category in {criterion['category'] for criterion in criteria})
+        assert reviewed[app_ids[0]]['status'] == 'current'
+        assert reviewed[app_ids[0]]['bounds'] == {
+            'minimum': float(configured_weight), 'maximum': 100.0,
+            'coverage_percent': float(configured_weight),
+        }
+        assert reviewed[app_ids[0]]['questions'] == []
+        assert reviewed[app_ids[1]]['bounds'] == {
+            'minimum': 0.0, 'maximum': float(100 - configured_weight),
+            'coverage_percent': float(configured_weight),
+        }
+        assert len(reviewed[app_ids[1]]['questions']) == len(criteria)
+        assert reviewed[app_ids[2]]['status'] == 'not_assessed'
+        assert result['comparisons'] == [{
+            'left_application_id': app_ids[0], 'right_application_id': app_ids[1], 'relation': 'left_higher',
+        }]
+        assert all('resume_text' not in item and 'evidence' not in item for item in result['applications'])
+
+
 def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
         login(candidate, 'candidate')
