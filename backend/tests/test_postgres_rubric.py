@@ -23,10 +23,15 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         app_id = created.json()['id']
         review_mask(hr, app_id)
         source_url = f'/api/applications/{app_id}/rubric-source'
+        compatible_source_url = f'/api/applications/{app_id}/rubric/source'
         review_url = f'/api/applications/{app_id}/rubric-assessment'
         assert candidate.get(source_url).status_code == 403
+        assert candidate.get(compatible_source_url).status_code == 403
         assert candidate.get(review_url).status_code == 403
         source = hr.get(source_url).json()
+        compatible_source = hr.get(compatible_source_url).json()
+        assert compatible_source['text'] == source['resume_text']
+        assert compatible_source['source_digest'] == source['source_digest']
         text = source['resume_text']
         start = next(i for i, c in enumerate(text) if not c.isspace())
         names = ['mandatory_skills', 'preferred_skills', 'experience', 'projects', 'education']

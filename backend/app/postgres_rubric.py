@@ -652,13 +652,15 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return {'job_id': job_id, 'reviews': comparisons, 'pairs': pairs,
                     'notice': 'Human judgments are unverified; overlapping ranges are indeterminate, not a tie or hiring decision.'}
 
-    @app.get('/api/applications/{application_id}/rubric-source')
+    @app.get('/api/applications/{application_id}/rubric/source', operation_id='postgres_rubric_source_compatible')
+    @app.get('/api/applications/{application_id}/rubric-source', operation_id='postgres_rubric_source')
     def source(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             row, masked, digest, source = _source(db, application_id)
             authorize_locked(db, request, user, 'hr')
-            return {'source_digest': digest, 'resume_text': masked, 'mask_status': source['status'],
+            return {'source_digest': digest, 'resume_text': masked, 'text': masked,
+                'mask_status': source['status'],
                 'source_sha256': source['source_sha256'], 'source_context': source['context_sha256'],
                 'mask_revision': source['mask_revision'], 'job': {
                 'title': row['title'], 'required_skills': json.loads(row['required_skills']),
