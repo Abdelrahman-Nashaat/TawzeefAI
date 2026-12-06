@@ -102,6 +102,7 @@ def test_postgres_provisional_refresh_and_history_are_snapshot_bound(mode):  # n
         assert initial['application_id'] == application_id
         assert initial['recommendation'] == 'pending'
         assert hr.post(refresh_path, json={'expected_snapshot_id': initial['snapshot_id']}).status_code == 409
+        assert hr.post(f'/api/applications/{application_id}/screen').status_code == 409
 
         mask_path = f'/api/applications/{application_id}/resume/mask'
         source = hr.get(mask_path).json()

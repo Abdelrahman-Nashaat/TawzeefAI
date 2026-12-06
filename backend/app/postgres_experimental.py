@@ -145,6 +145,8 @@ def _record_postgres_screening(db, application_id: int, actor_id: int, *, allow_
     if row['status'] != 'submitted' and not (allow_advanced and row['status'] == 'advanced'):
         raise HTTPException(status_code=409, detail='Application is not awaiting screening')
     source = postgres_masked_source(db, application_id)
+    if source['status'] != 'reviewed':
+        raise HTTPException(status_code=409, detail='Resume mask is not reviewed; review it before screening')
     if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
             or len(normalize(source['text'])) > 16000):
         raise HTTPException(status_code=422, detail='Resume exceeds experimental screening work limit')
