@@ -43,7 +43,8 @@ def test_duplicate_review_end_to_end_and_role_boundaries(mode):  # noqa: F811
         assert result.status_code == 200, result.text
         data = result.json()
         assert data['application_id'] == source
-        assert data['match_type'] == 'exact_extracted_text'
+        assert data['match_type'] == 'exact_normalized_text'
+        assert data['scanned'] >= 2
         assert data['truncated'] is False
         assert [match['application_id'] for match in data['matches']] == [duplicate]
         assert set(data['matches'][0]) == {'application_id', 'candidate_id', 'job_id', 'status', 'created_at'}

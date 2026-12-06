@@ -1066,12 +1066,13 @@ function renderApplications(applications, jobs) {
         const result = await api(`/api/applications/${application.id}/duplicates`);
         ensureCurrent(generation);
         if (view !== duplicatesGeneration) return;
-        const rows = [element("p", "Only identical extracted CV text is checked. A match is not proof of fraud.")];
+        const rows = [element("p", "Only exact normalized extracted CV text is checked. A match is not proof of fraud.")];
         if (!result.matches.length) rows.push(element("p", "No exact matches found."));
         for (const match of result.matches) {
           rows.push(element("p", `Application ${match.application_id} · Candidate ${match.candidate_id} · Job ${match.job_id} · ${match.status}`));
         }
         if (result.truncated) rows.push(element("p", "Only the first 50 matches are shown."));
+        if (result.scan_truncated) rows.push(element("p", "Only the newest 2,000 applications were checked."));
         duplicatesPanel.replaceChildren(...rows);
       }), duplicatesPanel);
       const graphForm = element("form");

@@ -1,10 +1,11 @@
-"""HR-only exact extracted-text comparison for the synthetic demo."""
+"""HR-only exact normalized extracted-text comparison for the synthetic demo."""
 
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
 from app.auth import User
+from app.recruitment import normalize
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
@@ -12,17 +13,30 @@ def install_routes(app, connect, authenticate, authorize_locked):
     def duplicate_applications(application_id: int, request: Request,
                                user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
             authorize_locked(db, request, user, 'hr')
             source = db.execute('SELECT resume_text FROM applications WHERE id=%s FOR SHARE',
                                 (application_id,)).fetchone()
             if source is None:
                 raise HTTPException(status_code=404, detail='Application not found')
             matches = []
-            # Empty text has no useful identity; do not group blank documents.
-            if source['resume_text'].strip():
-                matches = db.execute('''SELECT id AS application_id, candidate_id, job_id, status, created_at
-                    FROM applications WHERE id<>%s AND resume_text COLLATE "C" = %s COLLATE "C"
-                    ORDER BY id DESC LIMIT 51''', (application_id, source['resume_text'])).fetchall()
+            target = normalize(source['resume_text'] or '')
+            scanned = 0
+            scan_truncated = False
+            if target:
+                # Match the SQLite demo's NFKC, casefold, and whitespace
+                # normalization while keeping the scan bounded and consistent.
+                candidates = db.execute('''SELECT id AS application_id, candidate_id, job_id,
+                        status, created_at, resume_text
+                    FROM applications WHERE id<>%s ORDER BY id DESC LIMIT 2001''',
+                    (application_id,)).fetchall()
+                scanned = min(len(candidates), 2000)
+                scan_truncated = len(candidates) > 2000
+                for candidate in candidates[:2000]:
+                    if normalize(candidate['resume_text'] or '') == target:
+                        matches.append({key: candidate[key] for key in
+                                        ('application_id', 'candidate_id', 'job_id', 'status', 'created_at')})
             authorize_locked(db, request, user, 'hr')
-            return {'application_id': application_id, 'match_type': 'exact_extracted_text',
-                    'matches': matches[:50], 'truncated': len(matches) > 50}
+            return {'application_id': application_id, 'match_type': 'exact_normalized_text',
+                    'matches': matches[:50], 'scanned': scanned,
+                    'truncated': len(matches) > 50, 'scan_truncated': scan_truncated}
