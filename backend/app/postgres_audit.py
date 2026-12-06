@@ -35,6 +35,17 @@ def _summary(action: str, details: str) -> dict:
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/audit')
+    def audit(request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Preserve the primary app's HR-only full audit export for compatibility."""
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            rows = db.execute('''SELECT id,application_id,actor_id,action,details,created_at
+                FROM audit_events ORDER BY id DESC''').fetchall()
+            authorize_locked(db, request, user, 'hr')
+            return [dict(row) for row in rows]
+
     @app.get('/api/audit/timeline')
     def audit_timeline(request: Request, user: Annotated[User, Depends(authenticate)],
                        limit: int = Query(default=20, ge=1, le=100),

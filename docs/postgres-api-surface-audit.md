@@ -23,10 +23,10 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 121 SQLite operations and 147 PostgreSQL-demo
-operations. Ninety-five operation pairs have the same method and path; 26
+The latest source returns 121 SQLite operations and 150 PostgreSQL-demo
+operations. Ninety-eight operation pairs have the same method and path; 23
 SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
-The OpenAPI comparison structurally matches all 95 overlapping operations,
+The OpenAPI comparison structurally matches all 98 overlapping operations,
 with zero parameter, request-body, or response-schema differences.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
@@ -45,6 +45,17 @@ candidate denial for PostgreSQL résumé mask, rubric assessment/source/history,
 application audit, global audit, dashboard, and cross-candidate application
 reads. These checks do not establish semantic parity or zero leaks across all
 roles and routes.
+
+**HR global-audit compatibility (6 December 2026):** PostgreSQL now implements
+the primary SQLite app's `GET /api/audit` route with the same array fields and
+newest-first ordering. Access is HR-only, and the server rechecks the active
+session before returning. The route intentionally preserves the primary API's
+raw event details, so consumers must continue to treat these as sensitive HR
+records; the separately available paginated audit timeline remains redacted.
+Four focused PostgreSQL audit tests passed locally, including candidate denial,
+the response shape, and session revocation. OpenAPI now matches all 98 of 98
+shared method/path contracts. This improves one route's behavioral compatibility
+and does not establish broad runtime parity or make PostgreSQL the primary store.
 
 **Current run (6 December 2026):** PostgreSQL HR decisions can include a
 short-lived, single-use review reference. The browser obtains it with a preview
