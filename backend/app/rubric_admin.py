@@ -24,6 +24,7 @@ from app.rubric import (
     calculate_rubric,
     criteria_fingerprint,
     evidence_is_current,
+    job_fingerprint,
 )
 
 router = APIRouter(prefix='/api')
@@ -169,6 +170,8 @@ def initialize_rubric_admin(path: str | Path) -> None:
             db.execute('ALTER TABLE rubric_assessments ADD COLUMN source_fingerprint TEXT')
         if 'source_context' not in columns:
             db.execute('ALTER TABLE rubric_assessments ADD COLUMN source_context TEXT')
+        if 'job_fingerprint' not in columns:
+            db.execute('ALTER TABLE rubric_assessments ADD COLUMN job_fingerprint TEXT')
         evidence_columns = {row['name'] for row in db.execute('PRAGMA table_info(rubric_evidence)')}
         if 'source_context' not in evidence_columns:
             db.execute('ALTER TABLE rubric_evidence ADD COLUMN source_context TEXT')
@@ -427,7 +430,10 @@ def latest_assessment(application_id: int, request: Request, user: HR):
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN')
         application = get_application(db, application_id)
-        row = db.execute('''SELECT id, actor_id, assessment_json, result_json, created_at, criteria_fingerprint, source_fingerprint, source_context FROM rubric_assessments
+        row = db.execute('''SELECT id, actor_id, assessment_json, result_json, created_at, criteria_fingerprint, source_fingerprint, source_context, job_fingerprint,
+            (SELECT MAX(id) FROM rubric_audit_events e WHERE e.application_id=rubric_assessments.application_id
+             AND e.action='assessment_created' AND e.reference_id=rubric_assessments.id) AS audit_event_id
+            FROM rubric_assessments
             WHERE application_id=? ORDER BY id DESC LIMIT 1''', (application_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail='Assessment not found')
@@ -456,6 +462,8 @@ def latest_assessment(application_id: int, request: Request, user: HR):
         source_digest = blind['source_sha256']
         source_changed = (not row['source_fingerprint'] or row['source_fingerprint'] != source_digest or
                           (row['source_context'] or row['source_fingerprint']) != blind['context_sha256'])
+        current_job = db.execute('SELECT * FROM jobs WHERE id=?', (application['job_id'],)).fetchone()
+        job_changed = (not row['job_fingerprint'] or row['job_fingerprint'] != job_fingerprint(current_job))
         try:
             stored_assessment = Assessment.model_validate_json(row['assessment_json'])
             evidence = db.execute('SELECT * FROM rubric_evidence WHERE application_id=?', (application_id,)).fetchall()
@@ -467,8 +475,8 @@ def latest_assessment(application_id: int, request: Request, user: HR):
             current = {f"c-{item['id']}": item['category'] for item in current_rows}
         except (TypeError, ValueError):
             evidence_changed = True
-        return {'id': row['id'], 'actor_id': row['actor_id'], 'created_at': row['created_at'],
-                'result': result, 'outdated': blind['status'] != 'reviewed' or legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed,
+        return {'id': row['id'], 'audit_event_id': row['audit_event_id'], 'actor_id': row['actor_id'], 'created_at': row['created_at'],
+                'result': result, 'outdated': blind['status'] != 'reviewed' or legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed or job_changed,
                 'requires_absence_review': legacy_missing}
 
 
@@ -512,10 +520,11 @@ def assess(application_id: int, payload: AssessmentCreate, request: Request, use
         if not evidence_is_current(assessment, blind['text'], evidence, blind['context_sha256']):
             raise HTTPException(status_code=409, detail='Evidence no longer matches the current resume; review it again')
         result = calculate_rubric(assessment)
+        job = db.execute('SELECT * FROM jobs WHERE id=?', (application['job_id'],)).fetchone()
         cursor = db.execute('''INSERT INTO rubric_assessments
-            (application_id,actor_id,assessment_json,result_json,criteria_fingerprint,source_fingerprint,source_context) VALUES (?,?,?,?,?,?,?)''',
+            (application_id,actor_id,assessment_json,result_json,criteria_fingerprint,source_fingerprint,source_context,job_fingerprint) VALUES (?,?,?,?,?,?,?,?)''',
             (application_id, user.id, assessment.model_dump_json(), json.dumps(result), criteria_fingerprint(criteria),
-             blind['source_sha256'], blind['context_sha256']))
-        db.execute('INSERT INTO rubric_audit_events (actor_id,action,application_id,reference_id) VALUES (?, ?, ?, ?)',
-                   (user.id, 'assessment_created', application_id, cursor.lastrowid))
-        return {'id': cursor.lastrowid, 'actor_id': user.id, 'result': result}
+             blind['source_sha256'], blind['context_sha256'], job_fingerprint(job)))
+        event = db.execute('INSERT INTO rubric_audit_events (actor_id,action,application_id,reference_id) VALUES (?, ?, ?, ?)',
+                           (user.id, 'assessment_created', application_id, cursor.lastrowid))
+        return {'id': cursor.lastrowid, 'audit_event_id': event.lastrowid, 'actor_id': user.id, 'result': result}

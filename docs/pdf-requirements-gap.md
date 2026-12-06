@@ -49,6 +49,15 @@ OpenAPI inventory is now 76 exact path overlaps with 75 matching contracts;
 application decisions remain the only request-body difference. PostgreSQL is
 still an experimental slice, not the primary application store.
 
+**Primary SQLite rubric advancement (6 December 2026):** HR can now advance
+using an explicit rubric audit event. The decision route checks that the event
+belongs to the latest assessment and revalidates its résumé evidence, criteria,
+and full job fingerprint; job changes make the review stale. Assessment
+responses include the audit event ID. Local SQLite regression tests passed
+(13), the PostgreSQL core rehearsal passed (12), and the OpenAPI comparison
+now matches 76/76 shared route contracts. CI for this change is pending; the
+successful 1,600-test run above predates it.
+
 **PostgreSQL candidate status conversations (6 December 2026):** Saved
 application-status turns now return current candidate-owned interview details
 and, while shortlisted, up to ten available slot options with a truncation

@@ -31,6 +31,19 @@ def criteria_fingerprint(criteria) -> str:
                                     separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
+def job_fingerprint(job) -> str:
+    """Bind a human assessment to the exact job context it reviewed."""
+    fields = ('id', 'title', 'location', 'required_skills', 'preferred_skills', 'responsibilities')
+    snapshot = {}
+    for field in fields:
+        value = job[field]
+        if field in ('required_skills', 'preferred_skills', 'responsibilities') and isinstance(value, str):
+            value = json.loads(value)
+        snapshot[field] = value
+    return hashlib.sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True,
+                                    separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
 class Claim(BaseModel):
     """One criterion, assessed by a human against references in a local store.
 

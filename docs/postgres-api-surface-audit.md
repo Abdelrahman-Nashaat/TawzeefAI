@@ -26,8 +26,7 @@ implementations behave the same.
 The latest source returns 121 SQLite operations and 128 PostgreSQL-demo
 operations. Seventy-six operation pairs have the same method and path; 45 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 75 of the 76 overlapping operations;
-one differs in its request body: application decisions.
+OpenAPI comparison structurally matches all 76 overlapping operations.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
@@ -56,9 +55,21 @@ against a disposable instance. GitHub Actions run
 [`47604854908`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47604854908)
 passed on `5f3c59e` with 1,600 passed and 13 skipped, Ruff, and Docker hardening
 smoke. Pytest reported the OpenTelemetry deprecation and Pydantic alias warning.
-The inventory is now 76/76 exact path overlaps and 75/76 matching request and
-response contracts; application decisions remain the only contract difference.
+At that commit, the inventory was 76/76 exact path overlaps and 75/76 matching
+request and response contracts. The SQLite decision body has since been aligned.
 This does not make PostgreSQL primary or verify runtime parity.
+
+**SQLite rubric advancement parity (6 December 2026):** The primary SQLite
+decision route now accepts the same optional `rubric_event_id` as PostgreSQL.
+It verifies that the event belongs to the application and assessment, then
+revalidates the latest assessment against current résumé evidence, criterion
+definitions, and a fingerprint of the complete job context. Replays of old,
+tampered, or stale assessments cannot support advancement. Assessment GET and
+POST responses expose their audit event ID. Local verification passed 13
+SQLite rubric/matching/decision tests, 12 PostgreSQL rehearsal tests against a
+disposable database, Ruff, and the 76/76 OpenAPI contract comparison. These are
+local checks; full CI for this update is pending. The primary application
+remains SQLite, and PostgreSQL runtime parity is still unverified.
 
 After adding collection, job, and section filters plus the explicit
 `experimental_hybrid` and `generate_answer` flags to the SQLite knowledge-answer

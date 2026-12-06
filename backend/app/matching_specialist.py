@@ -22,6 +22,7 @@ from app.rubric import (
     calculate_rubric,
     criteria_fingerprint,
     evidence_is_current,
+    job_fingerprint,
     result_requires_absence_review,
 )
 
@@ -49,9 +50,10 @@ def matching_snapshot(db, application_id: int) -> tuple[str, dict]:
     criteria = [dict(row) for row in db.execute(
         'SELECT id,category,label FROM rubric_criteria WHERE job_id=? ORDER BY id',
         (application['job_id'],))]
-    assessment_row = db.execute('''SELECT id,assessment_json,result_json,created_at,criteria_fingerprint,source_fingerprint,source_context FROM rubric_assessments
+    assessment_row = db.execute('''SELECT id,assessment_json,result_json,created_at,criteria_fingerprint,source_fingerprint,source_context,job_fingerprint FROM rubric_assessments
         WHERE application_id=? ORDER BY id DESC LIMIT 1''', (application_id,)).fetchone()
     assessment_data = dict(assessment_row) if assessment_row else None
+    current_job_fingerprint = job_fingerprint(job)
     evidence = [dict(row) for row in db.execute('''SELECT id,start_offset,end_offset,excerpt,source_context
         FROM rubric_evidence WHERE application_id=? ORDER BY id''', (application_id,))]
     review_row = latest_field_review(db, application_id)
@@ -62,13 +64,15 @@ def matching_snapshot(db, application_id: int) -> tuple[str, dict]:
     # change followed by a revert cannot revive a historical checkpoint.
     legacy = (blind['source_revision'] == 0 and blind['mask_revision'] == 0
               and (assessment_data is None or assessment_data['source_context'] is None)
+              and (assessment_data is None or assessment_data['job_fingerprint'] is None)
               and all(item['source_context'] is None for item in evidence)
               and (field_review is None or field_review['source_context'] is None))
     snapshot = {'application_id': application_id, 'job': dict(job), 'source': source,
                 'criteria': criteria, 'assessment': assessment_data,
                 'evidence': evidence, 'field_review': field_review}
     if legacy:
-        snapshot['assessment'] = ({k: v for k, v in assessment_data.items() if k != 'source_context'}
+        snapshot['assessment'] = ({k: v for k, v in assessment_data.items()
+                                   if k not in {'source_context', 'job_fingerprint'}}
                                   if assessment_data else None)
         snapshot['evidence'] = [{k: v for k, v in row.items() if k != 'source_context'} for row in evidence]
         snapshot['field_review'] = ({k: v for k, v in field_review.items() if k != 'source_context'}
@@ -92,6 +96,8 @@ def matching_snapshot(db, application_id: int) -> tuple[str, dict]:
     try:
         if result_requires_absence_review(assessment_data['result_json']):
             raise ValueError('Assessment absence review is not verifiable')
+        if assessment_data['job_fingerprint'] != current_job_fingerprint:
+            raise ValueError('Assessment job context has changed')
         if (not assessment_data['criteria_fingerprint'] or
                 assessment_data['criteria_fingerprint'] != criteria_fingerprint(criteria)):
             raise ValueError('Assessment criterion definitions cannot be verified')
