@@ -473,9 +473,15 @@ deactivated documents no longer appear in search or the active document list.
 An optional **Experimental hybrid search** button also computes local E5
 embeddings over role-authorized passages and searches them using pgvector. It
 combines semantic and BM25 ranks with reciprocal rank fusion, reordering only
-passages that meet the lexical match gate. This is not a learned reranker and
-has not been shown to improve answer quality. The lexical excerpts remain
-distinct from semantic-only suggestions: suggestions
+passages that meet the lexical match gate. An optional pinned local multilingual
+cross-encoder can then rerank the first 20 fused lexical candidates before the
+API returns its three excerpts. Enable it by setting
+`TAWZEEF_ENABLE_HYBRID_RERANKER=1` and pointing
+`TAWZEEF_RERANKER_MODEL_DIR` at the directory containing the verified local
+model files. The model loads on CPU and sends no content outside the process.
+The PostgreSQL path has not yet been evaluated with held-out questions or a
+latency/memory study; reranking does not establish answer quality. The lexical
+excerpts remain distinct from semantic-only suggestions: suggestions
 are unverified leads, not answers or proof of support. This path requires the
 `postgres` and `semantic` extras, the pinned local model, an operator-provisioned
 pgvector extension, `TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID=1`, and

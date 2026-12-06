@@ -124,6 +124,11 @@ def _load_embedder(directory):
     return _load_model(directory)
 
 
+def _load_optional_reranker():
+    from app.hybrid_api import _optional_reranker
+    return _optional_reranker()
+
+
 def _semantic_candidates(db, sources, question, model, *, minimum_similarity=0.80):
     """Persist source-bound vectors and search only caller-authorized source IDs.
 
@@ -318,9 +323,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
             os.environ.get('TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID') == '1'
             and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR'))
         )
-        # The PostgreSQL knowledge search currently uses reciprocal-rank fusion;
-        # the optional local cross-encoder is wired only into the SQLite search.
-        reranker_configured = False
+        from app.hybrid_api import _reranker_configured
+        reranker_configured = _reranker_configured()
         groq_configured = (
             os.environ.get('TAWZEEF_POSTGRES_ENABLE_GROQ') == '1'
             and bool(os.environ.get('GROQ_API_KEY', '').strip())
@@ -523,9 +527,16 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 try:
                     model = _load_embedder(os.environ['TAWZEEF_EMBEDDING_MODEL_DIR'])
                     semantic = _semantic_candidates(db, sources, payload.question, model)
+                    ranked = _rerank_lexical_with_semantic(ranked, semantic)
+                    reranker = _load_optional_reranker()
+                    if reranker is not None:
+                        from app.reranker import rerank_prefix
+                        ranked = rerank_prefix(
+                            ranked, payload.question, reranker,
+                            lambda item: item[1].text,
+                        )
                 except Exception as exc:
                     raise HTTPException(status_code=503, detail='Experimental hybrid search is unavailable') from exc
-                ranked = _rerank_lexical_with_semantic(ranked, semantic)
             ranked = ranked[:3]
             if payload.experimental_hybrid:
                 lexical_ids = {source.id for _, source in ranked}
@@ -534,7 +545,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
             selected = [source for _, source in ranked]
             answer_text = None
             mode = 'extractive' if ranked else 'abstain'
-            notice = ('Experimental semantic ranking and leads are unverified; review each source. No external service was called.'
+            notice = ('Experimental semantic ranking, optional local reranking, and leads are unverified; review each source. No external service was called.'
                       if payload.experimental_hybrid else
                       'Synthetic local excerpts only; verify the cited source. No model or external service was called.')
             if payload.generate_answer and selected and not lexical_match:

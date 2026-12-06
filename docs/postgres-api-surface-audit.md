@@ -30,10 +30,11 @@ The OpenAPI comparison structurally matches all 100 overlapping operations,
 with zero parameter, request-body, or response-schema differences.
 The PostgreSQL demo now also implements the SQLite-compatible
 `GET /api/knowledge/hybrid-status` route. It reports only whether the
-PostgreSQL hybrid and Groq features are configured, never their credentials;
-it reports the optional reranker as unavailable because that cross-encoder is
-not wired into PostgreSQL retrieval. This is a route/configuration parity
-improvement, not a provider health check or feature-parity result.
+PostgreSQL hybrid and Groq features are configured, never their credentials.
+PostgreSQL hybrid search also supports the pinned local cross-encoder for up to
+20 fused lexical candidates when explicitly enabled; this path still needs
+quality, latency, and memory evaluation. This is route/configuration evidence,
+not a provider health check or feature-parity result.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
