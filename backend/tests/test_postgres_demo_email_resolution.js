@@ -1,7 +1,5 @@
 // Gmail recovery controls require an HR attestation and never auto-retry.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 class Node {
   constructor(tag='div'){this.tag=tag;this.children=[];this.handlers={};this.value='';this.textContent='';this.dataset={};}
   addEventListener(name,fn){this.handlers[name]=fn;}
@@ -30,19 +28,21 @@ const fetch=async(path,options={})=>{
   if(path==='/api/google/interviews/9/email/revise')return response(data());
   return response([]);
 };
-const context=vm.createContext({document,fetch,window:{confirm:()=>approve},URLSearchParams,console,Date,Error,Promise,setTimeout,encodeURIComponent});
-vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../../frontend/postgres-demo/app.js'),'utf8'),context);
+globalThis.document=document;
+globalThis.fetch=fetch;
+globalThis.window={confirm:()=>approve};
+const {renderInterviews,setUser}=require('../../frontend/postgres-demo/app.js');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const descendants=node=>[node,...node.children.flatMap(descendants)];
 const find=text=>descendants(ids.get('interviews')).find(node=>node.textContent===text);
 async function click(text){const node=find(text);assert(node,`Missing ${text}`);await node.handlers.click();await tick();}
-context.testInterviews=[{id:9,application_id:3,status:'scheduled',completed:false,
+const testInterviews=[{id:9,application_id:3,status:'scheduled',completed:false,
   start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z',interviewer:'HR'}];
 async function run(){
   await tick();
-  vm.runInContext('user={role:"candidate"}; renderInterviews(testInterviews)',context);
+  setUser({role:'candidate'}); renderInterviews(testInterviews);
   assert(!find('Record verified sent'));
-  vm.runInContext('user={role:"hr"}; renderInterviews(testInterviews)',context);
+  setUser({role:'hr'}); renderInterviews(testInterviews);
   await click('Check Gmail confirmation status');
   assert(find('Email attempts:'));
   assert(find('Check the authorized Gmail account outside this app before recording the outcome. The HR attestation is not provider proof.'));

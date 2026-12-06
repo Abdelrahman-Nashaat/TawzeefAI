@@ -2579,3 +2579,10 @@ $("preview-batch-slots").addEventListener("click", (event) => {
 const initialGeneration = sessionGeneration;
 api("/api/auth/me").then((account) => { ensureCurrent(initialGeneration); return openWorkspace(account); })
   .catch((error) => { if (!(error instanceof StaleSession) && initialGeneration === sessionGeneration) signedOut(); });
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    renderInterviews,
+    setUser(value) { user = value; },
+  };
+}
