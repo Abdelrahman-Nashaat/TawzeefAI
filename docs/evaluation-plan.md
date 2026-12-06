@@ -12,9 +12,11 @@ search UI remains extractive unless the user explicitly selects Groq
 generation. The status endpoint reveals only whether local Groq configuration
 is present, not the key. The focused DOCX and collection suites passed 10
 tests, Ruff passed, and the structural API inventory matches the request
-contract. Full GitHub CI run
-[47592596074](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074)
-passed on `541476f`: 1,597 passed, 13 skipped, Ruff, and Docker hardening
+contract. PostgreSQL candidate status conversations now show eligible
+candidate-owned slots before booking and the scheduled interview afterward.
+Full GitHub CI run
+[47594588848](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47594588848)
+passed on `969e943`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
 smoke, with one OpenTelemetry deprecation warning. This confirms automated
 behavior for that commit. It does not establish semantic parity, live provider
 quality, or production readiness.

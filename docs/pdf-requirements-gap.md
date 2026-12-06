@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run [`47592596074`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074) passed on `541476f` with 1,597 passed, 13 skipped, Ruff, and Docker hardening smoke. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run [`47594588848`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47594588848) passed on `969e943` with 1,598 passed, 13 skipped, Ruff, and Docker hardening smoke. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -37,6 +37,19 @@ policy, and fairness review; human screening-time study; provider-enabled
 browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
+
+**PostgreSQL candidate status conversations (6 December 2026):** Saved
+application-status turns now return current candidate-owned interview details
+and, while shortlisted, up to ten available slot options with a truncation
+indicator. The candidate journey test confirms slot visibility before booking
+and the scheduled interview after booking, without returning screening scores.
+Full CI run
+[`47594588848`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47594588848)
+passed on `969e943`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
+smoke, with one OpenTelemetry deprecation warning. This closes a narrow
+candidate-status presentation gap; slot visibility is rechecked by the booking
+route and does not make the PostgreSQL demo feature-equivalent to the primary
+SQLite application.
 
 **Knowledge collection filters (6 December 2026):** The authenticated lexical
 knowledge-answer API now accepts handbook, job-description, and past-hire
