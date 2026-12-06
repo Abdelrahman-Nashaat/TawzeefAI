@@ -1315,8 +1315,8 @@ function setupGraphReview(target, application, refreshWorkflow) {
       }
     }
     const policy = review.state.policy;
-    const policyRequired = ["adaptive", "present_offer", "reject_application", "semantic_review", "semantic_advance_and_reserve_slot"].includes(review.state.intent) && review.state.plan?.includes("policy");
-    const stalePolicy = policyRequired && !(policy?.status === "abstain" || (policy?.status === "answer" && typeof policy.answer === "string" && Array.isArray(policy.sources) && policy.sources.length > 0));
+    const reviewGuards = window.TawzeefAIGraphReviewGuards.reviewGuardState(review.state);
+    const {stalePolicy} = reviewGuards;
     if (policy?.status === "answer" && typeof policy.answer === "string" && Array.isArray(policy.sources)) {
       output.append(element("h4", "", "نتيجة بحث السياسة"), element("p", "subtle-note", "مقتطفات من المصادر؛ تحقق من السياق قبل الاعتماد عليها."), element("p", "", policy.answer));
       if (policy.notice) output.append(element("p", "subtle-note", policy.notice));
@@ -1431,9 +1431,9 @@ function setupGraphReview(target, application, refreshWorkflow) {
       }
       const approve = element("button", "small-button", validReject ? "Approve and reject application" : validHire ? "Approve and finalize hiring" : validOffer ? "Approve and present offer" : validCompletion ? "Confirm interview took place" : validScreen ? "Approve and record screening" : validCombined ? "Approve advancement and private slot" : validAdvance ? "Approve advancement" : "Approve this slot"); approve.type = "button";
       const decline = element("button", "outline-button", "أرفض المقترح"); decline.type = "button";
-      const staleSemantic = (review.state.intent === "semantic_advance_and_reserve_slot" || (review.state.intent === "adaptive" && review.state.plan?.includes("semantic"))) && semantic?.status !== "current";
-      if (discardOnly || review.state.plan_stale || staleSemantic || stalePolicy) approve.disabled = true;
-      if (review.state.plan_stale) decline.disabled = true;
+      const decisionGuards = window.TawzeefAIGraphReviewGuards.reviewGuardState(review.state, {discardOnly});
+      approve.disabled = decisionGuards.approvalDisabled;
+      decline.disabled = decisionGuards.declineDisabled;
       async function decide(reviewed) {
         let uncertain = false;
         approve.disabled = true; decline.disabled = true; start.disabled = true; open.disabled = true; report("جارٍ تسجيل القرار...");
@@ -1447,7 +1447,7 @@ function setupGraphReview(target, application, refreshWorkflow) {
         } catch (error) {
           uncertain = error instanceof TypeError;
           if (!isStale(error) && target.isConnected) report(uncertain ? "تعذّر الاتصال بالخادم. أعد تحميل المراجعة للتحقق من حالة القرار قبل المحاولة مجددًا." : error.message, true);
-        } finally { approve.disabled = discardOnly || uncertain || Boolean(review.state.plan_stale) || staleSemantic || stalePolicy; decline.disabled = uncertain || Boolean(review.state.plan_stale); start.disabled = false; open.disabled = false; }
+        } finally { approve.disabled = uncertain || decisionGuards.approvalDisabled; decline.disabled = uncertain || decisionGuards.declineDisabled; start.disabled = false; open.disabled = false; }
       }
       approve.addEventListener("click", () => decide(true)); decline.addEventListener("click", () => decide(false));
       if (discardOnly) {
@@ -1457,7 +1457,7 @@ function setupGraphReview(target, application, refreshWorkflow) {
     } else if (review.awaiting_review) {
       output.append(element("p", "result-badge", "توقفت المراجعة بانتظار التأكيد البشري."));
       const resume = element("button", "small-button", "أؤكد أنني راجعت النتائج واستكمل المراجعة"); resume.type = "button";
-      const staleReadOnly = Boolean(review.state.plan_stale) || stalePolicy || (review.state.intent === "semantic_review" && semantic?.status !== "current") || (review.state.intent === "adaptive" && review.state.plan?.includes("semantic") && semantic?.status !== "current");
+      const staleReadOnly = reviewGuards.staleReadOnly;
       resume.disabled = staleReadOnly;
       const discard = element("button", "outline-button", "Discard review"); discard.type = "button";
       discard.disabled = Boolean(review.state.plan_stale);

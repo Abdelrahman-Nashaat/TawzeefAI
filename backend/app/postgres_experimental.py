@@ -475,6 +475,10 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     def demo_evidence_bundle_script():
         return FileResponse(frontend / 'evidence-bundle.js', headers={'Cache-Control': 'no-store'})
 
+    @app.get('/postgres-demo-ocr-options.js', include_in_schema=False)
+    def demo_ocr_options_script():
+        return FileResponse(frontend / 'ocr-form-options.js', headers={'Cache-Control': 'no-store'})
+
     @app.get('/postgres-demo.css', include_in_schema=False)
     def demo_style():
         return FileResponse(frontend / 'style.css', headers={'Cache-Control': 'no-store'})

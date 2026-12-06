@@ -274,10 +274,10 @@ function setupScreeningHistory(target, applicationId) {
 function message(text) { $("message").textContent = text; }
 function updateResumeOcrControls() {
   const file = $("resume").files?.[0];
-  const supported = Boolean(file?.name?.toLowerCase().endsWith(".pdf"));
-  $("resume-ocr").disabled = !supported;
-  if (!supported) $("resume-ocr").checked = false;
-  $("resume-ocr-language").disabled = !supported || !$("resume-ocr").checked;
+  const state = window.TawzeefAIOcrFormOptions.controlState(file?.name, $("resume-ocr").checked);
+  $("resume-ocr").disabled = !state.supported;
+  $("resume-ocr").checked = state.checked;
+  $("resume-ocr-language").disabled = state.languageDisabled;
 }
 function signedOut() {
   sessionGeneration++;
@@ -2393,11 +2393,9 @@ $("upload-form").addEventListener("submit", (event) => {
     if (!file) throw new Error("Choose a PDF or DOCX file.");
     const query = new URLSearchParams({ job_id: $("job").value, filename: file.name });
     const useOcr = $("resume-ocr").checked === true;
-    if (useOcr) {
-      if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("OCR is available only for PDF files.");
-      query.set("ocr", "true");
-      query.set("ocr_language", $("resume-ocr-language").value);
-    }
+    const ocrParameters = window.TawzeefAIOcrFormOptions.requestParameters(
+      file.name, useOcr, $("resume-ocr-language").value);
+    for (const [key, value] of Object.entries(ocrParameters || {})) query.set(key, value);
     const result = await api(`/api/applications?${query}`, { method: "POST", body: file });
     ensureCurrent(generation); $("resume").value = ""; updateResumeOcrControls();
     await refresh(); ensureCurrent(generation);
