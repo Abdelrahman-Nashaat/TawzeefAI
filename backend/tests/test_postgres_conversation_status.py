@@ -1,5 +1,7 @@
 """Candidate status turns remain owner-bound and reflect current PostgreSQL state."""
 
+from datetime import UTC, datetime, timedelta
+
 from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 from test_postgres_experimental_api import login, mode, resume_bytes  # noqa: F401
@@ -71,3 +73,49 @@ def test_status_mode_rejects_model_and_knowledge_options(mode):  # noqa: F811
             response = candidate.post(path, json=payload | extra)
             assert response.status_code == 422
         assert candidate.post(path, json=payload | {'application_id': True}).status_code == 422
+
+
+def test_status_turn_exposes_candidate_slots_then_scheduled_interview(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        application = candidate.post('/api/applications',
+            params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes()).json()['id']
+        review_resume_mask(hr, application)
+        assert hr.post(f'/api/applications/{application}/screen').status_code == 200
+        assert hr.post(f'/api/applications/{application}/decision',
+                       json={'decision': 'advance'}).status_code == 200
+
+        start = datetime.now(UTC) + timedelta(days=1)
+        slot = hr.post('/api/slots', json={
+            'start_at': start.isoformat(),
+            'end_at': (start + timedelta(hours=1)).isoformat(),
+            'interviewer': 'Example Interviewer',
+        })
+        assert slot.status_code == 201, slot.text
+
+        conversation = candidate.post('/api/knowledge/conversations').json()['id']
+        path = f'/api/knowledge/conversations/{conversation}/turns'
+        response = candidate.post(path, json={
+            'question': 'What happens next?', 'mode': 'application_status',
+            'application_id': application,
+        })
+        assert response.status_code == 201, response.text
+        status = response.json()
+        assert status['stage'] == 'shortlisted'
+        assert status['interview'] is None
+        assert [item['id'] for item in status['available_slots']] == [slot.json()['id']]
+        assert status['slots_truncated'] is False
+        assert 'score' not in status
+
+        booked = candidate.post(f"/api/slots/{slot.json()['id']}/book",
+                                json={'application_id': application})
+        assert booked.status_code == 201, booked.text
+        refreshed = candidate.get(path)
+        assert refreshed.status_code == 200, refreshed.text
+        turn = refreshed.json()['items'][0]
+        assert turn['stage'] == 'interview_scheduled'
+        assert turn['interview']['interviewer'] == 'Example Interviewer'
+        assert turn['interview']['completed'] is False
+        assert turn['available_slots'] == []

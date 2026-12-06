@@ -99,6 +99,41 @@ def _owner(db, conversation_id, user):
         raise HTTPException(status_code=404, detail='Conversation not found')
 
 
+def _status_details(db, application_id, candidate_id, stage):
+    interview = None
+    if stage in ('interview_scheduled', 'interviewed'):
+        row = db.execute('''SELECT id,start_at,end_at,interviewer,completed FROM interviews
+            WHERE application_id=%s AND candidate_id=%s AND status='scheduled'
+            ORDER BY id DESC LIMIT 1''', (application_id, candidate_id)).fetchone()
+        if row:
+            interview = dict(row)
+            interview['completed'] = bool(interview['completed'])
+
+    available_slots = []
+    slots_truncated = False
+    if stage == 'shortlisted':
+        rows = db.execute('''SELECT s.id,s.start_at,s.end_at,s.interviewer FROM interview_slots s
+            WHERE NOT s.withdrawn AND s.start_at > clock_timestamp()
+            AND (s.target_application_id IS NULL OR
+                 (s.target_application_id=%s AND s.target_candidate_id=%s))
+            AND NOT EXISTS (SELECT 1 FROM interview_slots reserved WHERE NOT reserved.withdrawn
+                AND reserved.target_candidate_id=%s AND reserved.id<>s.id
+                AND reserved.start_at < s.end_at AND reserved.end_at > s.start_at)
+            AND NOT EXISTS (SELECT 1 FROM interviews i WHERE i.status='scheduled'
+                AND i.start_at < s.end_at AND i.end_at > s.start_at
+                AND (i.slot_id=s.id OR i.candidate_id=%s OR i.interviewer_key=s.interviewer_key))
+            ORDER BY s.start_at,s.id LIMIT 11''',
+            (application_id, candidate_id, candidate_id, candidate_id)).fetchall()
+        available_slots = [dict(row) for row in rows[:10]]
+        slots_truncated = len(rows) > 10
+
+    return {
+        'interview': interview,
+        'available_slots': available_slots,
+        'slots_truncated': slots_truncated,
+    }
+
+
 def install_routes(app, connect, authenticate, authorize_locked):
     @app.post('/api/knowledge/conversations', status_code=201)
     def create(request: Request, user: Annotated[User, Depends(authenticate)]):
@@ -149,6 +184,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 if count >= 100:
                     raise HTTPException(status_code=409, detail='Conversation turn limit reached')
                 stage = candidate_stage(db, payload.application_id, user.id)['stage']
+                details = _status_details(db, payload.application_id, user.id, stage)
                 row = db.execute('''INSERT INTO knowledge_conversation_turns
                     (conversation_id,question,sources_json,generated_answer,suggestions_json,
                      collection_filter,mode,status_application_id)
@@ -159,7 +195,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 return {'id': row['id'], 'created_at': row['created_at'], 'question': question,
                         'collection_filter': None, 'mode': 'application_status', 'stage': stage,
                         'answer': f'Your application is currently {candidate_stage_label(stage)}.',
-                        'sources': [], 'suggestions': [],
+                        **details, 'sources': [], 'suggestions': [],
                         'notice': 'The stage is current when requested; it may change later.'}
         if payload.generate_answer and (os.environ.get('TAWZEEF_POSTGRES_ENABLE_GROQ') != '1'
                                         or not os.environ.get('GROQ_API_KEY', '').strip()):
@@ -285,11 +321,12 @@ def install_routes(app, connect, authenticate, authorize_locked):
                         if user.role != 'candidate' or turn['status_application_id'] is None:
                             raise HTTPException(status_code=404, detail='Application not found')
                         stage = candidate_stage(db, turn['status_application_id'], user.id)['stage']
+                        details = _status_details(db, turn['status_application_id'], user.id, stage)
                         output.append({'id': turn['id'], 'question': turn['question'],
                                        'created_at': turn['created_at'], 'collection_filter': None,
                                        'mode': 'application_status', 'stage': stage,
                                        'answer': f'Your application is currently {candidate_stage_label(stage)}.',
-                                       'sources': [], 'suggestions': [],
+                                       **details, 'sources': [], 'suggestions': [],
                                        'notice': 'The stage is current when requested; it may change later.'})
                     except HTTPException:
                         output.append({'id': turn['id'], 'question': turn['question'],
