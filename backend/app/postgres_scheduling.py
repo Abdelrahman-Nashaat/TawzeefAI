@@ -8,13 +8,15 @@ the separately enabled Calendar delivery routes require explicit HR action.
 import hashlib
 import json
 import secrets
+import time
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
-from app.auth import User
+from app.auth import COOKIE_NAME, User, token_digest
 from app.interview_calendar import _fold, _instant, _text
 from app.postgres_cancellation_email import DDL as CANCELLATION_EMAIL_DDL
 from app.postgres_cancellation_email import install_routes as install_cancellation_email_routes
@@ -30,6 +32,7 @@ from app.postgres_offers import DDL as OFFER_DDL
 from app.postgres_offers import hire
 from app.postgres_offers import install_routes as install_offer_routes
 from app.postgres_rubric import _source as rubric_source
+from app.postgres_rubric import _source_context as review_source_context
 from app.recruitment import application_view
 from app.slots import BatchCommit, BatchPreview, BookSlot, SlotCreate
 
@@ -100,6 +103,28 @@ DDL = (
         actor_id bigint NOT NULL REFERENCES users(id),
         read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         PRIMARY KEY(withdrawal_id,actor_id))''',
+    '''CREATE TABLE IF NOT EXISTS hr_review_status_revisions (
+        application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+        revision bigint NOT NULL DEFAULT 0)''',
+    '''CREATE TABLE IF NOT EXISTS hr_review_references (
+        reference text PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+        actor_id bigint NOT NULL REFERENCES users(id), session_hash text NOT NULL,
+        source_digest text NOT NULL DEFAULT '', job_id text NOT NULL, status text NOT NULL,
+        revision bigint NOT NULL, status_revision bigint NOT NULL, expires_at bigint NOT NULL,
+        UNIQUE(actor_id,application_id))''',
+    "ALTER TABLE hr_review_references ADD COLUMN IF NOT EXISTS source_digest text NOT NULL DEFAULT ''",
+    'CREATE INDEX IF NOT EXISTS hr_review_references_expiry ON hr_review_references(expires_at)',
+    'CREATE INDEX IF NOT EXISTS hr_review_references_application ON hr_review_references(application_id,reference)',
+    '''CREATE OR REPLACE FUNCTION bump_hr_review_status_revision() RETURNS trigger
+        LANGUAGE plpgsql AS $$ BEGIN
+            INSERT INTO hr_review_status_revisions(application_id,revision) VALUES(NEW.id,1)
+            ON CONFLICT(application_id) DO UPDATE SET revision=hr_review_status_revisions.revision+1;
+            RETURN NEW;
+        END $$''',
+    'DROP TRIGGER IF EXISTS hr_review_status_changed ON applications',
+    '''CREATE TRIGGER hr_review_status_changed AFTER UPDATE OF status ON applications
+        FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
+        EXECUTE FUNCTION bump_hr_review_status_revision()''',
 )
 
 
@@ -110,6 +135,8 @@ class Advance(BaseModel):
     decision: Literal['advance', 'reject', 'hire']
     note: str = Field(default='', max_length=1000)
     rubric_event_id: StrictInt | None = Field(default=None, gt=0)
+    review_reference: str | None = Field(default=None, min_length=32, max_length=32,
+                                         pattern=r'^[0-9a-f]{32}$')
 
 
 class Withdrawal(BaseModel):
@@ -135,6 +162,60 @@ def install_routes(app, connect, authenticate, authorize_locked):
         for row in rows:
             db.execute("INSERT INTO slot_audit_events(slot_id,actor_id,action) VALUES (%s,%s,'withdrawn_finalized')",
                        (row['id'], actor_id))
+
+    @app.post('/api/applications/{application_id}/hr-review-preview')
+    def hr_review_preview(application_id: int, request: Request,
+                          user: Annotated[User, Depends(authenticate)]):
+        now = int(time.time())
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            application, _, source_digest, source = review_source_context(db, application_id)
+            if len(application['resume_text']) > 4000 or len(source['text']) > 4000:
+                raise HTTPException(status_code=422, detail='Resume exceeds the review preview limit')
+            try:
+                job = {
+                    'id': application['job_id'],
+                    'title': application['title'],
+                    'required_skills': json.loads(application['required_skills']),
+                    'preferred_skills': json.loads(application['preferred_skills']),
+                    'responsibilities': json.loads(application['responsibilities']),
+                }
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=409, detail='Job requirements cannot be reviewed') from None
+            db.execute('DELETE FROM hr_review_references WHERE expires_at<=%s', (now,))
+            db.execute('DELETE FROM hr_review_references WHERE actor_id=%s AND application_id=%s',
+                       (user.id, application_id))
+            if db.execute('SELECT count(*) AS n FROM hr_review_references').fetchone()['n'] >= 2000:
+                raise HTTPException(status_code=503, detail='Review capacity reached; try again later')
+            status_revision = db.execute('''SELECT revision FROM hr_review_status_revisions
+                WHERE application_id=%s FOR SHARE''', (application_id,)).fetchone()
+            reference = uuid4().hex
+            db.execute('''INSERT INTO hr_review_references
+                (reference,application_id,actor_id,session_hash,source_digest,job_id,status,revision,status_revision,expires_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (reference, application_id, user.id, token_digest(request.cookies.get(COOKIE_NAME, '')),
+                 source_digest, application['job_id'], application['status'], source['mask_revision'],
+                 status_revision['revision'] if status_revision else 0, now + 600))
+            authorize_locked(db, request, user, 'hr')
+            return {'reference': reference, 'application_id': application_id,
+                    'job_id': application['job_id'], 'job': job, 'status': application['status'],
+                    'source': source['text'], 'source_status': source['status'],
+                    'notice': source['notice'], 'expires_in_seconds': 600}
+
+    def consume_review_reference(db, application_id, reference, request, user, application):
+        _, _, digest, source = review_source_context(db, application_id)
+        status_revision = db.execute('''SELECT revision FROM hr_review_status_revisions
+            WHERE application_id=%s FOR SHARE''', (application_id,)).fetchone()
+        row = db.execute('SELECT * FROM hr_review_references WHERE reference=%s FOR UPDATE',
+                         (reference,)).fetchone()
+        if (row is None or row['application_id'] != application_id or row['actor_id'] != user.id
+                or row['session_hash'] != token_digest(request.cookies.get(COOKIE_NAME, ''))
+                or row['source_digest'] != digest or row['job_id'] != application['job_id']
+                or row['status'] != application['status'] or row['revision'] != source['mask_revision']
+                or row['status_revision'] != (status_revision['revision'] if status_revision else 0)
+                or row['expires_at'] <= int(time.time())):
+            raise HTTPException(status_code=409, detail='Review expired or changed; review again before deciding')
+        db.execute('DELETE FROM hr_review_references WHERE reference=%s', (reference,))
 
     def owner(db, application_id, user):
         row = db.execute('SELECT * FROM applications WHERE id=%s AND candidate_id=%s FOR UPDATE',
@@ -236,6 +317,13 @@ def install_routes(app, connect, authenticate, authorize_locked):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             guard(db)
+            if payload.review_reference is not None:
+                reviewed_application = db.execute('SELECT * FROM applications WHERE id=%s FOR UPDATE',
+                                                  (application_id,)).fetchone()
+                if reviewed_application is None:
+                    raise HTTPException(status_code=404, detail='Application not found')
+                consume_review_reference(db, application_id, payload.review_reference,
+                                         request, user, reviewed_application)
             if payload.decision == 'hire':
                 result = application_view(hire(db, application_id, user, payload.note), user)
                 withdraw_finalized_slots(db, application_id, user.id)

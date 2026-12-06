@@ -189,7 +189,7 @@ class SemanticRequest(BaseModel):
     confirmed: StrictBool
 
 
-def _source(db, application_id):
+def _source_context(db, application_id):
     row = db.execute('''SELECT a.id,a.status,a.resume_text,j.id AS job_id,j.required_skills,j.preferred_skills,
         j.responsibilities,j.title FROM applications a JOIN jobs j ON j.id=a.job_id
         WHERE a.id=%s FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
@@ -198,7 +198,6 @@ def _source(db, application_id):
     if len(row['resume_text']) > 12000:
         raise HTTPException(status_code=422, detail='Resume exceeds experimental review limit')
     source = masked_source(db, application_id)
-    require_reviewed_mask(source)
     masked = source['text']
     criteria = [dict(item) for item in db.execute('''SELECT id,job_id,category,label
         FROM hr_rubric_criteria WHERE job_id=%s ORDER BY id FOR SHARE''', (row['job_id'],)).fetchall()]
@@ -208,6 +207,12 @@ def _source(db, application_id):
                         row['preferred_skills'], row['responsibilities'], criteria], ensure_ascii=False, separators=(',', ':'))
     digest = hashlib.sha256(basis.encode('utf-8')).hexdigest()
     return row, masked, digest, {**source, 'criteria': criteria}
+
+
+def _source(db, application_id):
+    row, masked, digest, source = _source_context(db, application_id)
+    require_reviewed_mask(source)
+    return row, masked, digest, source
 
 
 def validate_saved_review(db, application_id, data, expected_digest):

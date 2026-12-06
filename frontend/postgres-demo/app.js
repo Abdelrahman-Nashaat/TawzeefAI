@@ -330,6 +330,17 @@ function jsonPost(body) {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
+async function reviewDecisionReference(applicationId) {
+  const preview = await api(`/api/applications/${applicationId}/hr-review-preview`, jsonPost({}));
+  const requirements = [
+    ...(preview.job?.required_skills || []),
+    ...(preview.job?.preferred_skills || []),
+    ...(preview.job?.responsibilities || [])
+  ].join("\n• ");
+  const message = `Review the current application before deciding.\nJob: ${preview.job?.title || preview.job_id}\nStatus: ${preview.status}\nMask status: ${preview.source_status}\n\nJob requirements:\n• ${requirements || "No requirements listed"}\n\nMasked résumé:\n${preview.source}\n\n${preview.notice}\n\nContinue only after reviewing this current material.`;
+  return window.confirm(message) ? preview.reference : null;
+}
+
 function jsonPut(body) {
   return { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
@@ -756,7 +767,10 @@ async function showRubric(application, container) {
         }));
         result.append(button("Advance using this review", async () => {
           ensureCurrent(generation);
-          await api(`/api/applications/${application.id}/decision`, jsonPost({decision: "advance", rubric_event_id: review.audit_event_id}));
+          const reviewReference = await reviewDecisionReference(application.id);
+          ensureCurrent(generation);
+          if (!reviewReference) return;
+          await api(`/api/applications/${application.id}/decision`, jsonPost({decision: "advance", rubric_event_id: review.audit_event_id, review_reference: reviewReference}));
           ensureCurrent(generation); await refresh(); ensureCurrent(generation); message("Application advanced by HR using this review.");
         }));
       }
@@ -1269,8 +1283,11 @@ function renderApplications(applications, jobs) {
             const generation = sessionGeneration;
             const note = reason.value.trim();
             if (!note) throw new Error("Enter a reason for rejection.");
-            if (note.length > 2000) throw new Error("The rejection reason is too long.");
-            const result = await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "reject", note }));
+            if (note.length > 1000) throw new Error("The rejection reason is too long.");
+            const reviewReference = await reviewDecisionReference(application.id);
+            ensureCurrent(generation);
+            if (!reviewReference) return;
+            const result = await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "reject", note, review_reference: reviewReference }));
             ensureCurrent(generation); reason.value = ""; await refresh(); ensureCurrent(generation);
             message(result.confirmation_email_sent ? "Application rejected. A prior confirmation email was sent; no cancellation email was sent. Notify the recipient separately." : "Application rejected by HR. No cancellation email was sent.");
           });
@@ -1385,7 +1402,10 @@ function renderApplications(applications, jobs) {
         }));
         if (application.score) card.append(button("Advance to scheduling", async () => {
           const generation = sessionGeneration;
-          await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "advance" }));
+          const reviewReference = await reviewDecisionReference(application.id);
+          ensureCurrent(generation);
+          if (!reviewReference) return;
+          await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "advance", review_reference: reviewReference }));
           ensureCurrent(generation); await refresh(); ensureCurrent(generation); message("Application advanced by HR.");
         }));
       }
