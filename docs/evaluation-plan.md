@@ -43,8 +43,8 @@ review flow. The focused SQLite outbox regression suite is being rerun for this
 change; live Gmail recovery has not been verified.
 
 The latest completed full GitHub CI run
-[47685703872](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47685703872)
-passed on `9f38706`: 1,619 passed, 13 skipped, and two warnings in 595.77
+[47688484511](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47688484511)
+passed on `f1a1ead`: 1,622 passed, 13 skipped, and two warnings in 769.79
 seconds; Ruff, CodeQL, and the Docker hardening smoke passed. The warnings are
 an OpenTelemetry logging deprecation and a Pydantic alias warning. This confirms
 automated behavior for that commit. It does not establish semantic parity, live
