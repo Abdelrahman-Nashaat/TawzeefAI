@@ -36,12 +36,13 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const descendants=node=>[node,...node.children.flatMap(descendants)];
 const find=text=>descendants(ids.get('interviews')).find(node=>node.textContent===text);
 async function click(text){const node=find(text);assert(node,`Missing ${text}`);await node.handlers.click();await tick();}
-const interviews='[{id:9,application_id:3,status:"scheduled",completed:false,start_at:"2099-01-01T10:00:00Z",end_at:"2099-01-01T11:00:00Z",interviewer:"HR"}]';
+context.testInterviews=[{id:9,application_id:3,status:'scheduled',completed:false,
+  start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z',interviewer:'HR'}];
 async function run(){
   await tick();
-  vm.runInContext(`user={role:"candidate"}; renderInterviews(${interviews})`,context);
+  vm.runInContext('user={role:"candidate"}; renderInterviews(testInterviews)',context);
   assert(!find('Record verified sent'));
-  vm.runInContext(`user={role:"hr"}; renderInterviews(${interviews})`,context);
+  vm.runInContext('user={role:"hr"}; renderInterviews(testInterviews)',context);
   await click('Check Gmail confirmation status');
   assert(find('Email attempts:'));
   assert(find('Check the authorized Gmail account outside this app before recording the outcome. The HR attestation is not provider proof.'));
