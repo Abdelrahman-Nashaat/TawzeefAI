@@ -265,6 +265,7 @@ class AssessmentCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     judgments: list[Judgment] = Field(max_length=250)
     expected_source_context: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    source_digest: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
 
     @model_validator(mode='after')
     def no_duplicates(self):
@@ -516,6 +517,8 @@ def assess(application_id: int, payload: AssessmentCreate, request: Request, use
         require_reviewed_mask(blind)
         if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
             raise HTTPException(status_code=409, detail='Source changed; review again')
+        if payload.source_digest is not None and payload.source_digest != _source_digest(db, application_id, blind):
+            raise HTTPException(status_code=409, detail='Source or criteria changed; review again')
         evidence = db.execute('SELECT * FROM rubric_evidence WHERE application_id=?', (application_id,)).fetchall()
         if not evidence_is_current(assessment, blind['text'], evidence, blind['context_sha256']):
             raise HTTPException(status_code=409, detail='Evidence no longer matches the current resume; review it again')

@@ -61,9 +61,14 @@ def test_assessment_uses_server_actor_evidence_and_preserves_application_status(
     })
     assert evidence.status_code == 201 and evidence.json()['excerpt'] == 'Python'
     evidence_ref = evidence.json()['evidence_ref']
+    stale_digest = client.post(f'/api/applications/{application_id}/rubric/assessment', json={
+        'judgments': [{'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence_ref]}],
+        'expected_source_context': source['source_context'], 'source_digest': '0' * 64,
+    })
+    assert stale_digest.status_code == 409
     response = client.post(f'/api/applications/{application_id}/rubric/assessment', json={
         'judgments': [{'criterion_ref': criterion, 'status': 'met', 'evidence_refs': [evidence_ref]}],
-        'expected_source_context': source['source_context'],
+        'expected_source_context': source['source_context'], 'source_digest': source['source_digest'],
     })
     assert response.status_code == 201
     result = response.json()

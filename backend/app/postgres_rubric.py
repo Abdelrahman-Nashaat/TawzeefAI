@@ -163,6 +163,28 @@ class RubricSubmission(BaseModel):
         return self
 
 
+class CompatibleJudgment(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
+    status: Literal['met', 'missing', 'unknown']
+    evidence_refs: list[str] = Field(default_factory=list, max_length=20)
+    absence_review_attested: StrictBool = False
+
+
+class CompatibleAssessmentSubmission(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    judgments: list[CompatibleJudgment] = Field(max_length=250)
+    expected_source_context: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+    source_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+
+    @model_validator(mode='after')
+    def no_duplicate_criteria(self):
+        refs = [judgment.criterion_ref for judgment in self.judgments]
+        if len(refs) != len(set(refs)):
+            raise ValueError('Criterion references must be unique')
+        return self
+
+
 def criterion_ref(row):
     return f"c-{row['id']}"
 
@@ -735,7 +757,28 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return {'source_digest': digest, 'audit_event_id': event['id'], **review,
                     'notice': 'Human assessment is provisional, not an automatic decision.'}
 
-    @app.get('/api/applications/{application_id}/rubric/assessment', operation_id='postgres_rubric_assessment_compatible')
+    @app.post('/api/applications/{application_id}/rubric/assessment', status_code=201,
+              operation_id='postgres_rubric_assessment_compatible')
+    def assess_compatible(application_id: int, payload: CompatibleAssessmentSubmission,
+                          request: Request, user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, _, digest, source = _source(db, application_id)
+            if payload.source_digest is None or payload.source_digest != digest:
+                raise HTTPException(status_code=409, detail='Source or criteria changed; review again')
+            if (payload.expected_source_context or source['source_sha256']) != source['context_sha256']:
+                raise HTTPException(status_code=409, detail='Source changed; review again')
+            authorize_locked(db, request, user, 'hr')
+        claims = [Claim(criterion_ref=item.criterion_ref, status=item.status,
+                        evidence_refs=item.evidence_refs,
+                        reviewed_by_hr=item.status != 'unknown',
+                        absence_review_attested=item.absence_review_attested)
+                  for item in payload.judgments]
+        submitted = RubricSubmission(source_digest=payload.source_digest, judgments=claims)
+        response = assess(application_id, submitted, request, user)
+        return {**response, 'outdated': False}
+
+    @app.get('/api/applications/{application_id}/rubric/assessment', operation_id='postgres_rubric_assessment_compatible_read')
     @app.get('/api/applications/{application_id}/rubric-assessment', operation_id='postgres_rubric_assessment')
     def read_assessment(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:

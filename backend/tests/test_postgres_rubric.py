@@ -123,11 +123,26 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         malformed[0] = {'criterion_ref': criteria[0]['criterion_ref'], 'status': 'missing', 'reviewed_by_hr': True,
                         'evidence_refs': [ref], 'absence_review_attested': False}
         assert hr.post(review_url, json={'source_digest': source['source_digest'], 'judgments': malformed}).status_code == 422
-        response = hr.post(review_url, json={'source_digest': source['source_digest'], 'judgments': judgments})
-        assert response.status_code == 200, response.text
+        compatible_review_url = f'/api/applications/{app_id}/rubric/assessment'
+        compatible_judgments = [{key: value for key, value in item.items() if key != 'reviewed_by_hr'}
+                                for item in judgments]
+        compatible_payload = {
+            'source_digest': source['source_digest'], 'expected_source_context': source['source_context'],
+            'judgments': compatible_judgments,
+        }
+        assert candidate.post(compatible_review_url, json=compatible_payload).status_code == 403
+        stale_source = hr.post(compatible_review_url, json={
+            'source_digest': '0' * 64, 'expected_source_context': source['source_context'],
+            'judgments': compatible_judgments,
+        })
+        assert stale_source.status_code == 409
+        response = hr.post(compatible_review_url, json=compatible_payload)
+        assert response.status_code == 201, response.text
+        assert response.json()['outdated'] is False
         assert response.json()['version'] == 2
         assert response.json()['lower'] <= response.json()['upper']
-        assert hr.get(review_url).json()['assessment'] == response.json()['assessment']
+        assert hr.get(compatible_review_url).json()['assessment'] == response.json()['assessment']
+        assert hr.get(compatible_review_url).json()['audit_event_id'] == response.json()['audit_event_id']
         history = hr.get(f'/api/applications/{app_id}/rubric-history').json()['items'][0]
         assert history['version'] == 2 and not history['is_stale']
         guide = hr.get(f'/api/applications/{app_id}/interview-guide')

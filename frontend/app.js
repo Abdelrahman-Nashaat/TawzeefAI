@@ -1124,7 +1124,7 @@ function renderRubric(target, jobPath, base, criteria, source, evidence, assessm
     for (const item of judgments) if (item.status === "unknown") item.evidence_refs = [];
     save.disabled = true;
     try {
-      assessment = await api(`${base}/assessment`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ judgments, expected_source_context: source.source_context }) });
+      assessment = await api(`${base}/assessment`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ judgments, expected_source_context: source.source_context, source_digest: source.source_digest }) });
       if (!target.isConnected) return;
       renderResult(assessment); setMessage("تم حفظ التقييم البشري دون تغيير قرار الطلب.");
     } catch (error) { if (!isStale(error) && target.isConnected) setMessage(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
