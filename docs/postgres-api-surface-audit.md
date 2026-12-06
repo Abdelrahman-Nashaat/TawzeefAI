@@ -65,7 +65,8 @@ assessments, candidate-feedback publication and withdrawal, and threshold
 changes. A new HR-only `/api/audit/rubric` route supports application/job
 filters and keyset pagination. The timeline stores no excerpts, criterion
 labels, judgments, or notes. It uses the same additive `rubric_audit_events`
-table shape used by the migration rehearsal. Eighteen focused PostgreSQL
+table shape used by the migration rehearsal. Events from before this feature
+are not backfilled. Eighteen focused PostgreSQL
 integration tests passed against a fresh disposable pgvector database; the
 browser pagination regression, Ruff, JavaScript syntax checks, and the 77/77
 structural API contract comparison passed locally. CI for this code is pending.

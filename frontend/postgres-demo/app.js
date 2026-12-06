@@ -1867,15 +1867,16 @@ async function loadRubricAudit(append = false) {
   if (!append) {
     rubricAuditFilters = filterKey; rubricAuditCursor = null;
     $('more-rubric-audit').hidden = true;
-    panel.replaceChildren(element('p', 'Loading rubric audit…'));
+    panel.replaceChildren(element('p', window.TawzeefAI18n?.translate('Loading rubric audit…') || 'Loading rubric audit…'));
   }
   const result = await api(`/api/audit/rubric?${query.toString()}`);
   ensureCurrent(generation);
   if (view !== rubricAuditGeneration) return;
   const events = (result.events || []).map((item) => element('p',
-    `#${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`));
+    window.TawzeefAI18n?.translate(`Rubric audit: #${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`)
+      || `Rubric audit: #${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`));
   if (append) panel.append(...events); else panel.replaceChildren(...events);
-  if (!append && !events.length) panel.append(element('p', 'No rubric events recorded.'));
+  if (!append && !events.length) panel.append(element('p', window.TawzeefAI18n?.translate('No rubric events recorded.') || 'No rubric events recorded.'));
   rubricAuditCursor = result.next_before;
   $('more-rubric-audit').hidden = rubricAuditCursor === null;
 }

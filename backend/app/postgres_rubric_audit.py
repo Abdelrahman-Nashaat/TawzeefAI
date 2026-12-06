@@ -52,4 +52,4 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return {'events': events,
                     'next_before': rows[limit-1]['id'] if len(rows)>limit else None,
                     'notice': ('Rubric audit metadata only. Résumé excerpts, criterion text, assessment judgments, '
-                               'and free-text notes are excluded.')}
+                               'and free-text notes are excluded. Events recorded before this feature are not backfilled.')}

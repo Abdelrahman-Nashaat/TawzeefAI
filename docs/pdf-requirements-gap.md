@@ -59,7 +59,8 @@ focused PostgreSQL integration tests passed against a disposable database,
 including role denial, filters, pagination, actual criterion and assessment
 events, and the existing rubric/feedback/threshold regression group. The browser
 pagination check, Ruff, JavaScript syntax, and 77/77 shared route contracts also
-passed locally. CI for this change is pending; this does not establish complete
+passed locally. Events from before this feature are not backfilled. CI for this
+change is pending; this does not establish complete
 audit parity or production readiness.
 
 **Primary SQLite rubric advancement (6 December 2026):** HR can now advance
