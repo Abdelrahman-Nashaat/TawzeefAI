@@ -24,6 +24,8 @@ An optional [Streamlit interface](docs/streamlit-demo.md) uses the same local AP
 
 An [experimental PostgreSQL demo](docs/postgres-experimental-api.md) provides a separate browser interface and API for a small synthetic-data journey from application and HR screening to local interview booking. HR can review additional résumé identity masks and release up to 20 candidate-specific interview slots through an explicit batch preview and approval flow; current screening, evidence review, graph previews, and the paginated submission inbox use the same role-aware PostgreSQL data. It does not replace the SQLite application or migrate its data.
 
+PostgreSQL provisional keyword screening can be enabled explicitly with `TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1`. It waits for an HR-reviewed résumé mask, stores worker output separately from HR-authored screening history, and never advances or rejects candidates. It remains experimental; see [worker behavior and limits](docs/automatic-provisional-screening.md).
+
 For a PostgreSQL instance without public demo users or sample jobs, start a new disposable schema with `& .\start-postgres-demo.ps1 -NoDemo -Port 18080`, then bootstrap its first administrator as documented in [the PostgreSQL guide](docs/postgres-experimental-api.md). This is a local deployment foundation for the experimental PostgreSQL slice; it does not make that slice feature-equivalent to or a replacement for the SQLite primary application.
 
 The [PostgreSQL API surface audit](docs/postgres-api-surface-audit.md) records a repeatable raw route comparison and the remaining work to move the full application to a PostgreSQL primary store. Route counts do not establish feature parity.

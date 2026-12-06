@@ -38,12 +38,23 @@ browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
+**Implementation update (6 December 2026):** the PostgreSQL demo now has an
+opt-in automatic provisional-screening worker behind
+`TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1`. It uses bounded, leased claims, retries,
+HR-mask gating, stale-input rechecks, a separate system-worker result record,
+and does not advance or reject candidates. Saving a reviewed mask requeues the
+latest pending item. This is implementation evidence only: focused PostgreSQL
+runtime coverage and CI have not yet verified this change, so treat the worker
+as unverified and keep it disabled by default. PostgreSQL-primary migration,
+human review gates, fairness evidence, and production readiness remain open.
+
 **PostgreSQL scheduling and screening-queue update (6 December 2026):** the
 experimental app now provides the shared bounded HR candidate-booking inbox and
 per-HR acknowledgement behavior, plus queue fields used by the HR UI, a
 snapshot-bound screening refresh, HR-only history, and staleness checks for
-source, mask, job, and assignment changes. PostgreSQL mode accurately reports
-that its automatic screening worker is unavailable. Screening rejects an
+source, mask, job, and assignment changes. At that dated snapshot, PostgreSQL
+mode reported its automatic screening worker unavailable; the implementation
+update above supersedes that detail. Screening rejects an
 unreviewed résumé mask for direct, workflow, and provisional actions. Three
 focused queue tests passed against a loopback-only disposable PostgreSQL
 database; the structural OpenAPI comparison reports 95 of 95 shared path

@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import os
+import time
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -29,6 +31,29 @@ DDL = (
     'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS required_total integer',
     'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS audit_event_id bigint REFERENCES audit_events(id)',
     'ALTER TABLE provisional_snapshots ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT clock_timestamp()',
+    '''CREATE TABLE IF NOT EXISTS auto_provisional_jobs (
+        snapshot_id bigint PRIMARY KEY REFERENCES provisional_snapshots(id) ON DELETE CASCADE,
+        state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','running','manual','done','superseded','failed')),
+        attempts integer NOT NULL DEFAULT 0, lease_token text, lease_until double precision,
+        job_id text, job_revision bigint, assignment_revision bigint, source_revision bigint,
+        mask_revision bigint, source_review_status text, automatic_masked boolean, additional_masked boolean,
+        score integer, required_mentioned integer, required_total integer, completed_at timestamptz)''',
+    'CREATE INDEX IF NOT EXISTS auto_provisional_state ON auto_provisional_jobs(state,snapshot_id)',
+    '''CREATE TABLE IF NOT EXISTS auto_provisional_backfill (
+        singleton smallint PRIMARY KEY CHECK(singleton=1), after_id bigint NOT NULL)''',
+    'INSERT INTO auto_provisional_backfill(singleton,after_id) VALUES(1,0) ON CONFLICT(singleton) DO NOTHING',
+    '''CREATE TABLE IF NOT EXISTS auto_provisional_workers (
+        worker_id text PRIMARY KEY, last_heartbeat double precision NOT NULL)''',
+    '''CREATE OR REPLACE FUNCTION tawzeef_enqueue_auto_provisional() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.snapshot_kind='pending' THEN
+                INSERT INTO auto_provisional_jobs(snapshot_id) VALUES(NEW.id) ON CONFLICT DO NOTHING;
+            END IF;
+            RETURN NEW;
+        END $$''',
+    'DROP TRIGGER IF EXISTS auto_provisional_enqueue ON provisional_snapshots',
+    '''CREATE TRIGGER auto_provisional_enqueue AFTER INSERT ON provisional_snapshots
+        FOR EACH ROW EXECUTE FUNCTION tawzeef_enqueue_auto_provisional()''',
     '''CREATE OR REPLACE FUNCTION bump_provisional_job_revision() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             INSERT INTO provisional_job_revisions(job_id,revision) VALUES(NEW.id,1)
@@ -197,19 +222,44 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 except HTTPException as exc:
                     if exc.status_code != 409:
                         raise
-                current = bool(snapshot and snapshot['snapshot_kind'] == 'scored' and summary
+                automatic = (db.execute('SELECT * FROM auto_provisional_jobs WHERE snapshot_id=%s',
+                                        (snapshot['id'],)).fetchone() if snapshot else None)
+                auto_current = bool(automatic and automatic['state'] == 'done'
+                    and automatic['source_review_status'] == 'reviewed'
+                    and isinstance(automatic['score'], int) and not isinstance(automatic['score'], bool)
+                    and isinstance(automatic['required_mentioned'], int)
+                    and isinstance(automatic['required_total'], int)
+                    and automatic['job_id'] == job_id and automatic['job_revision'] == job_revision
+                    and automatic['assignment_revision'] == assignment_revision
+                    and automatic['source_revision'] == source_revision
+                    and automatic['mask_revision'] == mask_revision and source_status == 'reviewed')
+                current = bool(snapshot and summary
                     and snapshot['job_id'] == job_id and snapshot['job_revision'] == job_revision
                     and snapshot['assignment_revision'] == assignment_revision
                     and snapshot['source_context'] == source_context
                     and snapshot['source_revision'] == source_revision
-                    and snapshot['mask_revision'] == mask_revision)
-                score = summary['score'] if current else None
+                    and snapshot['mask_revision'] == mask_revision
+                    and snapshot['snapshot_kind'] == 'scored')
+                if auto_current and not current:
+                    summary = {'score': automatic['score'],
+                               'required_mentioned': automatic['required_mentioned'],
+                               'required_total': automatic['required_total']}
+                    current = True
+                score = summary['score'] if current and summary else None
                 if row['status'] in ('hired','rejected','withdrawn'):
                     recommendation = 'finalized'
                 elif snapshot is None:
                     recommendation = 'not_screened'
-                elif snapshot['snapshot_kind'] == 'pending':
-                    recommendation = 'stale' if row['score_json'] is not None else 'pending'
+                elif snapshot['snapshot_kind'] == 'pending' and automatic and automatic['state'] == 'manual':
+                    recommendation = 'mask_review_required' if source_status == 'unreviewed' else 'manual_review_required'
+                elif snapshot['snapshot_kind'] == 'pending' and automatic and automatic['state'] in ('failed','superseded'):
+                    recommendation = 'manual_review_required'
+                elif snapshot['snapshot_kind'] == 'pending' and not auto_current:
+                    recommendation = 'stale' if automatic and automatic['state'] == 'done' else 'pending'
+                elif snapshot['snapshot_kind'] == 'pending' and auto_current:
+                    recommendation = ('no_required_skills' if summary['required_total'] == 0 else
+                        'threshold_not_configured' if setting['threshold'] is None else
+                        'priority_review' if score >= setting['threshold'] else 'needs_review')
                 elif not summary:
                     recommendation = 'review_record_invalid'
                 elif not current:
@@ -226,18 +276,26 @@ def install_routes(app, connect, authenticate, authorize_locked):
                     recommendation = 'needs_review'
                 items.append({'application_id':row['id'],'application_status':row['status'],
                     'snapshot_id':snapshot['id'] if snapshot else None,'current':current,
-                    'origin':'hr' if snapshot and snapshot['snapshot_kind']=='scored' else None,
-                    'automatic_state':None,'score':score,
+                    'origin':('hr' if snapshot and snapshot['snapshot_kind']=='scored' else
+                              'system_worker' if automatic and automatic['state'] in
+                              ('done','manual','failed','superseded') else None),
+                    'automatic_state':automatic['state'] if automatic else None,'score':score,
                     'required_mentioned':summary['required_mentioned'] if current else None,
                     'required_total':summary['required_total'] if current else None,
-                    'source_review_status':snapshot['source_review_status'] if snapshot and snapshot['snapshot_kind']=='scored'
+                    'source_review_status':snapshot['source_review_status'] if current and snapshot and snapshot['snapshot_kind']=='scored'
                         else source_status,
-                    'automatic_masked':snapshot['automatic_masked'] if current else automatic_masked,
-                    'additional_masked':snapshot['additional_masked'] if current else additional_masked,
+                    'automatic_masked':(snapshot['automatic_masked'] if snapshot and snapshot['snapshot_kind']=='scored' and current
+                        else automatic['automatic_masked'] if auto_current else automatic_masked),
+                    'additional_masked':(snapshot['additional_masked'] if snapshot and snapshot['snapshot_kind']=='scored' and current
+                        else automatic['additional_masked'] if auto_current else additional_masked),
                     'recommendation':recommendation})
             authorize_locked(db, request, user, 'hr')
+            heartbeat = db.execute('SELECT MAX(last_heartbeat) AS heartbeat FROM auto_provisional_workers').fetchone()['heartbeat']
+            enabled = os.environ.get('TAWZEEF_POSTGRES_AUTO_PROVISIONAL') == '1'
             return {'job_id': job_id, **setting,
-                    'worker':{'recent_heartbeat':False,'note':'Automatic screening worker is not enabled in PostgreSQL mode.'},
+                    'worker':{'recent_heartbeat':bool(enabled and heartbeat is not None and heartbeat >= time.time()-15),
+                              'note':('Local automatic screening is enabled; results remain provisional and HR-reviewed.'
+                                      if enabled else 'Automatic screening worker is disabled; set TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1 to enable.')},
                     'items': items,
                     'next_after': rows[limit - 1]['id'] if more else None,
                     'notice': 'Pending means no provisional score exists; it is not a negative result. PostgreSQL refresh is an explicit HR action. '
@@ -276,6 +334,12 @@ def install_routes(app, connect, authenticate, authorize_locked):
                     snapshot_kind,automatic_masked,additional_masked,score,required_mentioned,required_total,
                     created_by,created_at FROM provisional_snapshots WHERE application_id=%s
                 ORDER BY id DESC LIMIT 100''',(application_id,)).fetchall()
-            automatic=[]
+            automatic=db.execute('''SELECT j.snapshot_id,j.state,j.attempts,j.job_id,j.job_revision,
+                    j.assignment_revision,j.source_revision,j.mask_revision,j.source_review_status,
+                    j.automatic_masked,j.additional_masked,j.score,j.required_mentioned,j.required_total,
+                    j.completed_at FROM auto_provisional_jobs j
+                    JOIN provisional_snapshots s ON s.id=j.snapshot_id WHERE s.application_id=%s
+                    ORDER BY j.snapshot_id DESC LIMIT 100''',(application_id,)).fetchall()
             authorize_locked(db,request,user,'hr')
-            return {'items':[dict(row) for row in rows],'automatic_results':automatic}
+            return {'items':[dict(row) for row in rows],
+                    'automatic_results':[dict(row) | {'actor':'system_worker'} for row in automatic]}

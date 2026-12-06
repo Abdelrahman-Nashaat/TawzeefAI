@@ -760,8 +760,14 @@ HR can inspect a threshold with `GET
 Only HR sessions can access these routes, and active-session authorization is
 rechecked during the database transaction. Queue items report the current
 snapshot ID, source-mask review status, whether a verified score still matches
-the current source, and an explicit stale or review-needed state. PostgreSQL
-mode has no automatic screening worker; its worker heartbeat is always false.
+the current source, and an explicit stale or review-needed state. Automatic
+screening is opt-in: set `TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1` before starting
+the server. It runs local keyword matching only after HR has saved a current
+résumé mask review. Worker scores are stored separately from HR snapshots and
+remain provisional; source, job, assignment, mask, latest-snapshot, and lease
+checks are repeated before saving. Unset the variable to disable the worker.
+See [automatic provisional screening](automatic-provisional-screening.md) for
+lease, retry, size, and failure behavior.
 HR can refresh a submitted or advanced application with
 `POST /api/applications/{id}/provisional-screening` and the current
 `expected_snapshot_id`. Refresh requires a reviewed mask, appends an

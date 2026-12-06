@@ -337,6 +337,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     @asynccontextmanager
     async def lifespan(app):
         pool.open(wait=True)
+        auto_screen_worker = None
         try:
             # Use one session lock across schema and saver setup. Poll without a
             # waiting PostgreSQL transaction: concurrent index creation must not
@@ -456,9 +457,16 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                 finally:
                     db.execute('SELECT pg_advisory_unlock(hashtext(%s))', (schema,))
 
+            if os.environ.get('TAWZEEF_POSTGRES_AUTO_PROVISIONAL') == '1':
+                from app.postgres_auto_provisional import PostgresAutoScreenWorker
+                auto_screen_worker = PostgresAutoScreenWorker(connect)
+                auto_screen_worker.start()
+            app.state.auto_screen_worker = auto_screen_worker
             yield
         finally:
             try:
+                if auto_screen_worker is not None:
+                    auto_screen_worker.stop()
                 pool.close()
             finally:
                 if telemetry:
