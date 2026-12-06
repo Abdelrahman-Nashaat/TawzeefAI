@@ -57,6 +57,18 @@ Ruff and Docker hardening smoke passed. Latest full CI run
 passed on `eb9d3ba` with 1,624 passed, 13 skipped, and one OpenTelemetry
 deprecation warning in 824.20 seconds; Ruff and Docker hardening smoke passed.
 CodeQL, all three Analyze checks, and GitGuardian passed on the same PR commit.
+
+The subsequent full CI run
+[`47716479052`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47716479052)
+passed on `43f5add` with 1,624 passed, 13 skipped, and one OpenTelemetry
+deprecation warning in 789.89 seconds. On 7 December, an additional isolated
+synthetic PostgreSQL handbook diagnostic measured both lexical and hybrid
+retrieval: each returned the expected first source for 30/30 supported cases,
+abstained on 4/4 unsupported cases, and recorded zero authorization, filter,
+citation, or HTTP errors. The detailed synthetic output is in
+`data/evaluation_runs/capstone-postgres-hybrid-2026-12-07.json`. Draft labels
+remain unreviewed; this diagnostic does not establish answer correctness or
+system-wide parity.
 These runs do not measure PostgreSQL ranking quality, latency, or full
 semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
