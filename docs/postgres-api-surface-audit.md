@@ -323,3 +323,11 @@ criterion validation, and rule that criteria cannot change after applications
 exist. Five isolated-schema PostgreSQL rubric tests passed, including candidate
 denial and the existing-job conflict through the compatibility paths. This adds
 route compatibility only; it does not establish broader semantic parity.
+
+On 6 December 2026, GitHub Actions run
+[47599899762](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762)
+passed for commit `4966f33`, including the reusable evidence-list route and UI:
+1,598 tests passed, 13 skipped, Ruff, Docker hardening smoke, and CodeQL. Pytest
+reported an OpenTelemetry logging deprecation and a Pydantic alias warning.
+The OpenAPI contract inventory remains 74/75; PostgreSQL is still experimental
+and is not the primary application store.

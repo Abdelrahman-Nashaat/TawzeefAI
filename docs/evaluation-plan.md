@@ -14,12 +14,13 @@ is present, not the key. The focused DOCX and collection suites passed 10
 tests, Ruff passed, and the structural API inventory matches the request
 contract. PostgreSQL candidate status conversations now show eligible
 candidate-owned slots before booking and the scheduled interview afterward.
-The last completed full GitHub CI run
-[47597019696](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696)
-passed on `ac5f6a7`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
-smoke, with one OpenTelemetry deprecation warning. This confirms automated
-behavior for that commit. It does not establish semantic parity, live provider
-quality, or production readiness.
+The latest completed full GitHub CI run
+[47599899762](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762)
+passed on `4966f33`: 1,598 passed, 13 skipped, Ruff, Docker hardening smoke,
+and CodeQL. Pytest reported two warnings: an OpenTelemetry logging deprecation
+and a Pydantic alias warning. This confirms automated behavior for that
+commit. It does not establish semantic parity, live provider quality, or
+production readiness.
 
 The collection-filter implementation was checked with the knowledge collection,
 knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
