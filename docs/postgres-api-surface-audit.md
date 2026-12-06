@@ -26,9 +26,9 @@ implementations behave the same.
 The current source returns 121 SQLite operations and 126 PostgreSQL-demo
 operations. Seventy-four operation pairs have the same method and path; 47 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 71 of the 74 overlapping operations;
-three differ in request bodies: application decisions, rubric evidence, and
-text-document ingestion. Knowledge-answer options are now structurally aligned.
+OpenAPI comparison structurally matches 72 of the 74 overlapping operations;
+two differ in request bodies: application decisions and rubric evidence.
+Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
 PostgreSQL text ingestion accepts the SQLite `legacy_unclassified` default and
@@ -56,6 +56,15 @@ status contains a boolean only and never exposes the key. Full CI run
 passed on `32b0aa9` with 1,596 passed, 13 skipped, Ruff, and Docker hardening
 smoke; one OpenTelemetry deprecation warning remained. This static comparison
 and focused coverage do not establish full feature parity.
+
+The SQLite text-document endpoint now accepts the PostgreSQL route's optional
+`page` and `section` metadata. SQLite stores the values with the indexed
+passage, returns them in citations, and applies section filtering to the
+metadata. Eleven focused knowledge-document and collection tests passed, Ruff
+passed, and the API inventory now matches the text-ingestion request schema.
+The schema comparison treats OpenAPI `required` field order as insignificant;
+the only remaining request-schema differences are decisions and rubric
+evidence. This is not a behavioral or primary-database parity result.
 
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and

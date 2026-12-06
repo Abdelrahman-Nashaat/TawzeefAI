@@ -52,11 +52,14 @@ def _expand_schema(value, document, seen=frozenset()):
         base = document.get("components", {}).get("schemas", {}).get(name, {})
         siblings = {key: item for key, item in value.items() if key != "$ref"}
         return _expand_schema({**base, **siblings}, document, seen | {name})
-    return {
+    expanded = {
         key: _expand_schema(item, document, seen)
         for key, item in sorted(value.items())
         if key not in {"description", "title", "examples"}
     }
+    if isinstance(expanded.get("required"), list):
+        expanded["required"] = sorted(expanded["required"])
+    return expanded
 
 
 def _operation_contract(path_item, operation, document):

@@ -67,6 +67,16 @@ passed on `32b0aa9` with 1,596 passed, 13 skipped, Ruff, and Docker hardening
 smoke; one OpenTelemetry deprecation warning remains. This does not verify live
 Groq output, answer correctness, or PostgreSQL feature parity.
 
+**Text-document page and section metadata (6 December 2026):** SQLite text
+ingestion now accepts the PostgreSQL endpoint's optional `page` and `section`
+fields, validates the section label, and retains both values through indexed
+passages, citations, and section filtering. Eleven focused document and
+collection tests passed, Ruff passed, and the API contract inventory now
+matches 72/74 shared request contracts. The two remaining request-body
+differences are application decisions and rubric evidence. This slice has not
+yet been included in a full GitHub CI run and does not establish database or
+workflow parity.
+
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing
 `source_digest` request and the SQLite-style `expected_source_sha256`,

@@ -86,7 +86,7 @@ class Login(BaseModel):
 class KnowledgeQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     collection: Literal['handbook', 'job_description', 'past_hire_patterns'] | None = None
-    job_id: str | None = Field(default=None, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+    job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
     section: str | None = Field(default=None, max_length=200)
     experimental_hybrid: bool = False
     generate_answer: bool = False

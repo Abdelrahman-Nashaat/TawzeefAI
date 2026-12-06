@@ -121,6 +121,42 @@ def test_document_job_metadata_validation_and_legacy_default(tmp_path):
         assert rejected.status_code == 422
 
 
+def test_text_document_page_and_section_metadata_reaches_citations(tmp_path, monkeypatch):
+    monkeypatch.delenv('TAWZEEF_ENABLE_GROQ', raising=False)
+    path = tmp_path / 'text-source-metadata.sqlite3'
+    with TestClient(create_app(path, seed_demo=True)) as hr, TestClient(create_app(path, seed_demo=True)) as candidate:
+        login(hr, 'hr')
+        created = hr.post('/api/knowledge/documents/text', json={
+            'title': 'Orion policy', 'audience': 'public', 'collection': 'handbook',
+            'text': 'Orion benefit requires manager approval.', 'page': 4, 'section': 'Eligibility',
+        })
+        assert created.status_code == 201, created.text
+
+        login(candidate, 'candidate')
+        answer = candidate.post('/api/knowledge/answer', json={
+            'question': 'Orion benefit manager approval', 'collection': 'handbook',
+            'section': 'Eligibility',
+        })
+        assert answer.status_code == 200, answer.text
+        assert len(answer.json()['sources']) == 1
+        source = answer.json()['sources'][0]
+        assert source['page'] == 4 and source['section'] == 'Eligibility'
+
+        wrong_section = candidate.post('/api/knowledge/answer', json={
+            'question': 'Orion benefit manager approval', 'collection': 'handbook',
+            'section': 'Compensation',
+        })
+        assert wrong_section.status_code == 200 and wrong_section.json()['mode'] == 'abstain'
+
+        login(hr, 'hr')
+        with connect(path) as db:
+            stored = db.execute('SELECT sections_json FROM knowledge_documents WHERE id=?',
+                                 (created.json()['id'],)).fetchone()['sections_json']
+        assert json.loads(stored) == [{
+            'section': 'Eligibility', 'text': 'Orion benefit requires manager approval.', 'page': 4,
+        }]
+
+
 def test_answer_filters_apply_collection_and_job_metadata_without_widening_access(tmp_path):
     path = tmp_path / 'filtered-answers.sqlite3'
     with TestClient(create_app(path, seed_demo=True)) as client:

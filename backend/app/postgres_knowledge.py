@@ -185,7 +185,7 @@ AUDIT_DDL = '''CREATE TABLE IF NOT EXISTS knowledge_audit (
 
 
 class Metadata(BaseModel):
-    job_id: str | None = Field(default=None, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+    job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
     section: str | None = Field(default=None, max_length=200)
 
     @field_validator('section')

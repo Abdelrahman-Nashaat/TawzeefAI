@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from app.admin_users import authorize_content_manager, require_content_manager
 from app.auth import User, require_roles
@@ -186,6 +186,8 @@ class TextDocument(BaseModel):
     collection: Collection = 'legacy_unclassified'
     job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    page: StrictInt | None = Field(default=None, ge=1, le=100000)
+    section: str | None = Field(default=None, max_length=200)
 
     @field_validator("title")
     @classmethod
@@ -198,6 +200,16 @@ class TextDocument(BaseModel):
         if not value.strip() or "\x00" in value:
             raise ValueError("Document text cannot be blank or contain null characters")
         return value.strip()
+
+    @field_validator("section")
+    @classmethod
+    def validate_section(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("Section must be a nonempty single-line value")
+        return value
 
 
 def store_document(path: str | Path, user: User, title: str, audience: str, text: str, filename: str | None,
@@ -381,8 +393,11 @@ def set_settings(payload: KnowledgeSettings, request: Request, user: HR):
 def add_text_document(payload: TextDocument, request: Request, user: ContentManager):
     if user.role != 'hr' and payload.collection not in ('handbook', 'job_description'):
         raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
+    sections = ([{'section': payload.section, 'text': payload.text, 'page': payload.page}]
+                if payload.section is not None or payload.page is not None else None)
     return store_document(request.app.state.database_path, user, payload.title, payload.audience, payload.text, None,
                           collection=payload.collection, job_id=payload.job_id,
+                          sections=sections,
                           authorize=lambda db: authorize_content_manager(db, request, user))
 
 
