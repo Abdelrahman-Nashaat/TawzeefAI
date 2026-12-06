@@ -1801,7 +1801,14 @@ function renderApplicationDetail(target, application, role) {
       if (!select.value) return;
       submit.disabled = true;
       try {
-        await api(`/api/applications/${encodeURIComponent(application.id)}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: select.value, note: note.value }) });
+        const payload = { decision: select.value, note: note.value };
+        if (select.value === "advance") {
+          const review = await api(`/api/applications/${encodeURIComponent(application.id)}/rubric/assessment`, {}, { allowNotFound: true });
+          if (review && !review.outdated && Number.isInteger(review.audit_event_id) && review.audit_event_id > 0) {
+            payload.rubric_event_id = review.audit_event_id;
+          }
+        }
+        await api(`/api/applications/${encodeURIComponent(application.id)}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         if (await loadRecruitment(role)) announce("تم تسجيل قرار المراجع.");
         await loadOperations(role);
       } catch (error) { if (!isStale(error)) announce(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
