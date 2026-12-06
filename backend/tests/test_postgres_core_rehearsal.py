@@ -424,7 +424,7 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
     assert document_id > 1 and audit_id > 1
 
 
-def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg, source, monkeypatch):
+def test_application_demo_migration_runs_candidate_to_hire_journey(pg, source, monkeypatch):
     connection, _ = pg
     app_schema = 'tawzeef_exp_' + uuid.uuid4().hex[:16]
     try:
@@ -435,13 +435,15 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
             hr_id = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
             interview_id = db.execute('''INSERT INTO interviews
                 (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,status,created_by)
-                VALUES (?,?,? ,?,? ,?,'cancelled',?)''',
-                (application_id, candidate_id, '2099-01-01T09:00:00Z', '2099-01-01T10:00:00Z',
+                VALUES (?,?,? ,?,? ,?,'scheduled',?)''',
+                (application_id, candidate_id, '2020-01-01T09:00:00Z', '2020-01-01T10:00:00Z',
                  'Synthetic interviewer', 'synthetic interviewer', hr_id)).lastrowid
+            db.execute('INSERT INTO interview_completions(interview_id,recorded_by) VALUES (?,?)',
+                       (interview_id, hr_id))
             slot_id = db.execute('''INSERT INTO interview_slots
                 (start_at,end_at,interviewer,interviewer_key,created_by,interview_id)
                 VALUES (?,?,?,?,?,?)''',
-                ('2099-01-01T09:00:00Z', '2099-01-01T10:00:00Z', 'Synthetic interviewer',
+                ('2020-01-01T09:00:00Z', '2020-01-01T10:00:00Z', 'Synthetic interviewer',
                  'synthetic interviewer', hr_id, interview_id)).lastrowid
         copied = rehearse(source, connection, app_schema, include_lifecycle=True,
                           application_demo_schema=True)
@@ -469,7 +471,8 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
             interviews = client.get('/api/interviews')
             assert interviews.status_code == 200
             assert len(interviews.json()) == 1
-            assert interviews.json()[0]['status'] == 'cancelled'
+            assert interviews.json()[0]['status'] == 'scheduled'
+            assert interviews.json()[0]['completed'] is True
 
             client.post('/api/auth/logout')
             login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
@@ -494,9 +497,40 @@ def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg
                 'application_id': application_id,
             })
             assert booked.status_code == 201
+            booked_interview_id = booked.json()['id']
             interviews = client.get('/api/interviews')
             assert interviews.status_code == 200
-            assert {item['status'] for item in interviews.json()} == {'cancelled', 'scheduled'}
+            assert len(interviews.json()) == 2
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            cancelled = client.post(f'/api/interviews/{booked_interview_id}/cancel')
+            assert cancelled.status_code == 200
+            offer = client.post(f'/api/applications/{application_id}/offers', json={
+                'details': 'Synthetic offer for the migration integration check.',
+            })
+            assert offer.status_code == 201
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            accepted = client.post(f"/api/offers/{offer.json()['id']}/respond", json={
+                'decision': 'accepted',
+            })
+            assert accepted.status_code == 200
+            assert accepted.json()['status'] == 'accepted'
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            hired = client.post(f'/api/applications/{application_id}/decision', json={
+                'decision': 'hire', 'note': 'Synthetic end-to-end migration check.',
+            })
+            assert hired.status_code == 200
+            assert hired.json()['status'] == 'hired'
         version = connection.execute(sql.SQL('SELECT version FROM {}.metadata').format(
             sql.Identifier(app_schema))).fetchone()[0]
         assert version == 2

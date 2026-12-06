@@ -88,12 +88,14 @@ conversation content. For booked interviews, this mode maps SQLite's
 `interview_slots.interview_id` relation to the PostgreSQL app's nullable
 `interviews.slot_id` relation, converts interview and slot timestamps to
 `timestamptz`, converts the SQLite slot withdrawal flag to a PostgreSQL boolean,
-and adds the scheduling defaults expected by the application. A disposable
-end-to-end regression starts the migrated app, reads the candidate's interview,
-creates a slot as HR, and books it as that candidate. These are explicit
-compatibility steps for this demo schema; they do not switch the main SQLite
-app, establish full runtime parity, or make the PostgreSQL app suitable for
-real recruitment data or production.
+preserves completed-interview state, converts offer timestamps, and adds the
+scheduling defaults expected by the application. A disposable end-to-end
+regression starts the migrated app, reads a completed interview, creates a slot
+as HR, books then cancels it, presents an offer, records candidate acceptance,
+and records the HR hire decision. These are explicit compatibility steps for
+this demo schema; they do not switch the main SQLite app, establish full runtime
+parity, or make the PostgreSQL app suitable for real recruitment data or
+production.
 
 Set `TAWZEEF_POSTGRES_REHEARSAL_DSN` privately to a disposable PostgreSQL
 database, choose a new `tawzeef_exp_` schema, and include the complete lifecycle

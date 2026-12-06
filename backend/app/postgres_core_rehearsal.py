@@ -1475,6 +1475,9 @@ def rehearse(source, connection, schema, *, include_lifecycle=False, application
                     connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN created_at SET DEFAULT now()").format(
                         sql.Identifier(table)
                     ))
+                connection.execute("ALTER TABLE interviews ADD COLUMN completed boolean NOT NULL DEFAULT false")
+                connection.execute("""UPDATE interviews AS i SET completed = true
+                    WHERE EXISTS (SELECT 1 FROM interview_completions AS c WHERE c.interview_id=i.id)""")
                 for table, column in (
                     ("slot_audit_events", "created_at"),
                     ("candidate_interview_bookings", "created_at"),
@@ -1492,6 +1495,11 @@ def rehearse(source, connection, schema, *, include_lifecycle=False, application
                         connection.execute(sql.SQL("ALTER TABLE {} ALTER COLUMN {} SET DEFAULT now()").format(
                             sql.Identifier(table), sql.Identifier(column)
                         ))
+                for column in ("created_at", "responded_at"):
+                    connection.execute(sql.SQL("ALTER TABLE job_offers ALTER COLUMN {} TYPE timestamptz USING {}::timestamptz").format(
+                        sql.Identifier(column), sql.Identifier(column)
+                    ))
+                connection.execute("ALTER TABLE job_offers ALTER COLUMN created_at SET DEFAULT now()")
             for table in _IDENTITY_TABLES:
                 if table not in tables:
                     continue

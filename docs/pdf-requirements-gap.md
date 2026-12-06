@@ -38,15 +38,17 @@ browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
-**Synthetic migration scheduling check (6 December 2026):** the explicit
-application-demo schema option now converts SQLite interview and slot timestamps
-to PostgreSQL `timestamptz`, maps the booked-slot relation, converts the slot
-withdrawal flag to boolean, and supplies required scheduling defaults. Against
-a newly created disposable PostgreSQL database, the full 13-test rehearsal
-module passed. Its migrated-app regression read an existing candidate interview,
-created a new slot as HR, and booked it as the candidate. Ruff, Python compilation,
-and `git diff --check` also passed locally. This narrows one application-startup
-gap; it does not prove all-route parity or a primary-store cutover.
+**Synthetic migrated hiring journey (6 December 2026):** the explicit
+application-demo schema option converts SQLite interview and slot timestamps to
+PostgreSQL `timestamptz`, maps the booked-slot relation, converts the slot
+withdrawal flag to boolean, preserves completed-interview state, converts offer
+timestamps, and supplies scheduling defaults. Against a newly created
+disposable PostgreSQL database, the full 13-test rehearsal module passed. Its
+migrated-app regression read a completed candidate interview, created a slot as
+HR, booked and cancelled it, presented an offer, recorded candidate acceptance,
+and recorded the HR hire decision. Ruff, Python compilation, and
+`git diff --check` also passed locally. This does not prove all-route parity or
+a primary-store cutover.
 
 **Latest verified CI update (6 December 2026):** Run
 [`47675620795`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47675620795)
