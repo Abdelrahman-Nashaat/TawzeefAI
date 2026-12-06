@@ -84,6 +84,11 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         })
         assert compatible.status_code == 201, compatible.text
         assert compatible.json()['evidence_ref'] == ref
+        assert candidate.get(evidence_url).status_code == 403
+        listed = hr.get(evidence_url)
+        assert listed.status_code == 200, listed.text
+        assert listed.json() == [{'evidence_ref': ref, 'application_id': app_id, 'start': start,
+                                  'end': start + 1, 'excerpt': text[start:start + 1]}]
         assert hr.post(evidence_url, json={
             'expected_source_context': '0' * 64, 'start': start, 'end': start + 1,
         }).status_code == 409
@@ -127,6 +132,8 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
                       if any(claim['criterion'] == criteria[0]['label'] for claim in item['criteria']))
         claim = next(item for item in detail['criteria'] if item['criterion'] == criteria[0]['label'])
         assert claim['status'] == 'met' and claim['evidence'] == [text[start:start + 1]]
+        review_mask(hr, app_id)
+        assert hr.get(evidence_url).json() == []
 
 
 def test_audit_failure_rolls_back_and_job_change_invalidates(mode):  # noqa: F811

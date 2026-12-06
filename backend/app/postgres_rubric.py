@@ -308,6 +308,26 @@ def install_routes(app, connect, authenticate, authorize_locked):
             authorize_locked(db, request, user, 'hr')
             return public_criterion(row)
 
+    @app.get('/api/applications/{application_id}/rubric/evidence')
+    def list_evidence(application_id: int, request: Request,
+                      user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, masked, _, source = _source(db, application_id)
+            rows = db.execute('''SELECT id,start_offset,end_offset,excerpt,source_context
+                FROM hr_rubric_evidence WHERE application_id=%s ORDER BY id''',
+                (application_id,)).fetchall()
+            current = []
+            for row in rows:
+                start, end = row['start_offset'], row['end_offset']
+                if (row['source_context'] == source['context_sha256']
+                        and 0 <= start < end <= len(masked)
+                        and masked[start:end] == row['excerpt']):
+                    current.append({'evidence_ref': f"e-{row['id']}", 'application_id': application_id,
+                                    'start': start, 'end': end, 'excerpt': row['excerpt']})
+            authorize_locked(db, request, user, 'hr')
+            return current
+
     @app.post('/api/applications/{application_id}/rubric/evidence', status_code=201)
     def create_evidence(application_id: int, payload: EvidenceCreate, request: Request,
                         user: Annotated[User, Depends(authenticate)]):
