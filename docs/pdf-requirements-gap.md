@@ -62,7 +62,7 @@ response shape and rechecks the active session before returning. Four focused
 PostgreSQL audit tests passed locally. Collection filtering now includes
 matching bundled sample documents while keeping past-hire patterns HR-only;
 six focused PostgreSQL knowledge tests passed locally. OpenAPI comparison currently shows 121
-SQLite operations, 151 PostgreSQL-demo operations, and 98 exact shared
+SQLite operations, 152 PostgreSQL-demo operations, and 98 exact shared
 contracts with no structural parameter, request-body, or response-schema
 differences. This is structural evidence only: SQLite remains the primary app
 store, and runtime parity, independent evaluation, timed human demo, and

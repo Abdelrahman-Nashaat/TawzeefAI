@@ -350,7 +350,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                                   (schema, scope, str(resource_id))).fetchone()['key']
             acquired = lock_db.execute('SELECT pg_try_advisory_lock(%s) AS acquired', (key,)).fetchone()['acquired']
             if not acquired:
-                raise HTTPException(status_code=409, detail='Another cancellation email operation is in progress')
+                raise HTTPException(status_code=409, detail='Another external provider operation is in progress')
             try:
                 yield
             finally:

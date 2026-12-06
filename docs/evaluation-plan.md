@@ -20,6 +20,16 @@ and uses a session advisory lock to prevent recovery from racing an active send.
 Its focused regression suite passed 9 tests against an isolated local PostgreSQL
 schema, including verified-sent/no-retry, verified-not-sent/retry, and
 concurrent-send protection. No live cancellation email was sent.
+The PostgreSQL confirmation-email flow now keeps each attempt in its own table,
+backfills the current state when upgrading older schemas, and permits an
+HR-only resolution only after independent Gmail inspection. A verified send
+closes the delivery; a verified non-send marks it rejected and requires a
+revised, re-reviewed draft before another attempt. The combined PostgreSQL
+confirmation, investigation, revision, and cancellation-email suites passed
+28 tests, and five browser-control regressions passed. The static inventory is
+now 121 SQLite operations, 152 PostgreSQL operations, and 98 structurally
+matching shared contracts. No live email was sent; this does not establish
+provider receipt or human verification quality.
 
 The latest completed full GitHub CI run
 [47681761390](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47681761390)

@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 class Node {
-  constructor(tag='div') { this.tag=tag; this.children=[]; this.handlers={}; this.value=''; this.textContent=''; }
+  constructor(tag='div') { this.tag=tag; this.children=[]; this.handlers={}; this.value=''; this.textContent=''; this.dataset={}; }
   addEventListener(name, fn) { this.handlers[name]=fn; }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children=nodes; }
   reset() {}
 }
 const ids=new Map();
-const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);}};
+const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);},addEventListener(){}};
 const calls=[], confirmations=[];
 let approve=false, state='pending', failure=false, pending;
 const data=()=>({id:12,recipient:'candidate@example.test',subject:'Interview',body:'Exact\nbody <unsafe>',start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z',state,context_changed:false});
@@ -32,7 +32,7 @@ vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../fron
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const descendants=n=>[n,...n.children.flatMap(descendants)];
 const find=text=>descendants(ids.get('interviews')).find(n=>n.textContent===text);
-async function click(text){const node=find(text);assert(node,`Missing ${text}`);node.handlers.click();await tick();await tick();}
+async function click(text){const node=find(text);assert(node,`Missing ${text}`);await node.handlers.click();await tick();}
 const interview='[{id:7,application_id:1,status:"scheduled",completed:false,start_at:"2099-01-01T10:00:00Z",end_at:"2099-01-01T11:00:00Z",interviewer:"HR"}]';
 async function run(){
   await tick();
@@ -53,7 +53,7 @@ async function run(){
   assert(find('The send failed or its result is unknown. Check email status; do not retry blindly.'));
   assert(!find('Send reviewed Gmail confirmation'));
   failure=false; state='uncertain'; await click('Check Gmail confirmation status');
-  assert(find('Delivery is unresolved. Do not assume the email was sent or retry it; contact an administrator.'));
+  assert(find('Check the authorized Gmail account outside this app before recording the outcome. The HR attestation is not provider proof.'));
   assert(!find('Send reviewed Gmail confirmation'));
   pending=true; await click('Check Gmail confirmation status');
   const resolve=pending; vm.runInContext('signedOut()',context); resolve(response(data())); await tick();

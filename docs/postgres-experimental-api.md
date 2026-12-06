@@ -377,9 +377,22 @@ escalation. Each report identifies the delivery generation, observed state and
 HR actor; it is not independent evidence and does not change delivery state,
 unblock cancellation, or permit another send. The API requires an explicitly
 confirmed report with the delivery ID and expected generation and state, and
-returns at most 100 events. There is no in-app provider reconciliation or retry
-for an ambiguous response: the Gmail send-only permission cannot verify a
-message, and a worker in `sending` might still act. A confirmed message does not block local cancellation, and that
+returns at most 100 events. An investigation report never resolves an attempt.
+HR has a separate explicit-resolution path for an uncertain or interrupted
+attempt: after independently checking the authorized Gmail account, use
+`POST /api/google/email-attempts/{attempt_id}/resolve` with
+`{"confirmed":true,"outcome":"sent"}` or
+`{"confirmed":true,"outcome":"not_sent"}`. Only the latest attempt for the
+current draft generation can be resolved. This records an HR attestation, not
+provider proof. The route shares a PostgreSQL session advisory lock with the
+send operation, so active sends cannot be resolved concurrently. A verified
+sent result closes the delivery; a verified not-sent result marks it rejected,
+after which HR must revise and re-review the draft before another send. Each
+new send attempt is retained and shown in the HR response. Existing schemas are
+upgraded additively and can backfill only the current delivery state; earlier
+attempts not represented in the old schema cannot be reconstructed. The
+send-only Gmail permission cannot verify a message, and a worker in `sending`
+might still act until it exits. A confirmed message does not block local cancellation, and that
 cancellation **does not send an update**: HR must separately notify the recipient.
 Cancellation responses report whether a prior confirmation was sent and always
 report that no cancellation email was sent; they do not disclose the recipient.
@@ -394,7 +407,8 @@ cannot be revised, and an interview changed since draft creation still requires
 manual investigation. Draft history contains recipients and message content;
 use synthetic data only. A source change observed during a provider
 call is flagged; a change reversed during the call might be missed. The feature
-does not provide production-grade delivery, recipient verification, or recovery.
+does not provide production-grade delivery, automatic provider reconciliation,
+recipient verification, or guaranteed recovery.
 
 `GET /api/health` reports that the web process is responding. `GET /api/ready`
 also checks PostgreSQL connectivity and the expected schema-version marker; it

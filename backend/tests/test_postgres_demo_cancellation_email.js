@@ -3,17 +3,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 class Node {
-  constructor() { this.children=[]; this.handlers={}; this.value=''; this.textContent=''; }
+  constructor() { this.children=[]; this.handlers={}; this.value=''; this.textContent=''; this.dataset={}; }
   addEventListener(name, handler) { this.handlers[name]=handler; }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children=nodes; }
   reset() {}
 }
 const ids=new Map();
-const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(){return new Node();}};
+const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(){return new Node();},addEventListener(){}};
 let approved=false, sent=0, state=null;
 const response=data=>({status:200,ok:true,json:async()=>data});
-const payload=()=>({recipient:'test@example.com',start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z',subject:'Interview cancellation',body:'Cancelled.',notice:'Recipient unverified.',state,fingerprint:'a'.repeat(64)});
+const payload=()=>({recipient:'test@example.com',start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z',subject:'Interview cancellation',body:'Cancelled.',notice:'Recipient unverified.',state,can_send:!state||state==='rejected',fingerprint:'a'.repeat(64)});
 const fetch=async(path, options={})=>{
   if(path==='/api/auth/me') return {status:401,ok:false,json:async()=>({})};
   if(path==='/api/google/interviews/7/cancellation-email') {
@@ -27,7 +27,7 @@ vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../fron
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const all=node=>[node,...node.children.flatMap(all)];
 const find=text=>all(ids.get('interviews')).find(node=>node.textContent===text);
-async function click(text) { const node=find(text); assert(node,`Missing ${text}`); node.handlers.click(); await tick(); await tick(); }
+async function click(text) { const node=find(text); assert(node,`Missing ${text}`); await node.handlers.click(); await tick(); }
 async function run() {
   await tick();
   const item='[{id:7,application_id:1,status:"cancelled",completed:false,start_at:"2099-01-01T10:00:00Z",end_at:"2099-01-01T11:00:00Z",interviewer:"HR"}]';

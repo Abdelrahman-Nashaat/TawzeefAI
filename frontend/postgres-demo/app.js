@@ -1601,12 +1601,41 @@ function googleEmailControls(interview) {
       element("p", `Recipient (unverified): ${delivery.recipient}`),
       element("p", `Start: ${delivery.start_at}`), element("p", `End: ${delivery.end_at}`),
       element("p", `Subject: ${delivery.subject}`), element("pre", delivery.body)];
+    if (delivery.attempts?.length) {
+      rows.push(element("p", "Email attempts:"));
+      for (const attempt of delivery.attempts) {
+        rows.push(element("p", `#${attempt.id} · ${attempt.state} · ${attempt.created_at}`));
+      }
+    }
     if (delivery.context_changed) rows.push(element("p", "The interview context changed during delivery. Review the interview and message."));
     if (["sending", "uncertain"].includes(delivery.state)) {
-      rows.push(element("p", "Delivery is unresolved. Do not assume the email was sent or retry it; contact an administrator."));
+      rows.push(element("p", "Check the authorized Gmail account outside this app before recording the outcome. The HR attestation is not provider proof."));
+      const attempt = delivery.last_attempt;
+      for (const [outcome, label] of [["sent", "Record verified sent"], ["not_sent", "Record verified not sent"]]) {
+        rows.push(button(label, async () => {
+          if (!attempt) return;
+          const generation = sessionGeneration;
+          if (!window.confirm(`Check the authorized Gmail account before recording the outcome.\n\nAttempt #${attempt.id}: ${outcome === "sent" ? "Sent" : "Not sent"}. This is an HR attestation, not provider proof.`)) return;
+          ensureCurrent(generation);
+          const view = ++revision;
+          try {
+            await api(`/api/google/email-attempts/${encodeURIComponent(attempt.id)}/resolve`,
+              jsonPost({confirmed:true, outcome}));
+            const updated = await api(endpoint);
+            ensureCurrent(generation);
+            if (view === revision) show(updated);
+          } catch (error) {
+            if (generation === sessionGeneration && view === revision) details.replaceChildren(element("p", "Unable to record verification. Check the current email status."));
+            throw error;
+          }
+        }));
+      }
+      rows.push(element("p", "An active send cannot be resolved concurrently; if this remains unresolved after the request ends, check Gmail and record the verified result."));
       rows.push(button("Open delivery investigation", () => investigate(delivery)));
     }
-    if (delivery.state === "rejected") rows.push(element("p", "The attempt was rejected. You may review and revise this draft before a new send attempt."));
+    if (delivery.state === "rejected" && delivery.last_attempt?.state !== "verified_not_sent") rows.push(element("p", "The attempt was rejected. You may review and revise this draft before a new send attempt."));
+    if (delivery.last_attempt?.state === "verified_not_sent") rows.push(element("p", "HR verified that the previous attempt was not sent. Review and revise the draft before trying again."));
+    if (delivery.last_attempt?.state === "verified_sent") rows.push(element("p", "HR recorded that the message was sent after checking Gmail."));
     if (delivery.state === "confirmed") rows.push(element("p", "Confirmation sent. Cancelling the interview will not send a cancellation email."));
     if (delivery.state === "pending") rows.push(button("Send reviewed Gmail confirmation", async () => {
       const generation = sessionGeneration;

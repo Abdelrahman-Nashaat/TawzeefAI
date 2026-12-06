@@ -46,6 +46,33 @@ def test_reviewed_email_and_role_boundaries(mode):  # noqa: F811
         assert hr.get(url).json()['state'] == 'confirmed'
 
 
+def test_attempt_history_migration_backfills_existing_deliveries(mode):  # noqa: F811
+    app = create_app(seed_demo=True)
+    app.state.google_email_preflight = lambda _kind: lambda **_kwargs: {
+        'status': 'confirmed', 'provider_id': 'legacy-message'}
+    with TestClient(app) as candidate, TestClient(app) as hr:
+        application, slot = ready_booking(candidate, hr)
+        interview = candidate.post(f'/api/slots/{slot}/book', json={'application_id': application}).json()['id']
+        url = f'/api/google/interviews/{interview}/email'
+        draft = hr.post(url, json={'confirmed': True, 'recipient': 'legacy@example.com'}).json()
+        sent = hr.post(url + '/send', json={'confirmed': True, 'delivery_id': draft['id'],
+                                            'recipient': draft['recipient'], 'generation': 0})
+        assert sent.status_code == 200 and sent.json()['state'] == 'confirmed'
+
+    # Removing only the newly introduced table simulates a pre-upgrade schema.
+    with db_for(mode) as db:
+        db.execute('DROP TABLE pg_email_delivery_attempts')
+
+    upgraded = create_app(seed_demo=True)
+    with TestClient(upgraded) as hr:
+        login(hr, 'hr')
+        migrated = hr.get(url).json()
+        assert migrated['state'] == 'confirmed'
+        assert len(migrated['attempts']) == 1
+        assert migrated['attempts'][0]['state'] == 'confirmed'
+        assert migrated['attempts'][0]['generation'] == 0
+
+
 def test_uncertain_send_blocks_cancellation_and_never_retries(mode):  # noqa: F811
     app = create_app(seed_demo=True)
     started, release = threading.Event(), threading.Event()
@@ -72,6 +99,10 @@ def test_uncertain_send_blocks_cancellation_and_never_retries(mode):  # noqa: F8
             assert hr.post(f'/api/applications/{application}/decision', json={'decision': 'reject', 'note': 'reviewed'}).status_code == 409
             assert hr.post(f'/api/interviews/{interview}/cancel').status_code == 409
             assert hr.post(url + '/send', json=payload).status_code == 409
+            with db_for(mode) as db:
+                attempt_id = db.execute('SELECT id FROM pg_email_delivery_attempts ORDER BY id DESC LIMIT 1').fetchone()['id']
+            assert hr.post(f'/api/google/email-attempts/{attempt_id}/resolve',
+                           json={'confirmed': True, 'outcome': 'sent'}).status_code == 409
         finally:
             release.set()
         assert future.result(timeout=20).json()['state'] == 'uncertain'
@@ -79,6 +110,65 @@ def test_uncertain_send_blocks_cancellation_and_never_retries(mode):  # noqa: F8
         assert len(calls) == 1
         with db_for(mode) as db:
             assert db.execute('SELECT state FROM pg_email_deliveries').fetchone()['state'] == 'uncertain'
+
+
+@pytest.mark.parametrize(('outcome', 'attempt_state', 'delivery_state'), [
+    ('sent', 'verified_sent', 'confirmed'), ('not_sent', 'verified_not_sent', 'rejected'),
+])
+def test_uncertain_confirmation_requires_hr_resolution_and_preserves_attempts(
+        mode, outcome, attempt_state, delivery_state):  # noqa: F811
+    app = create_app(seed_demo=True)
+    calls = []
+
+    def preflight(_kind):
+        def dispatch(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                raise TimeoutError('ambiguous')
+            return {'status': 'confirmed', 'provider_id': 'retry-message'}
+        return dispatch
+
+    app.state.google_email_preflight = preflight
+    with TestClient(app) as candidate, TestClient(app) as hr:
+        application, slot = ready_booking(candidate, hr)
+        interview = candidate.post(f'/api/slots/{slot}/book', json={'application_id': application}).json()['id']
+        url = f'/api/google/interviews/{interview}/email'
+        draft = hr.post(url, json={'confirmed': True, 'recipient': 'test@example.com'}).json()
+        send_payload = {'confirmed': True, 'delivery_id': draft['id'], 'recipient': draft['recipient'],
+                        'generation': draft['generation']}
+        assert hr.post(url + '/send', json=send_payload).json()['state'] == 'uncertain'
+        uncertain = hr.get(url).json()
+        attempt = uncertain['last_attempt']
+        assert attempt['state'] == 'uncertain' and len(uncertain['attempts']) == 1
+        resolve_url = f"/api/google/email-attempts/{attempt['id']}/resolve"
+        resolve_payload = {'confirmed': True, 'outcome': outcome}
+        assert candidate.post(resolve_url, json=resolve_payload).status_code == 403
+        assert hr.post(resolve_url, json={**resolve_payload, 'confirmed': False}).status_code == 422
+        resolved = hr.post(resolve_url, json=resolve_payload)
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()['state'] == attempt_state
+        current = hr.get(url).json()
+        assert current['state'] == delivery_state
+        assert current['last_attempt']['state'] == attempt_state
+        assert current['last_attempt']['resolved_by'] is not None
+        if outcome == 'sent':
+            assert hr.post(url + '/send', json=send_payload).status_code == 409
+            assert len(current['attempts']) == 1 and len(calls) == 1
+        else:
+            revised = hr.post(url + '/revise', json={
+                'confirmed': True, 'delivery_id': draft['id'], 'expected_generation': draft['generation'],
+                'recipient': draft['recipient'],
+            })
+            assert revised.status_code == 200, revised.text
+            assert revised.json()['generation'] == draft['generation'] + 1
+            retry_payload = {'confirmed': True, 'delivery_id': draft['id'], 'recipient': draft['recipient'],
+                             'generation': revised.json()['generation']}
+            retry = hr.post(url + '/send', json=retry_payload)
+            assert retry.status_code == 200, retry.text
+            assert retry.json()['state'] == 'confirmed'
+            assert [row['state'] for row in retry.json()['attempts']] == ['verified_not_sent', 'confirmed']
+            assert [row['generation'] for row in retry.json()['attempts']] == [0, 1]
+            assert len(calls) == 2
 
 
 def test_session_revoked_during_preflight_does_not_send(mode):  # noqa: F811
