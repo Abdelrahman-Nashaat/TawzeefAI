@@ -80,6 +80,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Run browser-state logic regressions
+        run: >-
+          node --test
+          backend/tests/test_graph_policy_controls.js
+          backend/tests/test_postgres_demo_ocr.js
+          backend/tests/test_postgres_demo_rubric.js
+
       - name: Install uv and Python
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
