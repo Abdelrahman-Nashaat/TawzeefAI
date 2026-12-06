@@ -141,6 +141,68 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
         assert hr.get(evidence_url).json() == []
 
 
+def test_reviewed_evidence_bundle_is_snapshot_bound_idempotent_and_atomic(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(
+            create_app(seed_demo=True), raise_server_exceptions=False) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app_id = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                                content=resume_bytes()).json()['id']
+        review_mask(hr, app_id)
+        source = hr.get(f'/api/applications/{app_id}/rubric-source').json()
+        context_url = f'/api/applications/{app_id}/rubric/evidence-bundle/context'
+        bundle_url = f'/api/applications/{app_id}/rubric/evidence-bundle'
+        evidence_url = f'/api/applications/{app_id}/rubric/evidence'
+        context = hr.get(context_url)
+        assert context.status_code == 200, context.text
+        assert context.json()['snapshot'] == source['source_digest']
+        assert context.json()['offset_unit'] == 'unicode_code_points'
+        assert candidate.get(context_url).status_code == 403
+
+        text = source['resume_text']
+        criterion_ref = source['criteria'][0]['criterion_ref']
+        selected = []
+        for excerpt in ('Python', 'services'):
+            start = text.index(excerpt)
+            selected.append({'criterion_ref': criterion_ref, 'start': start, 'end': start + len(excerpt),
+                             'excerpt': excerpt, 'reviewed': True})
+        payload = {'snapshot': context.json()['snapshot'], 'items': selected}
+
+        changed_source = hr.post(bundle_url, json={**payload, 'snapshot': '0' * 64})
+        assert changed_source.status_code == 409
+        invalid_criterion = [dict(selected[0]), {**selected[1], 'criterion_ref': 'c-999999'}]
+        assert hr.post(bundle_url, json={'snapshot': payload['snapshot'], 'items': invalid_criterion}).status_code == 409
+        assert hr.post(bundle_url, json={'snapshot': payload['snapshot'],
+            'items': [selected[0], {**selected[1], 'reviewed': False}]}).status_code == 422
+        assert hr.get(evidence_url).json() == []
+
+        with db_for(mode) as db:
+            db.execute("ALTER TABLE rubric_audit_events ADD CONSTRAINT reject_evidence_bundle CHECK (action <> 'evidence_created')")
+        failed = hr.post(bundle_url, json=payload)
+        assert failed.status_code == 500
+        with db_for(mode) as db:
+            assert db.execute('SELECT count(*) AS n FROM hr_rubric_evidence WHERE application_id=%s',
+                              (app_id,)).fetchone()['n'] == 0
+            assert db.execute("SELECT count(*) AS n FROM rubric_audit_events WHERE application_id=%s AND action='evidence_created'",
+                              (app_id,)).fetchone()['n'] == 0
+            db.execute('ALTER TABLE rubric_audit_events DROP CONSTRAINT reject_evidence_bundle')
+
+        saved = hr.post(bundle_url, json=payload)
+        assert saved.status_code == 200, saved.text
+        items = saved.json()['items']
+        assert [item['evidence']['excerpt'] for item in items] == ['Python', 'services']
+        assert all(item['created'] for item in items)
+        repeated = hr.post(bundle_url, json=payload)
+        assert repeated.status_code == 200, repeated.text
+        assert all(not item['created'] for item in repeated.json()['items'])
+        assert [item['evidence']['evidence_ref'] for item in repeated.json()['items']] == [
+            item['evidence']['evidence_ref'] for item in items]
+        assert candidate.post(bundle_url, json=payload).status_code == 403
+        audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()['events']
+        assert [event['action'] for event in audit].count('evidence_created') == 2
+
+
 def test_audit_failure_rolls_back_and_job_change_invalidates(mode):  # noqa: F811
     with TestClient(create_app(seed_demo=True), raise_server_exceptions=False) as candidate, TestClient(create_app(seed_demo=True), raise_server_exceptions=False) as hr:
         login(candidate, 'candidate')

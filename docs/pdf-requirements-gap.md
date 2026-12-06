@@ -22,11 +22,11 @@ matrix later in this document.
 | Agent system: orchestrator, five specialist roles, tools, candidate-state memory, multi-step recruitment workflow | LangGraph review workflow, persisted checkpoints, role-scoped tools, and five-stage review lifecycle are implemented. The primary workflow remains SQLite-backed; PostgreSQL workflow support is a separate experimental implementation. | Partial: primary workflow exists; PostgreSQL cutover and full runtime parity remain open. |
 | RAG: handbook, job descriptions, past-hire patterns, metadata filtering, hybrid retrieval, reranking, citations, and abstention | Three collections, role restrictions, collection/job/section filters, cited excerpts, HR-only past-hire access, and optional PostgreSQL/pgvector hybrid retrieval are present. Automated synthetic retrieval and negative-policy cases pass. | Partial: live provider-backed answers and independent judgments of answer correctness remain open; the primary store is SQLite. |
 | Candidate and employee chat; HR and administrator interfaces; Arabic/English support | Bilingual role-aware pages, candidate application-status conversations, HR review workflows, content administration, and candidate/employee policy search are present. | Partial: the full localization and real-user journeys have not been independently reviewed. |
-| Explainable screening: 40% mandatory, 15% preferred, 20% experience, 15% projects, 10% education; evidence, blind review, comparison, and HR-controlled decisions | The SQLite and PostgreSQL rubric calculators use the specified 40/15/20/15/10 weights. Mask review, criterion evidence, comparison, audit records, and human-controlled advancement/rejection are implemented. Synthetic counterfactual diagnostics currently cover four identity pairs. | Partial: weighted rubric behavior is implemented, but no independent ranking, masking, or fairness review is complete; four synthetic pairs do not prove fairness. |
+| Explainable screening: 40% mandatory, 15% preferred, 20% experience, 15% projects, 10% education; evidence, blind review, comparison, and HR-controlled decisions | The SQLite and PostgreSQL rubric calculators use the specified 40/15/20/15/10 weights. Mask review, criterion evidence, comparison, atomic reviewed PostgreSQL evidence bundles, audit records, and human-controlled advancement/rejection are implemented. Synthetic counterfactual diagnostics currently cover four identity pairs. | Partial: weighted rubric behavior is implemented, but no independent ranking, masking, or fairness review is complete; four synthetic pairs do not prove fairness. PostgreSQL remains a separate experimental slice. |
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47610744984`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47610744984) passed on `07bb67d` with 1,603 passed, 13 skipped, Ruff, and Docker hardening smoke. The PostgreSQL rubric audit addition also passed 18 focused integration checks. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed CI run [`47615944850`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47615944850) passed on `03c5dbe` with 1,603 passed, 13 skipped, Ruff, and Docker hardening smoke. The PostgreSQL rubric audit addition also passed 18 focused integration checks. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. CodeQL still reports a critical finding in the JavaScript test harness. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -39,16 +39,19 @@ and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
 **Latest verified CI update (6 December 2026):** Run
-[`47610744984`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47610744984)
-passed on `07bb67d` with 1,603 tests passed, 13 skipped, Ruff, and Docker
+[`47615944850`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47615944850)
+passed on `03c5dbe` with 1,603 tests passed, 13 skipped, Ruff, and Docker
 hardening smoke. The PostgreSQL HR decision preview binds a one-time reference
 to the active session, current résumé/job source, mask revision, application
 status, and expiration; stale or replayed references are rejected. The
-structural OpenAPI inventory now matches all 77/77 shared path contracts. The
-This CI run also includes the PostgreSQL rubric audit event stream; its
+structural OpenAPI inventory now matches all 79/79 overlapping path contracts.
+PostgreSQL now saves HR-reviewed evidence bundles atomically against one
+source/criteria snapshot, and the browser queues selections until explicit save.
+The CI run also includes the PostgreSQL rubric audit event stream; its
 18 focused integration checks and browser pagination regression passed locally.
-PostgreSQL remains an experimental
-slice rather than the primary application store.
+PostgreSQL remains an experimental slice rather than the primary application
+store. CodeQL continues to flag a critical code-injection path in the existing
+Node `vm` rubric UI harness; the finding is not cleared or suppressed.
 
 **PostgreSQL rubric audit event stream (6 December 2026):** The PostgreSQL app
 now logs criterion/evidence creation, rubric assessments, candidate feedback
@@ -58,7 +61,7 @@ paginated timeline containing only action metadata and references. Eighteen
 focused PostgreSQL integration tests passed against a disposable database,
 including role denial, filters, pagination, actual criterion and assessment
 events, and the existing rubric/feedback/threshold regression group. The browser
-pagination check, Ruff, JavaScript syntax, and 77/77 shared route contracts also
+pagination check, Ruff, JavaScript syntax, and 79/79 shared route contracts also
 passed locally. Events from before this feature are not backfilled. Full CI
 run [`47610744984`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47610744984)
 passed on `07bb67d`; this does not establish complete

@@ -471,6 +471,10 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     def demo_i18n_script():
         return FileResponse(frontend.parent / 'i18n.js', headers={'Cache-Control': 'no-store'})
 
+    @app.get('/postgres-demo-evidence-bundle.js', include_in_schema=False)
+    def demo_evidence_bundle_script():
+        return FileResponse(frontend / 'evidence-bundle.js', headers={'Cache-Control': 'no-store'})
+
     @app.get('/postgres-demo.css', include_in_schema=False)
     def demo_style():
         return FileResponse(frontend / 'style.css', headers={'Cache-Control': 'no-store'})

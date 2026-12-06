@@ -660,24 +660,13 @@ async function showRubric(application, container) {
   const fields = [];
   function selectEvidence(criterionRef) {
     ensureCurrent(generation);
-    const start = cv.selectionStart, end = cv.selectionEnd;
-    if (cv.value !== source.resume_text.replace(/\r\n?/g, "\n")) throw new Error("CV display changed; reopen the rubric.");
-    if (start === end || !cv.value.slice(start, end).trim()) throw new Error("Select nonempty CV evidence first.");
-    const sourceOffset = (position) => {
-      let offset = 0, display = 0;
-      while (display < position && offset < source.resume_text.length) {
-        if (source.resume_text[offset] === "\r" && source.resume_text[offset + 1] === "\n") offset++;
-        offset++; display++;
-      }
-      return offset;
-    };
-    const originalStart = sourceOffset(start), originalEnd = sourceOffset(end);
-    const splitsSurrogate = (i) => i > 0 && i < source.resume_text.length && /[\uD800-\uDBFF]/.test(source.resume_text[i - 1]) && /[\uDC00-\uDFFF]/.test(source.resume_text[i]);
-    if (splitsSurrogate(originalStart) || splitsSurrogate(originalEnd)) throw new Error("Select complete characters.");
-    const span = {start: Array.from(source.resume_text.slice(0, originalStart)).length,
-      end: Array.from(source.resume_text.slice(0, originalEnd)).length};
-    if (span.end - span.start > 500) throw new Error("Evidence exceeds 500 characters.");
-    return {criterion_ref: criterionRef, ...span, excerpt: source.resume_text.slice(originalStart, originalEnd), reviewed: true};
+    return window.TawzeefAIEvidenceBundle.createReviewedPassage({
+      sourceText: source.resume_text,
+      displayText: cv.value,
+      selectionStart: cv.selectionStart,
+      selectionEnd: cv.selectionEnd,
+      criterionRef,
+    });
   }
   for (const criterion of source.criteria || []) {
     const row = element("div");
