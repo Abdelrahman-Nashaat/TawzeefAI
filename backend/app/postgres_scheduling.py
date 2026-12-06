@@ -65,6 +65,11 @@ DDL = (
         interview_id bigint NOT NULL UNIQUE REFERENCES interviews(id),
         candidate_id bigint NOT NULL REFERENCES users(id),
         created_at timestamptz NOT NULL DEFAULT now())''',
+    '''CREATE TABLE IF NOT EXISTS candidate_interview_booking_reads (
+        booking_id bigint NOT NULL REFERENCES candidate_interview_bookings(id) ON DELETE CASCADE,
+        actor_id bigint NOT NULL REFERENCES users(id),
+        read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        PRIMARY KEY(booking_id,actor_id))''',
     '''CREATE TABLE IF NOT EXISTS slot_batches (
         id text PRIMARY KEY, created_by bigint NOT NULL REFERENCES users(id),
         payload text NOT NULL, fingerprint text NOT NULL,
@@ -628,6 +633,43 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=403, detail='Access denied')
             authorize_locked(db, request, user)
             return [dict(row) for row in rows]
+
+    @app.get('/api/hr/interview-bookings')
+    def list_candidate_bookings(request: Request, user: Annotated[User, Depends(authenticate)],
+                                before: int | None = Query(default=None, gt=0),
+                                limit: int = Query(default=20, ge=1, le=50)):
+        """Show bounded candidate booking notices with per-HR read state."""
+        if before is not None and before > 9223372036854775807:
+            raise HTTPException(status_code=422, detail='Cursor is outside the supported range')
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            rows = db.execute('''SELECT b.id,b.interview_id,b.created_at,i.application_id,
+                    i.start_at,i.end_at,i.status AS interview_status,
+                    EXISTS (SELECT 1 FROM candidate_interview_booking_reads r
+                        WHERE r.booking_id=b.id AND r.actor_id=%s) AS is_read
+                FROM candidate_interview_bookings b JOIN interviews i ON i.id=b.interview_id
+                WHERE (%s::bigint IS NULL OR b.id<%s)
+                ORDER BY b.id DESC LIMIT %s''',
+                (user.id,before,before,limit+1)).fetchall()
+            more = len(rows) > limit
+            authorize_locked(db, request, user, 'hr')
+            return {'items': [{**dict(row), 'is_read': bool(row['is_read'])} for row in rows[:limit]],
+                    'next_before': rows[limit-1]['id'] if more else None,
+                    'notice': 'Local notices only. Interview status can change; no email or calendar action was sent.'}
+
+    @app.post('/api/hr/interview-bookings/{booking_id}/read')
+    def acknowledge_candidate_booking(booking_id: int, request: Request,
+                                      user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT 1 FROM candidate_interview_bookings WHERE id=%s FOR SHARE',
+                              (booking_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Notice not found')
+            db.execute('''INSERT INTO candidate_interview_booking_reads(booking_id,actor_id)
+                VALUES (%s,%s) ON CONFLICT DO NOTHING''', (booking_id,user.id))
+            authorize_locked(db, request, user, 'hr')
+            return {'id': booking_id, 'is_read': True}
 
     @app.get('/api/interviews/{interview_id}/calendar')
     def interview_calendar(interview_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):

@@ -528,6 +528,10 @@ score does not itself decide advancement. HR can create future slots with
 `GET /api/slots?application_id=...` and book one with
 `POST /api/slots/{id}/book`. `GET /api/interviews` lets a candidate retrieve
 their own bookings and HR retrieve all bookings, including after restart.
+Candidate bookings create local HR notices in the same transaction. HR can
+read the bounded inbox at `GET /api/hr/interview-bookings` and acknowledge a
+notice with `POST /api/hr/interview-bookings/{id}/read`; read state is private
+to each HR account. These notices do not send email or create calendar events.
 For an advanced application, HR can reserve a future slot specifically for
 its current candidate with `POST /api/applications/{id}/private-slots` and
 list its upcoming reservations with `GET` on the same path. The candidate can

@@ -18,7 +18,18 @@ def ready_booking(candidate, hr):
     response = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes())
     assert response.status_code == 201, response.text
     application = response.json()['id']
-    assert hr.post(f'/api/applications/{application}/screen').status_code == 200
+    mask_path = f'/api/applications/{application}/resume/mask'
+    source = hr.get(mask_path)
+    assert source.status_code == 200, source.text
+    reviewed = hr.put(mask_path, json={
+        'source_sha256': source.json()['source_sha256'],
+        'expected_source_revision': source.json()['source_revision'],
+        'expected_revision': source.json()['revision'],
+        'spans': [],
+    })
+    assert reviewed.status_code == 200, reviewed.text
+    screened = hr.post(f'/api/applications/{application}/screen')
+    assert screened.status_code == 200, screened.text
     assert hr.post(f'/api/applications/{application}/decision', json={'decision': 'advance'}).status_code == 200
     start = datetime.now(UTC) + timedelta(days=1)
     response = hr.post('/api/slots', json={'start_at': start.isoformat(), 'end_at': (start + timedelta(hours=1)).isoformat(), 'interviewer': 'Example'})

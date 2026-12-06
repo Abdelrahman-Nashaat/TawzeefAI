@@ -38,6 +38,15 @@ browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
 and release-readiness review. Do not report the suggested metrics as achieved
 until their stated human or runtime evidence exists.
 
+**PostgreSQL scheduling parity update (6 December 2026):** the experimental
+PostgreSQL app now provides the same bounded HR candidate-booking inbox and
+per-HR acknowledgement behavior as the primary SQLite app. A focused test
+passed against a newly created, loopback-only disposable PostgreSQL database,
+covering authorization, booking metadata, idempotent acknowledgement, and
+independent read state for two HR users. Structural OpenAPI comparison now
+reports 93 of 93 shared path contracts matching. This remains an experimental
+slice; the main application is still SQLite-backed.
+
 **Latest verified CI update (6 December 2026):** Run
 [`47633235886`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47633235886)
 passed on `071021f` with 1,607 tests passed, 13 skipped, Ruff, CodeQL, Analyze,
