@@ -203,6 +203,32 @@ def test_criterion_review_binds_evidence_and_supports_legacy_readers(mode):  # n
                       if any(claim['criterion'] == criteria[0]['label'] for claim in item['criteria']))
         claim = next(item for item in detail['criteria'] if item['criterion'] == criteria[0]['label'])
         assert claim['status'] == 'met' and claim['evidence'] == [text[start:start + 1]]
+
+        shared_publication = f'/api/applications/{app_id}/rubric/candidate-publication'
+        preview_response = hr.get(shared_publication)
+        assert preview_response.status_code == 200, preview_response.text
+        preview = preview_response.json()
+        assert preview['status'] == 'current' and preview['published'] is True
+        assert preview['preview']['bounds']['minimum'] <= preview['preview']['bounds']['maximum']
+        assert preview['preview']['components']
+        assert any(item['criterion'] == criteria[0]['label'] for item in preview['preview']['criteria'])
+        assert 'resume_text' not in preview['preview'] and 'reviewer_id' not in preview['preview']
+        assert candidate.get(shared_publication).status_code == 403
+        assert hr.put(shared_publication, json={
+            'assessment_id': preview['assessment_id'], 'snapshot_digest': '0' * 64,
+        }).status_code == 409
+        publication_payload = {key: preview[key] for key in ('assessment_id', 'snapshot_digest')}
+        assert hr.put(shared_publication, json=publication_payload).status_code == 200
+        refreshed = hr.get(shared_publication).json()
+        assert refreshed['published'] is True and refreshed['has_publication'] is True
+        candidate_visible = candidate.get(f'/api/applications/{app_id}/candidate-assessment').json()
+        assert candidate_visible['status'] == 'current'
+        assert candidate_visible['components'] == preview['preview']['components']
+        assert candidate_visible['criteria'] == preview['preview']['criteria']
+        assert candidate_visible['bounds'] == preview['preview']['bounds']
+        assert 'resume_text' not in candidate_visible and 'reviewer_id' not in candidate_visible
+        assert hr.delete(shared_publication).status_code == 200
+        assert candidate.get(f'/api/applications/{app_id}/candidate-assessment').json() == {'status': 'unavailable'}
         review_mask(hr, app_id)
         assert hr.get(evidence_url).json() == []
 

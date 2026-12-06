@@ -4,7 +4,7 @@ import json
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.auth import User
 from app.postgres_rubric import (
@@ -31,6 +31,12 @@ class Publication(BaseModel):
     audit_event_id: StrictInt = Field(gt=0)
     explanation: str = Field(min_length=1, max_length=2000)
     include_details: StrictBool = False
+
+
+class PublicationSnapshot(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    assessment_id: StrictInt = Field(gt=0)
+    snapshot_digest: str = Field(pattern=r'^[a-f0-9]{64}$')
 
 
 def current_review_record(db, application_id, event_id, digest):
@@ -63,6 +69,73 @@ def current_review(db, application_id, event_id, digest):
     return (record['lower'], record['upper']) if record else None
 
 
+def candidate_preview(review):
+    """Shape a current criterion-level review for the shared candidate UI."""
+    if review is None or review['version'] != 2:
+        return None
+    labels = {criterion_ref(item): item['label'] for item in review['criteria']}
+    excerpts = {f"e-{item['id']}": item['excerpt'] for item in review['evidence']}
+    components = []
+    criteria = []
+    for component in review['result']['components']:
+        components.append({key: component[key] for key in (
+            'category', 'weight', 'minimum_points', 'maximum_points', 'covered_weight', 'unconfigured', 'counts')})
+        for claim in component['claims']:
+            criteria.append({
+                'category': component['category'],
+                'criterion': labels[claim['criterion_ref']],
+                'status': claim['status'],
+                'evidence': [excerpts[ref] for ref in claim['evidence_refs']],
+            })
+    return {
+        'status': 'current',
+        'bounds': {
+            'minimum': review['result']['minimum_score'],
+            'maximum': review['result']['maximum_score'],
+            'coverage_percent': review['result']['coverage_percent'],
+        },
+        'components': components,
+        'criteria': criteria,
+        'notice': ('This is a human-reviewed summary of available evidence, not verified ability or a hiring decision. '
+                   'A score range reflects uncertainty; missing evidence does not prove a lack of skill.'),
+    }
+
+
+def release_snapshot(db, application_id):
+    """Return a snapshot only for the latest current criterion-level review."""
+    try:
+        _, _, digest, _ = _source(db, application_id)
+    except HTTPException as error:
+        if error.status_code in (409, 422):
+            return None, None, None, None
+        raise
+    event = db.execute('SELECT max(audit_event_id) AS id FROM hr_rubric_history WHERE application_id=%s',
+                       (application_id,)).fetchone()['id']
+    if event is None:
+        return None, None, None, None
+    review = current_review_record(db, application_id, event, digest)
+    preview = candidate_preview(review)
+    if preview is None:
+        return None, None, None, None
+    encoded = json.dumps({'version': 1, 'assessment_id': event, 'source_digest': digest, 'preview': preview},
+                         ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    return event, hashlib.sha256(encoded).hexdigest(), preview, digest
+
+
+def store_publication(db, application_id, event_id, digest, explanation, include_details, user_id, recipient_id):
+    db.execute('''INSERT INTO candidate_rubric_feedback(application_id,recipient_id,assessment_event_id,source_digest,explanation,include_details,published_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(application_id) DO UPDATE SET
+        recipient_id=EXCLUDED.recipient_id,assessment_event_id=EXCLUDED.assessment_event_id,
+        source_digest=EXCLUDED.source_digest,explanation=EXCLUDED.explanation,published_by=EXCLUDED.published_by,
+        include_details=EXCLUDED.include_details,published_at=clock_timestamp()''',
+        (application_id, recipient_id, event_id, digest, explanation, include_details, user_id))
+    db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (%s,%s,'feedback_published',%s)",
+               (application_id, user_id, json.dumps({'assessment_event_id': event_id,
+                                                      'include_details': include_details})))
+    record_rubric_event(db, user_id, 'assessment_published', application_id=application_id,
+                        reference_id=event_id)
+
+
 def install_routes(app, connect, authenticate, authorize_locked):
     @app.post('/api/applications/{application_id}/candidate-feedback')
     def publish(application_id: int, payload: Publication, request: Request,
@@ -79,20 +152,57 @@ def install_routes(app, connect, authenticate, authorize_locked):
             bounds = current_review(db, application_id, payload.audit_event_id, digest)
             if bounds is None:
                 raise HTTPException(status_code=409, detail='A current reviewed assessment is required')
-            db.execute('''INSERT INTO candidate_rubric_feedback(application_id,recipient_id,assessment_event_id,source_digest,explanation,include_details,published_by)
-                VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(application_id) DO UPDATE SET
-                recipient_id=EXCLUDED.recipient_id,assessment_event_id=EXCLUDED.assessment_event_id,
-                source_digest=EXCLUDED.source_digest,explanation=EXCLUDED.explanation,published_by=EXCLUDED.published_by,
-                include_details=EXCLUDED.include_details,published_at=clock_timestamp()''',
-                (row['id'],owner,payload.audit_event_id,digest,explanation,payload.include_details,user.id))
-            db.execute("INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (%s,%s,'feedback_published',%s)",
-                       (application_id,user.id,json.dumps({'assessment_event_id': payload.audit_event_id,
-                                                           'include_details': payload.include_details})))
-            record_rubric_event(db, user.id, 'assessment_published', application_id=application_id,
-                                reference_id=payload.audit_event_id)
+            store_publication(db, row['id'], payload.audit_event_id, digest, explanation,
+                              payload.include_details, user.id, owner)
             authorize_locked(db, request, user, 'hr')
             return {'lower': bounds[0], 'upper': bounds[1], 'explanation': explanation,
                     'assessment_event_id': payload.audit_event_id, 'include_details': payload.include_details}
+
+    @app.get('/api/applications/{application_id}/rubric/candidate-publication')
+    def publication_preview(application_id: int, request: Request,
+                            user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            application = db.execute('SELECT id FROM applications WHERE id=%s FOR SHARE',
+                                     (application_id,)).fetchone()
+            if application is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+            event_id, snapshot_digest, preview, source_digest = release_snapshot(db, application_id)
+            release = db.execute('SELECT assessment_event_id,source_digest,include_details FROM candidate_rubric_feedback WHERE application_id=%s FOR SHARE',
+                                 (application_id,)).fetchone()
+            current = preview is not None
+            published = bool(current and release and release['include_details']
+                             and release['assessment_event_id'] == event_id
+                             and release['source_digest'] == source_digest)
+            authorize_locked(db, request, user, 'hr')
+            return {'status': 'current' if current else 'unavailable', 'published': published,
+                    'has_publication': release is not None,
+                    'assessment_id': event_id, 'snapshot_digest': snapshot_digest, 'preview': preview}
+
+    @app.put('/api/applications/{application_id}/rubric/candidate-publication')
+    def publish_snapshot(application_id: int, payload: PublicationSnapshot, request: Request,
+                         user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            _, _, source_digest, _ = _source(db, application_id)
+            event_id, snapshot_digest, _, snapshot_source_digest = release_snapshot(db, application_id)
+            if (event_id != payload.assessment_id or snapshot_digest != payload.snapshot_digest
+                    or source_digest != snapshot_source_digest):
+                raise HTTPException(status_code=409, detail='Assessment changed; review the preview again')
+            owner = db.execute('SELECT candidate_id FROM applications WHERE id=%s FOR UPDATE',
+                               (application_id,)).fetchone()['candidate_id']
+            if not db.execute("SELECT 1 FROM users WHERE id=%s AND role='candidate' AND active=1 FOR SHARE",
+                              (owner,)).fetchone():
+                raise HTTPException(status_code=409, detail='An active candidate is required')
+            store_publication(db, application_id, event_id, source_digest,
+                              'HR-shared reviewed assessment', True, user.id, owner)
+            authorize_locked(db, request, user, 'hr')
+            return {'published': True}
+
+    @app.delete('/api/applications/{application_id}/rubric/candidate-publication')
+    def withdraw_snapshot(application_id: int, request: Request,
+                          user: Annotated[User, Depends(authenticate)]):
+        return retract(application_id, request, user)
 
     @app.get('/api/applications/{application_id}/candidate-feedback')
     def read(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
@@ -152,6 +262,10 @@ def install_routes(app, connect, authenticate, authorize_locked):
                       'explanation': feedback['explanation'],
                       'notice': 'HR-reviewed assessment; scores do not verify qualifications or determine the hiring decision.'}
             if feedback['include_details']:
+                shared_preview = candidate_preview(review)
+                if shared_preview is not None:
+                    result.update({key: shared_preview[key] for key in
+                                   ('bounds', 'components', 'criteria', 'notice')})
                 categories = []
                 if review['version'] == 1:
                     for item in review['items']:
