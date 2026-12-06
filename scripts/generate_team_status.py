@@ -156,7 +156,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     implemented = [
         "Recruitment workspace: Candidate, employee, and HR accounts; jobs, applications, resume handling, conversations, and HR review.",
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
-        "Policy assistant: Role-aware collection/job/section filters, citations, abstention, and explicit Groq generation; optional local semantic and PostgreSQL/pgvector retrieval.",
+        "Policy assistant: Role-aware collection/job/section filters, citations, abstention, and explicit Groq generation. PostgreSQL collection filters retain matching bundled samples while excluding HR-only hire patterns from candidate results; optional local semantic and PostgreSQL/pgvector retrieval.",
         "Scheduling and agent workflow: Local booking, per-HR booking-notice inbox, and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, aggregate and per-job dashboards with a 30-day UTC screening chart, account admin, and optional Google integrations. PostgreSQL HR can request a confirmed, read-only Groq review using only job requirements, workflow state, and de-identified skill flags.",
         "Candidate self-service: PostgreSQL candidates can save application-status questions; turns refresh current status, eligible slots, and their own scheduled interview while withholding résumé content, screening scores, and HR notes.",
         "Account-administrator content access: Administrators can manage jobs and handbook/job-description documents in both app modes. Job edits use revision checks and are blocked after submissions; candidate records and HR-only historical-pattern documents remain restricted.",
@@ -178,7 +178,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub CI", "Run 47667209503 passed on 5abb90e: 1,613 passed, 13 skipped, one warning, Ruff, all three CodeQL analyses, and Docker hardening smoke. The backend suite took 539.75 seconds.", "Automated synthetic coverage; skipped tests are not passes. CI does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub CI", "Run 47668837829 passed on c471c3b: 1,613 passed, 13 skipped, one warning, Ruff, all three CodeQL analyses, and Docker hardening smoke. The backend suite took 591.40 seconds.", "Automated synthetic coverage; skipped tests are not passes. CI does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
         ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
@@ -188,7 +188,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
         ("Container and observability", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable. Optional OpenTelemetry traces and request metrics are wired for both database modes; a local OTLP receiver accepted exports, with synthetic URL identifiers absent.", "Telemetry is disabled by default. No team collector or dashboard has been configured; request bodies, query strings, headers, and exception messages are omitted."),
         ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Candidate application-status conversations, selected-application labels, current-stage answers, and application-card status were checked live in both directions using a fresh disposable PostgreSQL schema. Unrecognized résumé text stayed verbatim.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
-        ("PostgreSQL migration and workflow parity", "The offline rehearsal maps all 57 SQLite tables and supports checkpoint transfer and no-demo bootstrap. PostgreSQL includes the shared rubric source, review, evidence suggestion, snapshot-bound candidate publication, audit, job-wide comparison, per-HR candidate-booking notices, an opt-in provisional worker, and bounded normalized CV duplicate review. Screening enforces the HR-reviewed mask across direct, workflow, and provisional paths. OpenAPI comparison finds 98 exact matches across 121 SQLite and 150 PostgreSQL operations. Run 47667209503 passed on 5abb90e: 1,613 passed, 13 skipped, one warning, Ruff, three CodeQL analyses, and Docker smoke.", "Route schemas do not prove behavior. SQLite remains primary; full workflow parity, live provider journeys, and production cutover remain open."),
+        ("PostgreSQL migration and workflow parity", "The offline rehearsal maps 57 SQLite tables and supports checkpoint transfer. PostgreSQL supports shared rubric/evidence and feedback, comparison, per-HR booking notices, an opt-in worker, duplicate review, and reviewed-mask gates. OpenAPI has 98 exact overlaps (121 SQLite; 150 PostgreSQL). Run 47668837829 passed on c471c3b: 1,613 passed, 13 skipped; Ruff, three CodeQL analyses, and Docker smoke passed.", "Route schemas do not prove behavior. SQLite remains primary; full workflow parity, live provider journeys, and production cutover remain open."),
     ]
     table_data = []
     for i, row in enumerate(rows):
@@ -201,9 +201,11 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 0.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.2),
     ]))
-    story.extend([verification, Spacer(1, 3), para("NEXT MILESTONES", styles["eyebrow"]),
-                  para("What remains", styles["title"]),
-                  para("Close the evidence gaps with independent review and controlled end-to-end checks before presenting the system as a validated hiring product.", styles["subtitle"])])
+    story.extend([verification, Spacer(1, 3), KeepTogether([
+        para("NEXT MILESTONES", styles["eyebrow"]),
+        para("What remains", styles["title"]),
+        para("Close the evidence gaps with independent review and controlled end-to-end checks before presenting the system as a validated hiring product.", styles["subtitle"]),
+    ])])
 
     milestones = [
         ("Primary data architecture and parity", "Main app remains SQLite. No-demo PostgreSQL startup and administrator bootstrap now work, and the synthetic checkpoint converter has passed against disposable PostgreSQL. Close graph runtime, query, transaction, route, and workflow gaps before any cutover."),
