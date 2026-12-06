@@ -5,7 +5,7 @@ This offline rehearsal copies and verifies five core tables by default: `users`,
 hashes and expiry values are copied with their user foreign keys and expiry
 index. The optional `--include-lifecycle` flag also copies interview, offer,
 notification, candidate booking/cancellation, slot-batch, and Google delivery
-and recovery state; screening history, provisional screening snapshots and
+and recovery state, including per-generation Gmail attempts; screening history, provisional screening snapshots and
 their job/application revisions; and screening thresholds with their history.
 It also copies résumé mask
 revisions, prior scores, and field reviews. It copies rubric criteria, evidence,

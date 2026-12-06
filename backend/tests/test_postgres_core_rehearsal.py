@@ -249,6 +249,8 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         email_delivery = db.execute('''INSERT INTO google_deliveries(interview_id,application_id,kind,recipient,
             start_at,end_at,state,created_by) VALUES (?,?,'email','candidate@example.test','start','end','confirmed',?)''',
             (interview, app_id, hr)).lastrowid
+        db.execute('''INSERT INTO google_email_attempts(delivery_id,generation,state,provider_id,created_by,resolved_by)
+            VALUES (?,0,'verified_sent','synthetic-message-id',?,?)''', (email_delivery, hr, hr))
         db.execute("INSERT INTO google_calendar_removals(delivery_id,state,actor_id) VALUES (?,'removed',?)",
                    (calendar_delivery, hr))
         db.execute('INSERT INTO google_delivery_context(delivery_id,candidate_id,revision) VALUES (?,?,?)',

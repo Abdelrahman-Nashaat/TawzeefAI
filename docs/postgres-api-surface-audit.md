@@ -319,8 +319,8 @@ review. Matching table or column names do not establish schema equivalence.
 This evidence makes the migration scope more concrete; it does not make the
 PostgreSQL demo ready to replace the SQLite application.
 
-The offline core-data rehearsal now has explicit mappings for all 57 SQLite
-table names. Its default copy handles users, sessions, jobs, applications, and audit
+The offline core-data rehearsal now has explicit mappings for all 58 SQLite
+table names, including the Gmail attempt ledger added on 6 December 2026. Its default copy handles users, sessions, jobs, applications, and audit
 events. The optional lifecycle copy adds interview/offer/notification state,
 screening snapshots and thresholds, and résumé mask/field-review records; it
 also reproduces the résumé-source revision trigger and invalidation/revision
@@ -329,7 +329,7 @@ revision triggers. It copies persisted conversation threads and turns,
 knowledge documents and settings, job audit events, recruitment
 workflow state, automatic-screening backfill/worker leases, candidate interview
 bookings and cancellation/read state, slot batches, Google delivery/cancellation/
-retry/context-revision state, HR review references/revisions, and admin audit/grant
+retry/context-revision and per-generation email-attempt state, HR review references/revisions, and admin audit/grant
 records. These are explicit schema mappings only: the rehearsal remains an
 offline synthetic-data exercise, not an application cutover. Matching all 57
 table names does not prove complete schema, query, or transaction parity.

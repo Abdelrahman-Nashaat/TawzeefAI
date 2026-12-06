@@ -3162,7 +3162,9 @@ function setupGoogleDeliveries(card, interview) {
         const history = element("details");
         history.append(element("summary", "", "Email attempt history"));
         for (const attempt of delivery.attempts) {
-          history.append(element("p", "subtle-note", `Generation ${attempt.generation}: ${attempt.state}${attempt.provider_id ? ` · Provider ID ${attempt.provider_id}` : ""}${attempt.resolved_by ? ` · Resolved by HR user ${attempt.resolved_by}` : ""}`));
+          history.append(element("p", "subtle-note", `Generation ${attempt.generation}: ${attempt.state}`));
+          if (attempt.provider_id) history.append(element("p", "subtle-note", `Provider ID ${attempt.provider_id}`));
+          if (attempt.resolved_by) history.append(element("p", "subtle-note", `Resolved by HR user ${attempt.resolved_by}`));
         }
         entry.append(history);
       }

@@ -1,5 +1,6 @@
 import importlib
 import importlib.util
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -353,10 +354,11 @@ def test_uncertain_email_requires_audited_hr_resolution_before_any_retry(demo, o
     with connect(path) as db:
         row = db.execute('SELECT state,retry_generation FROM google_deliveries WHERE id=?', (delivery['id'],)).fetchone()
         attempt_row = db.execute('SELECT state,resolved_by FROM google_email_attempts WHERE id=?', (attempt['id'],)).fetchone()
-        audit = db.execute("SELECT action FROM audit_events WHERE action LIKE 'google_email_attempt_%'").fetchone()
+        audit = db.execute("SELECT action,details FROM audit_events WHERE action LIKE 'google_email_attempt_%'").fetchone()
     assert row['state'] == delivery_state and row['retry_generation'] == 0
     assert attempt_row['state'] == attempt_state and attempt_row['resolved_by'] == hr
     assert audit['action'] == f'google_email_attempt_{attempt_state}'
+    assert json.loads(audit['details']) == {'delivery_id': delivery['id'], 'attempt_id': attempt['id'], 'kind': 'email'}
 
 
 def test_email_attempt_migration_backfills_existing_uncertain_state(demo):

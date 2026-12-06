@@ -772,8 +772,9 @@ def resolve_email_attempt(attempt_id: int, payload: ResolveEmailAttempt, request
             db.execute('''UPDATE google_deliveries SET state=?,provider_id=?,
                 updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?''',
                 (delivery_state, provider_id, delivery['id']))
-            _audit(db, delivery['application_id'], user.id, attempt_id, 'email',
-                   f'google_email_attempt_{attempt_state}')
+            details = json.dumps({'delivery_id': delivery['id'], 'attempt_id': attempt_id, 'kind': 'email'})
+            db.execute('INSERT INTO audit_events(application_id,actor_id,action,details) VALUES (?,?,?,?)',
+                       (delivery['application_id'], user.id, f'google_email_attempt_{attempt_state}', details))
             _actor(db, request, user)
             return {'attempt_id': attempt_id, 'delivery_id': delivery['id'],
                     'state': attempt_state, 'delivery_state': delivery_state}
