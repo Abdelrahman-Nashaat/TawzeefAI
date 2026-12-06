@@ -336,7 +336,11 @@ def _document_passages(document: dict) -> list[Source]:
                     not isinstance(s['text'], str) or not s['text'] or
                     (s['section'] is not None and (not isinstance(s['section'], str) or
                      not 1 <= len(s['section']) <= 200 or
-                     any(ord(char) < 32 or ord(char) == 127 for char in s['section']))) or
+                     s['section'] != s['section'].strip() or
+                     any((ord(char) < 32 and char != '\n') or ord(char) == 127
+                         for char in s['section']) or
+                     not (s['text'] == s['section'] or
+                          s['text'].startswith(s['section'] + '\n')))) or
                     ('page' in s and (type(s['page']) is not int or not 1 <= s['page'] <= 100000))
                     for s in sections) or
                 '\n'.join(s['text'] for s in sections) != document['text']):
