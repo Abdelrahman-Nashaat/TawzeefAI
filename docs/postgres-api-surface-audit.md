@@ -378,9 +378,10 @@ text used in the SQLite route. The scan is limited to the newest 2,000
 applications, returns at most 50 metadata-only matches, and runs in a
 repeatable-read snapshot with an HR authorization recheck. It does not use
 similarity scoring or claim fake-CV detection. CI run
-[`47654831280`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47654831280)
-passed exact-match and result-bound regressions; a normalized-variant
-regression is added in the next commit and still requires CI verification.
+[`47656370553`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47656370553)
+passed on `ebaacb1`: the PostgreSQL integration regression verifies case and
+whitespace variants, bounded scan and result behavior, blank-text handling,
+and role boundaries. Full runtime parity and primary-store cutover remain open.
 
 PostgreSQL HR rubric criteria are also available through the main-app paths
 `GET` and `POST /api/jobs/{job_id}/rubric/criteria`, alongside the existing
