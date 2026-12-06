@@ -34,7 +34,10 @@ PostgreSQL hybrid and Groq features are configured, never their credentials.
 PostgreSQL hybrid search also supports the pinned local cross-encoder for up to
 20 fused lexical candidates when explicitly enabled; this path still needs
 quality, latency, and memory evaluation. This is route/configuration evidence,
-not a provider health check or feature-parity result.
+not a provider health check or feature-parity result. CI run
+[`47700347823`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47700347823)
+passed on `b335dca` with the hybrid-status and optional reranker code included;
+the run does not measure PostgreSQL ranking quality or latency.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
