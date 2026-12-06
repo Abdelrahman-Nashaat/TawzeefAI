@@ -43,7 +43,8 @@ def test_hr_controls_sample_policy_retrieval_and_audit(mode):  # noqa: F811
             'include_sample_policies': False}
         assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'
         with db_for(mode) as db:
-            row = db.execute('SELECT actor_id,include_sample_policies FROM knowledge_settings_audit').fetchone()
+            row = db.execute('''SELECT actor_id,include_sample_policies FROM knowledge_settings_audit
+                ORDER BY id DESC LIMIT 1''').fetchone()
             assert row['actor_id'] is not None and row['include_sample_policies'] is False
 
 
