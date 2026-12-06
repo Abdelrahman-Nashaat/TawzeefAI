@@ -372,6 +372,16 @@ make the rehearsal a production migration.
 Until these items pass, the PostgreSQL demo is not a replacement for the full
 application and the project must not be described as PostgreSQL-primary.
 
+**Exact duplicate-review parity (6 December 2026):** PostgreSQL now compares
+the same NFKC-normalized, casefolded, whitespace-collapsed extracted résumé
+text used in the SQLite route. The scan is limited to the newest 2,000
+applications, returns at most 50 metadata-only matches, and runs in a
+repeatable-read snapshot with an HR authorization recheck. It does not use
+similarity scoring or claim fake-CV detection. CI run
+[`47654831280`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47654831280)
+passed exact-match and result-bound regressions; a normalized-variant
+regression is added in the next commit and still requires CI verification.
+
 PostgreSQL HR rubric criteria are also available through the main-app paths
 `GET` and `POST /api/jobs/{job_id}/rubric/criteria`, alongside the existing
 `/api/hr/jobs/...` routes. Both route forms use the same HR authorization,

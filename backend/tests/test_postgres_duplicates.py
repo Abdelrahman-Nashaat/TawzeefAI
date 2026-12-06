@@ -35,6 +35,8 @@ def test_duplicate_review_end_to_end_and_role_boundaries(mode):  # noqa: F811
         source = apply(candidate, resume_bytes(), jobs[0]['id'])
         duplicate = apply(other, resume_bytes(), jobs[-1]['id'])
         different = apply(candidate, make_resume('A different synthetic resume.'), jobs[0]['id'])
+        normalized_duplicate = apply(
+            other, make_resume(' synthetic   CANDIDATE built python services. '), jobs[0]['id'])
         endpoint = f'/api/applications/{source}/duplicates'
         assert candidate.get(endpoint).status_code == 403
         assert employee.get(endpoint).status_code == 403
@@ -44,9 +46,10 @@ def test_duplicate_review_end_to_end_and_role_boundaries(mode):  # noqa: F811
         data = result.json()
         assert data['application_id'] == source
         assert data['match_type'] == 'exact_normalized_text'
-        assert data['scanned'] >= 2
+        assert data['scanned'] >= 3
+        assert data['scan_truncated'] is False
         assert data['truncated'] is False
-        assert [match['application_id'] for match in data['matches']] == [duplicate]
+        assert [match['application_id'] for match in data['matches']] == [normalized_duplicate, duplicate]
         assert set(data['matches'][0]) == {'application_id', 'candidate_id', 'job_id', 'status', 'created_at'}
         assert hr.get(f'/api/applications/{different}/duplicates').json()['matches'] == []
         with db_for(mode) as db:
