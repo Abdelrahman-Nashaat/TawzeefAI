@@ -336,6 +336,26 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
             yield db
 
+    @contextmanager
+    def provider_delivery_lock(scope: str, resource_id: int):
+        """Hold a session lock across one external provider operation.
+
+        The dedicated session is separate from the request pool so the send can
+        continue using short, independent transactions without exhausting the
+        pool. A process or connection crash releases the lock automatically.
+        """
+        with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as lock_db:
+            lock_db.execute(sql.SQL('SET search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+            key = lock_db.execute('''SELECT hashtextextended(%s || ':' || %s || ':' || %s, 0) AS key''',
+                                  (schema, scope, str(resource_id))).fetchone()['key']
+            acquired = lock_db.execute('SELECT pg_try_advisory_lock(%s) AS acquired', (key,)).fetchone()['acquired']
+            if not acquired:
+                raise HTTPException(status_code=409, detail='Another cancellation email operation is in progress')
+            try:
+                yield
+            finally:
+                lock_db.execute('SELECT pg_advisory_unlock(%s)', (key,))
+
     @asynccontextmanager
     async def lifespan(app):
         pool.open(wait=True)
@@ -480,6 +500,7 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                     telemetry.shutdown()
 
     app = FastAPI(title='TawzeefAI experimental PostgreSQL recruitment API', lifespan=lifespan)
+    app.state.provider_delivery_lock = provider_delivery_lock
     telemetry = configure_observability(app)
     if os.environ.get('TAWZEEF_ENABLE_GOOGLE') == '1':
         from app.postgres_google_calendar import configure as configure_google_calendar

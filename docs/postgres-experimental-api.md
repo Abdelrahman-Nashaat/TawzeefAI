@@ -331,10 +331,14 @@ For a cancelled interview with a confirmed matching confirmation email, HR can
 review a cancellation message addressed to that original recipient. The HR
 browser's **Review cancellation email** control shows the recipient, times,
 subject, body, and limitations. Sending requires a separate confirmation and a
-single durable claim; it is never automatic. The recipient was entered by HR and
-is not verified by the application, and the sending Gmail account is not bound
-to the original sender. A lost response or interrupted send remains unresolved
-and cannot be retried here. No live cancellation-email delivery has been tested.
+durable attempt record; it is never automatic. The recipient was entered by HR
+and is not verified by the application, and the sending Gmail account is not
+bound to the original sender. If a send result is uncertain or the process is
+interrupted, HR must check the authorized Gmail account independently and record
+whether it was sent. This is an HR attestation, not provider proof. A verified
+sent attempt remains closed; a verified not-sent attempt permits a new attempt
+while preserving the full attempt history. An active provider operation cannot
+be resolved concurrently. No live cancellation-email delivery has been tested.
 
 This synthetic-only API requires both the Windows-only `TAWZEEF_ENABLE_GOOGLE=1`
 and the separate `TAWZEEF_POSTGRES_ENABLE_GMAIL=1` opt-ins. Both are disabled by

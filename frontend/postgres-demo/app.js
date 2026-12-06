@@ -1675,11 +1675,36 @@ function cancellationEmailControls(interview) {
   const endpoint = `/api/google/interviews/${encodeURIComponent(interview.id)}/cancellation-email`;
   let revision = 0;
   function show(data) {
-    const rows = [element("p", `Cancellation email state: ${data.state || "not sent"}`),
-      element("p", `Original recipient (unverified): ${data.recipient}`),
-      element("p", `Start: ${data.start_at}`), element("p", `End: ${data.end_at}`),
-      element("p", `Subject: ${data.subject}`), element("pre", data.body), element("p", data.notice)];
-    if (!data.state) rows.push(button("Send reviewed cancellation email", async () => {
+    const translate = (value) => window.TawzeefAI18n?.translate(value) || value;
+    const rows = [element("p", `${translate("Cancellation email state:")} ${data.state ? localizedStatus(data.state) : translate("Not sent")}`),
+      element("p", `${translate("Original recipient (unverified):")} ${data.recipient}`),
+      element("p", `${translate("Start:")} ${data.start_at}`), element("p", `${translate("End:")} ${data.end_at}`),
+      element("p", `${translate("Subject:")} ${data.subject}`), element("pre", data.body), element("p", data.notice)];
+    if (data.last_delivery) rows.push(element("p", `${translate("Most recent attempt:")} #${data.last_delivery.id}`));
+    if (data.state === "sending" || data.state === "uncertain") {
+      rows.push(element("p", translate("Check Gmail outside this app before recording the outcome. This attestation is not provider proof.")));
+      for (const [outcome, label] of [["sent", translate("Record verified sent")], ["not_sent", translate("Record verified not sent")]]) {
+        rows.push(button(label, async () => {
+          const deliveryId = data.last_delivery?.id;
+          if (!deliveryId) return;
+          if (!window.confirm(`${translate("Check the authorized Gmail account before recording the outcome.")}\n\n${translate("Attempt")} #${deliveryId}: ${translate(outcome === "sent" ? "Sent" : "Not sent")}. ${translate("This attestation is not provider proof.")}`)) return;
+          const generation = sessionGeneration;
+          ensureCurrent(generation);
+          const view = ++revision;
+          try {
+            await api(`/api/google/cancellation-emails/${encodeURIComponent(deliveryId)}/resolve`,
+              jsonPost({confirmed:true, outcome}));
+            const updated = await api(endpoint);
+            ensureCurrent(generation);
+            if (view === revision) show(updated);
+          } catch (error) {
+            if (generation === sessionGeneration && view === revision) details.replaceChildren(element("p", translate("Unable to record the verification. Check the current email status.")));
+            throw error;
+          }
+        }));
+      }
+    }
+    if (data.can_send) rows.push(button("Send reviewed cancellation email", async () => {
       const generation = sessionGeneration;
       if (!window.confirm(`Send this cancellation email to ${data.recipient}?\nThe recipient is unverified and the sender account may differ from the confirmation.\nStart: ${data.start_at}\nEnd: ${data.end_at}\nSubject: ${data.subject}\n\n${data.body}`)) return;
       ensureCurrent(generation);
