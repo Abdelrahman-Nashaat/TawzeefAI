@@ -4,6 +4,7 @@ Reviewers work against a partially redacted resume; this is not a guarantee of
 anonymity. Neither a score nor an assessment changes an application decision.
 """
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -200,6 +201,7 @@ class ExpectedCriterion(BaseModel):
 
 class EvidenceCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    source_digest: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
     start: int = Field(ge=0)
     end: int = Field(gt=0)
     expected_source_sha256: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
@@ -210,7 +212,22 @@ class EvidenceCreate(BaseModel):
     def validate_range(self):
         if self.end <= self.start or self.end - self.start > 500:
             raise ValueError('Evidence must span 1 to 500 characters')
+        if not any((self.source_digest, self.expected_source_sha256, self.expected_source_context)):
+            raise ValueError('A current source digest or context is required')
         return self
+
+
+def _source_digest(db, application_id: int, blind: dict) -> str:
+    row = db.execute('''SELECT a.job_id,a.resume_text,j.title,j.required_skills,j.preferred_skills,j.responsibilities
+        FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=?''', (application_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+    criteria = [dict(item) for item in db.execute(
+        'SELECT id,job_id,category,label FROM rubric_criteria WHERE job_id=? ORDER BY id', (row['job_id'],))]
+    basis = json.dumps([row['job_id'], row['resume_text'], blind['text'], blind['context_sha256'], row['title'],
+                        row['required_skills'], row['preferred_skills'], row['responsibilities'], criteria],
+                       ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(basis.encode('utf-8')).hexdigest()
 
 
 class Judgment(BaseModel):
@@ -299,7 +316,8 @@ def blind_source(application_id: int, request: Request, user: HR):
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN')
         blind = masked_source(db, application_id)
-    return {'text': blind['text'], 'source_sha256': blind['source_sha256'],
+        digest = _source_digest(db, application_id, blind)
+    return {'text': blind['text'], 'source_digest': digest, 'source_sha256': blind['source_sha256'],
             'source_context': blind['context_sha256'], 'requires_review': True, 'notice': blind['notice']}
 
 
@@ -315,6 +333,7 @@ def semantic_suggestions(application_id: int, request: Request, user: HR):
         job_id = application['job_id']
         blind = masked_source(db, application_id)
         require_reviewed_mask(blind)
+        source_digest = _source_digest(db, application_id, blind)
         source = blind['text']
         criteria = [public_criterion(row) for row in db.execute(
             'SELECT * FROM rubric_criteria WHERE job_id = ? ORDER BY id', (job_id,))]
@@ -338,9 +357,12 @@ def semantic_suggestions(application_id: int, request: Request, user: HR):
         current_criteria = [public_criterion(row) for row in db.execute(
             'SELECT * FROM rubric_criteria WHERE job_id = ? ORDER BY id', (job_id,))]
         current_blind = masked_source(db, application_id)
-        if current['job_id'] != job_id or current_blind['context_sha256'] != blind['context_sha256'] or current_criteria != criteria:
+        current_digest = _source_digest(db, application_id, current_blind)
+        if (current['job_id'] != job_id or current_blind['context_sha256'] != blind['context_sha256']
+                or current_criteria != criteria or current_digest != source_digest):
             raise HTTPException(status_code=409, detail='Source or criteria changed; retry screening')
-    return {'source_sha256': blind['source_sha256'], 'source_context': blind['context_sha256'],
+    return {'source_digest': source_digest, 'source_sha256': blind['source_sha256'],
+            'source_context': blind['context_sha256'],
             'offset_unit': 'unicode_code_points', 'criteria': candidates, 'requires_human_review': True,
             'status': 'ok' if recognized else 'no_recognized_sections',
             'recognized_sections': recognized, 'sections_truncated': truncated,
@@ -369,7 +391,11 @@ def create_evidence(application_id: int, payload: EvidenceCreate, request: Reque
         application = get_application(db, application_id)
         blind = masked_source(db, application_id)
         require_reviewed_mask(blind)
-        if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
+        source_digest = _source_digest(db, application_id, blind)
+        if payload.source_digest is not None and payload.source_digest != source_digest:
+            raise HTTPException(status_code=409, detail='Source or criteria changed; reopen the review')
+        if (payload.expected_source_context is not None
+                and payload.expected_source_context != blind['context_sha256']):
             raise HTTPException(status_code=409, detail='Source changed; request fresh suggestions')
         if payload.expected_source_sha256 is not None:
             digest = blind['source_sha256']
