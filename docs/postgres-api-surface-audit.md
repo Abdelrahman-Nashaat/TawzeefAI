@@ -23,10 +23,10 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The current source returns 121 SQLite operations and 126 PostgreSQL-demo
-operations. Seventy-four operation pairs have the same method and path; 47 SQLite
+The current source returns 121 SQLite operations and 127 PostgreSQL-demo
+operations. Seventy-five operation pairs have the same method and path; 46 SQLite
 operations and 52 PostgreSQL-demo operations do not overlap exactly. The
-OpenAPI comparison structurally matches 73 of the 74 overlapping operations;
+OpenAPI comparison structurally matches 74 of the 75 overlapping operations;
 one differs in its request body: application decisions.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
@@ -80,10 +80,15 @@ The SQLite evidence route now also accepts `source_digest`, validates it against
 the current résumé review context, job fields, and rubric criteria, and returns
 the digest with source and suggestion responses. The locked-environment
 structural comparison now matches 73/74 shared routes; only decision request
-bodies differ. Full CI run [47597019696](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696)
+bodies differed at that earlier snapshot. Full CI run [47597019696](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696)
 passed on `ac5f6a7`: 1,598 tests passed, 13 skipped, Ruff, Docker hardening
 smoke, and CodeQL passed; one OpenTelemetry deprecation warning remains. This
 is schema alignment evidence, not runtime parity.
+The current PostgreSQL rubric also exposes the SQLite-compatible HR evidence
+list path. It returns only excerpts whose saved source context and text span
+still match the current masked résumé; candidate access is denied. The latest
+structural audit matches 74/75 shared operations. The new PostgreSQL integration
+case and UI reuse check are in CI for `dd64c1a`.
 PostgreSQL demo now includes `GET /api/applications/{application_id}` with
 candidate ownership checks and HR-only résumé fields, plus a read-only
 `GET /api/applications/{application_id}/candidate-screening` preview for the

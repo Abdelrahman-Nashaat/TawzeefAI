@@ -6,17 +6,17 @@ The primary knowledge endpoint now exposes the same optional collection,
 job/section, `experimental_hybrid`, and `generate_answer` request fields as the
 PostgreSQL demo. Text-document ingestion now accepts optional page and section
 metadata in both database modes and retains them in citation metadata. The
-OpenAPI comparison now finds 73 matching contracts among 74 shared routes;
-only the application-decision request body differs. The regular bilingual
+OpenAPI comparison now finds 74 matching contracts among 75 shared routes;
+only the application-decision request body differs. PostgreSQL HR can now list source-bound evidence and reuse it in a criterion review; stale evidence is filtered and candidate access is denied. The regular bilingual
 search UI remains extractive unless the user explicitly selects Groq
 generation. The status endpoint reveals only whether local Groq configuration
 is present, not the key. The focused DOCX and collection suites passed 10
 tests, Ruff passed, and the structural API inventory matches the request
 contract. PostgreSQL candidate status conversations now show eligible
 candidate-owned slots before booking and the scheduled interview afterward.
-Full GitHub CI run
+The last completed full GitHub CI run
 [47597019696](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696)
-passed on `969e943`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
+passed on `ac5f6a7`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
 smoke, with one OpenTelemetry deprecation warning. This confirms automated
 behavior for that commit. It does not establish semantic parity, live provider
 quality, or production readiness.

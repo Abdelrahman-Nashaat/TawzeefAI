@@ -3,20 +3,22 @@ class Node{constructor(tag='div'){this.tag=tag;this.children=[];this.handlers={}
 const ids=new Map(),document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id)},createElement(t){return new Node(t)},addEventListener(){}};
 const criterion={criterion_ref:'c-1',category:'mandatory',label:'Python'};
 const response=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});let calls=[],delayed=null;
-const fetch=async(path,options={})=>{calls.push([path,options]);if(path==='/api/auth/me')return response({},401);if(path.endsWith('rubric-source')){if(delayed)return await new Promise(r=>delayed(r));return response({source_digest:'d'.repeat(64),resume_text:'😀\r\nPython developer',job:{title:'Example'},criteria:[criterion]})}if(path.endsWith('rubric/evidence'))return response({evidence_ref:'e-1',excerpt:'Python'});if(path.endsWith('rubric-assessment'))return response({lower:40,upper:100,audit_event_id:42});if(path.includes('interview-cancellations'))return response({items:[],next_before:null});return response([])};
+const fetch=async(path,options={})=>{calls.push([path,options]);if(path==='/api/auth/me')return response({},401);if(path.endsWith('rubric-source')){if(delayed)return await new Promise(r=>delayed(r));return response({source_digest:'d'.repeat(64),resume_text:'😀\r\nPython developer',job:{title:'Example'},criteria:[criterion]})}if(path.endsWith('rubric/evidence'))return options.method==='POST'?response({evidence_ref:'e-1',excerpt:'Python'}):response([{evidence_ref:'e-0',application_id:7,start:3,end:9,excerpt:'Python'}]);if(path.endsWith('rubric-assessment'))return response({lower:40,upper:100,audit_event_id:42});if(path.includes('interview-cancellations'))return response({items:[],next_before:null});return response([])};
 const context=vm.createContext({document,fetch,window:{},URLSearchParams,console,Date,Error,Promise,setTimeout});vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../frontend/postgres-demo/app.js'), 'utf8'),context);
 const tick=()=>new Promise(r=>setImmediate(r)),all=n=>[n,...n.children.flatMap(all)];
 async function run(){
   await tick();vm.runInContext('user={role:"hr"}',context);let container=new Node();context.container=container;
   await vm.runInContext('showRubric({id:7},container)',context);
   let nodes=all(container),cv=nodes.find(n=>n.tag==='textarea');assert(cv.readOnly);cv.selectionStart=3;cv.selectionEnd=9;
+  const selects=nodes.filter(n=>n.tag==='select');assert.equal(selects.length,2);selects[1].value='e-0';
+  await nodes.find(n=>n.textContent==='Attach saved evidence').handlers.click();
   const addEvidence=nodes.find(n=>n.textContent==='Add selected evidence');await addEvidence.handlers.click();
   nodes=all(container);const status=nodes.find(n=>n.tag==='select');status.value='met';
   const form=nodes.find(n=>n.tag==='form'),submit=nodes.find(n=>n.textContent==='Save HR rubric review');
   form.handlers.submit({preventDefault(){},submitter:submit});await tick();await tick();
   const body=JSON.parse(calls.find(([p,o])=>p.endsWith('rubric-assessment')&&o.method==='POST')[1].body);
-  assert.deepEqual(body.judgments,[{criterion_ref:'c-1',status:'met',evidence_refs:['e-1'],reviewed_by_hr:true,absence_review_attested:false}]);
-  assert.deepEqual(JSON.parse(calls.find(([p,o])=>p.endsWith('rubric/evidence'))[1].body),{source_digest:'d'.repeat(64),start:3,end:9});
+  assert.deepEqual(body.judgments,[{criterion_ref:'c-1',status:'met',evidence_refs:['e-0','e-1'],reviewed_by_hr:true,absence_review_attested:false}]);
+  assert.deepEqual(JSON.parse(calls.find(([p,o])=>p.endsWith('rubric/evidence')&&o.method==='POST')[1].body),{source_digest:'d'.repeat(64),start:3,end:9});
   assert(all(container).some(n=>n.textContent.includes('40 - 100')));
   all(container).find(n=>n.textContent==='Advance using this review').handlers.click();await tick();await tick();
   assert.equal(JSON.parse(calls.find(([p])=>p==='/api/applications/7/decision')[1].body).rubric_event_id,42);

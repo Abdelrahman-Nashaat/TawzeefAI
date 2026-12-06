@@ -604,6 +604,11 @@ async function showRubric(application, container) {
   const generation = sessionGeneration;
   const source = await api(`/api/applications/${application.id}/rubric-source`);
   ensureCurrent(generation);
+  const savedEvidence = await api(`/api/applications/${application.id}/rubric/evidence`);
+  ensureCurrent(generation);
+  if (!Array.isArray(savedEvidence)) throw new Error("Could not load current résumé evidence.");
+  const availableEvidence = [...savedEvidence];
+  const evidenceSelectors = [];
   const panel = element("div");
   panel.append(element("p", "Assess each job criterion as met, missing from the available source, or unknown. HR must review every judgment. Missing means not demonstrated in this source, not inability. Masking is incomplete; evidence does not verify qualifications."));
   panel.append(element("pre", JSON.stringify(source.job, null, 2)));
@@ -669,6 +674,29 @@ async function showRubric(application, container) {
     statusLabel.append(status);
     const evidence = element("span", "No evidence selected");
     const evidenceRefs = [];
+    const savedEvidenceLabel = element("label", "Attach a saved excerpt ");
+    const savedEvidenceSelect = element("select");
+    savedEvidenceSelect.setAttribute("aria-label", `Saved evidence for ${criterion.label}`);
+    function refreshSavedEvidence() {
+      const placeholder = element("option", "Choose current evidence");
+      placeholder.value = "";
+      savedEvidenceSelect.replaceChildren(placeholder, ...availableEvidence.map((item) => {
+        const option = element("option", `${item.evidence_ref}: ${item.excerpt}`);
+        option.value = item.evidence_ref;
+        return option;
+      }));
+      savedEvidenceSelect.value = "";
+    }
+    refreshSavedEvidence();
+    evidenceSelectors.push(refreshSavedEvidence);
+    savedEvidenceLabel.append(savedEvidenceSelect);
+    const attachSavedEvidence = button("Attach saved evidence", () => {
+      const selected = availableEvidence.find((item) => item.evidence_ref === savedEvidenceSelect.value);
+      if (!selected || evidenceRefs.includes(selected.evidence_ref) || evidenceRefs.length >= 20) return;
+      evidenceRefs.push(selected.evidence_ref);
+      evidence.textContent = `${evidenceRefs.length} evidence reference(s); latest: ${selected.excerpt}`;
+      savedEvidenceSelect.value = "";
+    });
     const attestationLabel = element("label", "I reviewed the available source for absence ");
     const absenceAttestation = element("input"); absenceAttestation.type = "checkbox";
     attestationLabel.prepend(absenceAttestation);
@@ -678,8 +706,10 @@ async function showRubric(application, container) {
       const saved = await saveEvidence();
       ensureCurrent(generation);
       evidenceRefs.push(saved.evidence_ref);
+      availableEvidence.push({evidence_ref: saved.evidence_ref, excerpt: saved.excerpt});
+      evidenceSelectors.forEach((refresh) => refresh());
       evidence.textContent = `${evidenceRefs.length} evidence reference(s); latest: ${saved.excerpt}`;
-    }), evidence, attestationLabel);
+    }), savedEvidenceLabel, attachSavedEvidence, evidence, attestationLabel);
     fields.push({criterion, status, evidenceRefs, absenceAttestation}); form.append(row);
   }
   if (!fields.length) form.append(element("p", "No criteria are configured for this job. Add job requirements before applicants are submitted."));

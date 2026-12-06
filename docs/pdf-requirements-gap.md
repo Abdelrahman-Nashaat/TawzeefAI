@@ -61,6 +61,7 @@ routes, with only the application-decision request body still different. This
 structural result does not establish full PostgreSQL behavioral parity or move
 the primary app off SQLite. Full CI run [`47597019696`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47597019696) passed: 1,598 tests passed, 13 skipped, Ruff and Docker hardening smoke passed, with one OpenTelemetry deprecation warning.
 
+**Reusable PostgreSQL rubric evidence (6 December 2026):** The HR evidence-list route now matches the SQLite path. It returns only excerpts that still match the current masked résumé and source context; candidates receive 403. The PostgreSQL rubric screen loads saved evidence and lets HR attach a current excerpt to a criterion. The integration regression checks HR listing, candidate denial, and stale evidence filtering; the browser mock checks evidence reuse. Ruff, syntax compilation, and the 74/75 structural API comparison pass locally. Full CI for this update is in progress.
 **Knowledge collection filters (6 December 2026):** The authenticated lexical
 knowledge-answer API now accepts handbook, job-description, and past-hire
 pattern collection filters, with optional job and section filters. Filters are
