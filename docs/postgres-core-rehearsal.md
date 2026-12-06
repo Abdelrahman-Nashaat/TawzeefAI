@@ -76,6 +76,47 @@ rollback, source changes during copying, rejection of unknown source columns,
 and non-overwrite of an existing schema. Without the DSN or optional dependency,
 the real PostgreSQL tests are skipped and must not be reported as passing.
 
+## Create a schema for the experimental PostgreSQL demo
+
+The explicit `--application-demo-schema` option copies the full mapped
+lifecycle into a new schema named `tawzeef_exp_<8-32 lowercase letters or
+digits>` and adds the demo-mode metadata marker. The experimental PostgreSQL
+app can then run its additive startup migrations and use the copied data. Use
+this only with a synthetic SQLite source and a disposable PostgreSQL database;
+the source may contain passwords, résumé text, evidence excerpts, and employee
+conversation content. For booked interviews, this mode maps SQLite's
+`interview_slots.interview_id` relation to the PostgreSQL app's nullable
+`interviews.slot_id` relation. This is a compatibility step for the demo schema;
+it does not switch the main SQLite app, establish full runtime parity, or make
+the PostgreSQL app suitable for real recruitment data or production.
+
+Set `TAWZEEF_POSTGRES_REHEARSAL_DSN` privately to a disposable PostgreSQL
+database, choose a new `tawzeef_exp_` schema, and include the complete lifecycle
+map:
+
+```powershell
+uv run --locked --extra postgres python -m app.postgres_core_rehearsal `
+  --source path-to-synthetic.sqlite3 `
+  --schema tawzeef_exp_a1b2c3d4 `
+  --include-lifecycle `
+  --application-demo-schema
+```
+
+After the copy succeeds, start the separate experimental app against that
+schema with the same disposable database connection and `seed_demo` mode:
+
+```powershell
+$env:TAWZEEF_POSTGRES_DSN = $env:TAWZEEF_POSTGRES_REHEARSAL_DSN
+$env:TAWZEEF_POSTGRES_SCHEMA = 'tawzeef_exp_a1b2c3d4'
+& .\start-postgres-demo.ps1
+```
+
+The source database supplies the accounts and sample data. The existing-schema
+startup path does not insert the launcher's public demo accounts or sample jobs.
+The schema marker remains in demo mode because this migration path is
+synthetic-only. Do not run the experimental app against a migrated schema
+containing real candidate or employee data.
+
 ## Run an offline synthetic rehearsal
 
 Set `TAWZEEF_POSTGRES_REHEARSAL_DSN` privately to a disposable PostgreSQL

@@ -424,6 +424,62 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
     assert document_id > 1 and audit_id > 1
 
 
+def test_application_demo_migration_starts_postgres_app_with_copied_candidate(pg, source, monkeypatch):
+    connection, _ = pg
+    app_schema = 'tawzeef_exp_' + uuid.uuid4().hex[:16]
+    try:
+        with sqlite3.connect(source) as db:
+            application_id = db.execute('SELECT id FROM applications LIMIT 1').fetchone()[0]
+            candidate_id = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
+            hr_id = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
+            interview_id = db.execute('''INSERT INTO interviews
+                (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,created_by)
+                VALUES (?,?,? ,?,? ,?,?)''',
+                (application_id, candidate_id, '2099-01-01T09:00:00Z', '2099-01-01T10:00:00Z',
+                 'Synthetic interviewer', 'synthetic interviewer', hr_id)).lastrowid
+            slot_id = db.execute('''INSERT INTO interview_slots
+                (start_at,end_at,interviewer,interviewer_key,created_by,interview_id)
+                VALUES (?,?,?,?,?,?)''',
+                ('2099-01-01T09:00:00Z', '2099-01-01T10:00:00Z', 'Synthetic interviewer',
+                 'synthetic interviewer', hr_id, interview_id)).lastrowid
+        copied = rehearse(source, connection, app_schema, include_lifecycle=True,
+                          application_demo_schema=True)
+        assert copied['users'] == 3
+        assert copied['applications'] == 1
+        assert connection.execute(sql.SQL(
+            'SELECT slot_id FROM {}.interviews WHERE id=%s').format(sql.Identifier(app_schema)),
+            (interview_id,)).fetchone()[0] == slot_id
+
+        monkeypatch.setenv('TAWZEEF_POSTGRES_DSN', os.environ['TAWZEEF_TEST_POSTGRES_DSN'])
+        monkeypatch.setenv('TAWZEEF_POSTGRES_SCHEMA', app_schema)
+        monkeypatch.setenv('TAWZEEF_POSTGRES_AUTO_PROVISIONAL', '0')
+        from app.postgres_experimental import create_postgres_app
+
+        with TestClient(create_postgres_app(seed_demo=True)) as client:
+            assert client.get('/api/ready').json()['status'] == 'ready'
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            applications = client.get('/api/applications')
+            assert applications.status_code == 200
+            assert len(applications.json()) == 1
+            assert applications.json()[0]['status'] == 'submitted'
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            hr_applications = client.get('/api/applications')
+            assert hr_applications.status_code == 200
+            assert len(hr_applications.json()) == 1
+            assert hr_applications.json()[0]['filename'] == 'fictional.docx'
+        version = connection.execute(sql.SQL('SELECT version FROM {}.metadata').format(
+            sql.Identifier(app_schema))).fetchone()[0]
+        assert version == 2
+    finally:
+        connection.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(app_schema)))
+
+
 def test_optional_lifecycle_copy_translates_langgraph_checkpoint_writes(pg, source):
     from typing import TypedDict
 

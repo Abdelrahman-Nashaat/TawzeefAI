@@ -1,8 +1,9 @@
-"""Copy selected application, lifecycle, screening, mask, and rubric tables.
+"""Copy a SQLite application snapshot into an isolated PostgreSQL schema.
 
-This is an offline, deliberately incomplete migration rehearsal. It never switches
-the application database and is not suitable for a production cutover. The copied
-tables contain password hashes and résumé text; use synthetic data only.
+The default mode is a deliberately partial rehearsal. An explicit application-demo
+mode can create a schema for the separate experimental PostgreSQL demo, but does
+not make PostgreSQL the primary application or support production data. Copies can
+contain password hashes and résumé text; use synthetic data only.
 """
 
 import argparse
@@ -22,6 +23,7 @@ from psycopg.rows import dict_row, tuple_row
 
 SCHEMA_PREFIX = "tawzeef_rehearsal_"
 _SCHEMA = re.compile(r"^tawzeef_rehearsal_[a-z0-9_]{1,36}$")
+_APPLICATION_SCHEMA = re.compile(r"^tawzeef_exp_[a-z0-9]{8,32}$")
 TABLE_COLUMNS = {
     "users": ("id", "username", "display_name", "role", "password_hash", "active"),
     "sessions": ("token_hash", "user_id", "expires_at"),
@@ -1366,15 +1368,22 @@ def _validate_lifecycle_row(table, row):
             raise ValueError(f"Unsupported text in {table}.{name}; no data copied")
 
 
-def rehearse(source, connection, schema, *, include_lifecycle=False):
-    """Atomically create and populate a new isolated schema from one SQLite snapshot.
+def rehearse(source, connection, schema, *, include_lifecycle=False, application_demo_schema=False):
+    """Atomically create and populate an isolated schema from one SQLite snapshot.
 
     The caller supplies a fresh psycopg connection and remains responsible for its
-    lifetime. A failure rolls back the new schema and every inserted row. No
-    existing PostgreSQL schema is modified or replaced.
+    lifetime. Application demo mode adds the marker needed to start the separate
+    experimental PostgreSQL app after copying all lifecycle tables. A failure
+    rolls back the new schema and every inserted row. Existing schemas are never
+    modified or replaced.
     """
-    if not isinstance(schema, str) or not _SCHEMA.fullmatch(schema):
-        raise ValueError("Rehearsal schema must use the tawzeef_rehearsal_ prefix")
+    schema_pattern = _APPLICATION_SCHEMA if application_demo_schema else _SCHEMA
+    if not isinstance(schema, str) or not schema_pattern.fullmatch(schema):
+        expected = ("the tawzeef_exp_ prefix with 8-32 lowercase letters or digits"
+                    if application_demo_schema else "the tawzeef_rehearsal_ prefix")
+        raise ValueError(f"Schema must use {expected}")
+    if application_demo_schema and not include_lifecycle:
+        raise ValueError("Application demo schemas require the full lifecycle copy")
     if connection.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("Rehearsal requires an idle PostgreSQL connection")
     source_db = _snapshot(source)
@@ -1395,6 +1404,11 @@ def rehearse(source, connection, schema, *, include_lifecycle=False):
             )
             for statement in _DDL:
                 connection.execute(statement)
+            if application_demo_schema:
+                connection.execute('CREATE TABLE metadata (version integer NOT NULL, demo_mode boolean NOT NULL)')
+                # Version 1 is accepted by the app's additive startup migration,
+                # which advances the marker after applying the current schema DDL.
+                connection.execute('INSERT INTO metadata(version,demo_mode) VALUES (1,true)')
             if include_lifecycle:
                 for statement in _LIFECYCLE_DDL:
                     connection.execute(statement)
@@ -1437,6 +1451,15 @@ def rehearse(source, connection, schema, *, include_lifecycle=False):
                     raise RuntimeError(f"Row-count verification failed for {table}")
                 _verify_rows(source_db, connection, table, columns, keys)
                 counts[table] = copied
+            if application_demo_schema:
+                # SQLite stores the booking relation on interview_slots, while
+                # the experimental PostgreSQL app stores it on interviews.
+                connection.execute(
+                    "ALTER TABLE interviews ADD COLUMN slot_id bigint "
+                    "REFERENCES interview_slots(id)"
+                )
+                connection.execute("""UPDATE interviews AS i SET slot_id = s.id
+                    FROM interview_slots AS s WHERE s.interview_id = i.id""")
             for table in _IDENTITY_TABLES:
                 if table not in tables:
                     continue
@@ -1486,6 +1509,11 @@ def main():
         action="store_true",
         help="Copy every table in the explicit lifecycle schema map; still not an application cutover",
     )
+    parser.add_argument(
+        "--application-demo-schema",
+        action="store_true",
+        help="Create a full synthetic-data schema accepted by the experimental PostgreSQL demo; not production-ready",
+    )
     args = parser.parse_args()
     dsn = os.environ.get("TAWZEEF_POSTGRES_REHEARSAL_DSN")
     if not dsn:
@@ -1493,7 +1521,8 @@ def main():
     try:
         with psycopg.connect(dsn, autocommit=True) as connection:
             counts = rehearse(
-                args.source, connection, args.schema, include_lifecycle=args.include_lifecycle
+                args.source, connection, args.schema, include_lifecycle=args.include_lifecycle,
+                application_demo_schema=args.application_demo_schema,
             )
     except Exception:  # noqa: BLE001 - conversion failures may expose source candidate data
         # Failures may include source row values; never print them.
@@ -1504,9 +1533,12 @@ def main():
     print(
         json.dumps(
             {
-                "status": "partial_rehearsal_only",
+                "status": "experimental_application_demo_schema_created" if args.application_demo_schema
+                         else "partial_rehearsal_only",
                 "copied_rows": counts,
-                "notice": "Copied tables may contain sensitive data. This is not an application cutover.",
+                "notice": ("Synthetic-data demo schema only. PostgreSQL remains experimental and is not production-ready."
+                           if args.application_demo_schema else
+                           "Copied tables may contain sensitive data. This is not an application cutover."),
             },
             sort_keys=True,
         )
