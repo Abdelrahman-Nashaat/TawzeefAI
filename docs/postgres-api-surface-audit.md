@@ -69,7 +69,9 @@ table shape used by the migration rehearsal. Events from before this feature
 are not backfilled. Eighteen focused PostgreSQL
 integration tests passed against a fresh disposable pgvector database; the
 browser pagination regression, Ruff, JavaScript syntax checks, and the 77/77
-structural API contract comparison passed locally. CI for this code is pending.
+structural API contract comparison passed locally. Full CI run
+[`47610744984`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47610744984)
+passed on `07bb67d` with 1,603 passed, 13 skipped, Ruff, and Docker smoke.
 This is a narrower improvement to rubric event coverage, not complete audit
 parity or PostgreSQL-primary readiness.
 
