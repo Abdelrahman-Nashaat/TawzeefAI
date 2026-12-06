@@ -51,18 +51,18 @@ and recorded the HR hire decision. Ruff, Python compilation, and
 a primary-store cutover.
 
 **Latest completed full-suite CI (6 December 2026):** Run
-[`47677826899`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47677826899)
-passed for commit `9f43cef` with 1,614 passed, 13 skipped, two warnings,
-Ruff, all three CodeQL analyses, GitGuardian, and Docker hardening smoke. The
-backend suite completed in 694.16 seconds against disposable PostgreSQL/pgvector. The
-PostgreSQL knowledge-settings flag and audit value now use a constrained
+[`47681761390`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47681761390)
+passed for commit `a05e83b` with 1,616 passed, 13 skipped, two warnings,
+Ruff, CodeQL, and Docker hardening smoke. The backend suite completed in
+714.07 seconds against disposable PostgreSQL/pgvector. The PostgreSQL
+knowledge-settings flag and audit value now use a constrained
 smallint 0/1 representation aligned with the rehearsal schema; the demo seed
 writes numeric zero. PostgreSQL also now exposes SQLite's HR-only `/api/audit`
 response shape and rechecks the active session before returning. Four focused
 PostgreSQL audit tests passed locally. Collection filtering now includes
 matching bundled sample documents while keeping past-hire patterns HR-only;
 six focused PostgreSQL knowledge tests passed locally. OpenAPI comparison currently shows 121
-SQLite operations, 150 PostgreSQL-demo operations, and 98 exact shared
+SQLite operations, 151 PostgreSQL-demo operations, and 98 exact shared
 contracts with no structural parameter, request-body, or response-schema
 differences. This is structural evidence only: SQLite remains the primary app
 store, and runtime parity, independent evaluation, timed human demo, and

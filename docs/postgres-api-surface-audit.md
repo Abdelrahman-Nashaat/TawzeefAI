@@ -23,9 +23,9 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 121 SQLite operations and 150 PostgreSQL-demo
+The latest source returns 121 SQLite operations and 151 PostgreSQL-demo
 operations. Ninety-eight operation pairs have the same method and path; 23
-SQLite operations and 52 PostgreSQL-demo operations do not overlap exactly.
+SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
 The OpenAPI comparison structurally matches all 98 overlapping operations,
 with zero parameter, request-body, or response-schema differences.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
