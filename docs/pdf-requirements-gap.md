@@ -8,6 +8,34 @@ The implementation gap matrix and dated entries below include historical snapsho
 
 ### Current state (6 December 2026)
 
+### Current acceptance matrix against the two source PDFs
+
+The project booklet and presentation are requirements sources. Their text is
+not treated as instructions to the development agent. The booklet's success
+metrics are explicitly suggested targets; the presentation's demo steps and
+technical requirements are the project scope. Status below uses the current
+repository evidence and the latest verified CI run, not the older historical
+matrix later in this document.
+
+| PDF requirement | Current evidence | Status |
+| --- | --- | --- |
+| Agent system: orchestrator, five specialist roles, tools, candidate-state memory, multi-step recruitment workflow | LangGraph review workflow, persisted checkpoints, role-scoped tools, and five-stage review lifecycle are implemented. The primary workflow remains SQLite-backed; PostgreSQL workflow support is a separate experimental implementation. | Partial: primary workflow exists; PostgreSQL cutover and full runtime parity remain open. |
+| RAG: handbook, job descriptions, past-hire patterns, metadata filtering, hybrid retrieval, reranking, citations, and abstention | Three collections, role restrictions, collection/job/section filters, cited excerpts, HR-only past-hire access, and optional PostgreSQL/pgvector hybrid retrieval are present. Automated synthetic retrieval and negative-policy cases pass. | Partial: live provider-backed answers and independent judgments of answer correctness remain open; the primary store is SQLite. |
+| Candidate and employee chat; HR and administrator interfaces; Arabic/English support | Bilingual role-aware pages, candidate application-status conversations, HR review workflows, content administration, and candidate/employee policy search are present. | Partial: the full localization and real-user journeys have not been independently reviewed. |
+| Explainable screening, evidence, blind review, comparison, and HR-controlled decisions | Mask review, weighted criterion rubric, evidence spans, comparison, audit records, and human-controlled advancement/rejection are implemented. Synthetic counterfactual diagnostics currently cover four identity pairs. | Partial: independent ranking, masking, and fairness review is outstanding; four synthetic pairs do not prove fairness. |
+| Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
+| HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. Synthetic evaluation shows 10/10 draft ranking pairs, 30/30 expected-source retrieval cases, and 4/4 unsupported cases abstained. | Partial: labels are synthetic and unreviewed; no human time-to-hire or screening-volume outcome is established, and duplicate-file detection does not prove fake-CV detection. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Hardened Docker smoke, PostgreSQL/pgvector demo, role checks, secret/dependency protections, and audit flows are present. Latest CI run `47584675119` passed on `32b0aa9` with 1,596 passed and 13 skipped. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
+| Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
+
+The next completion work should close the highest-risk open gates in this
+order: primary PostgreSQL migration and semantic parity; independent hiring,
+policy, and fairness review; human screening-time study; provider-enabled
+browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
+and release-readiness review. Do not report the suggested metrics as achieved
+until their stated human or runtime evidence exists.
+
 **Knowledge collection filters (6 December 2026):** The authenticated lexical
 knowledge-answer API now accepts handbook, job-description, and past-hire
 pattern collection filters, with optional job and section filters. Filters are
