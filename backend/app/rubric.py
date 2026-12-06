@@ -31,6 +31,19 @@ def criteria_fingerprint(criteria) -> str:
                                     separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
+def job_fingerprint(job) -> str:
+    """Bind a human assessment to the exact job context it reviewed."""
+    fields = ('id', 'title', 'location', 'required_skills', 'preferred_skills', 'responsibilities')
+    snapshot = {}
+    for field in fields:
+        value = job[field]
+        if field in ('required_skills', 'preferred_skills', 'responsibilities') and isinstance(value, str):
+            value = json.loads(value)
+        snapshot[field] = value
+    return hashlib.sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True,
+                                    separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
 class Claim(BaseModel):
     """One criterion, assessed by a human against references in a local store.
 
@@ -40,7 +53,7 @@ class Claim(BaseModel):
     """
 
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     status: Literal['met', 'missing', 'unknown']
     evidence_refs: list[str] = Field(default_factory=list, max_length=20)
     reviewed_by_hr: StrictBool = False
@@ -51,7 +64,7 @@ class Claim(BaseModel):
     def valid_refs(cls, value: list[str]) -> list[str]:
         import re
 
-        if any(not re.fullmatch(r'e-[1-9][0-9]{0,3}', ref) for ref in value):
+        if any(not re.fullmatch(r'e-[1-9][0-9]{0,18}', ref) for ref in value):
             raise ValueError('Evidence references must use the e-N format')
         if len(value) != len(set(value)):
             raise ValueError('Duplicate evidence references are not allowed')

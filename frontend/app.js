@@ -1124,7 +1124,7 @@ function renderRubric(target, jobPath, base, criteria, source, evidence, assessm
     for (const item of judgments) if (item.status === "unknown") item.evidence_refs = [];
     save.disabled = true;
     try {
-      assessment = await api(`${base}/assessment`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ judgments, expected_source_context: source.source_context }) });
+      assessment = await api(`${base}/assessment`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ judgments, expected_source_context: source.source_context, source_digest: source.source_digest }) });
       if (!target.isConnected) return;
       renderResult(assessment); setMessage("تم حفظ التقييم البشري دون تغيير قرار الطلب.");
     } catch (error) { if (!isStale(error) && target.isConnected) setMessage(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
@@ -1315,8 +1315,8 @@ function setupGraphReview(target, application, refreshWorkflow) {
       }
     }
     const policy = review.state.policy;
-    const policyRequired = ["adaptive", "present_offer", "reject_application", "semantic_review", "semantic_advance_and_reserve_slot"].includes(review.state.intent) && review.state.plan?.includes("policy");
-    const stalePolicy = policyRequired && !(policy?.status === "abstain" || (policy?.status === "answer" && typeof policy.answer === "string" && Array.isArray(policy.sources) && policy.sources.length > 0));
+    const reviewGuards = window.TawzeefAIGraphReviewGuards.reviewGuardState(review.state);
+    const {stalePolicy} = reviewGuards;
     if (policy?.status === "answer" && typeof policy.answer === "string" && Array.isArray(policy.sources)) {
       output.append(element("h4", "", "نتيجة بحث السياسة"), element("p", "subtle-note", "مقتطفات من المصادر؛ تحقق من السياق قبل الاعتماد عليها."), element("p", "", policy.answer));
       if (policy.notice) output.append(element("p", "subtle-note", policy.notice));
@@ -1431,9 +1431,9 @@ function setupGraphReview(target, application, refreshWorkflow) {
       }
       const approve = element("button", "small-button", validReject ? "Approve and reject application" : validHire ? "Approve and finalize hiring" : validOffer ? "Approve and present offer" : validCompletion ? "Confirm interview took place" : validScreen ? "Approve and record screening" : validCombined ? "Approve advancement and private slot" : validAdvance ? "Approve advancement" : "Approve this slot"); approve.type = "button";
       const decline = element("button", "outline-button", "أرفض المقترح"); decline.type = "button";
-      const staleSemantic = (review.state.intent === "semantic_advance_and_reserve_slot" || (review.state.intent === "adaptive" && review.state.plan?.includes("semantic"))) && semantic?.status !== "current";
-      if (discardOnly || review.state.plan_stale || staleSemantic || stalePolicy) approve.disabled = true;
-      if (review.state.plan_stale) decline.disabled = true;
+      const decisionGuards = window.TawzeefAIGraphReviewGuards.reviewGuardState(review.state, {discardOnly});
+      approve.disabled = decisionGuards.approvalDisabled;
+      decline.disabled = decisionGuards.declineDisabled;
       async function decide(reviewed) {
         let uncertain = false;
         approve.disabled = true; decline.disabled = true; start.disabled = true; open.disabled = true; report("جارٍ تسجيل القرار...");
@@ -1447,7 +1447,7 @@ function setupGraphReview(target, application, refreshWorkflow) {
         } catch (error) {
           uncertain = error instanceof TypeError;
           if (!isStale(error) && target.isConnected) report(uncertain ? "تعذّر الاتصال بالخادم. أعد تحميل المراجعة للتحقق من حالة القرار قبل المحاولة مجددًا." : error.message, true);
-        } finally { approve.disabled = discardOnly || uncertain || Boolean(review.state.plan_stale) || staleSemantic || stalePolicy; decline.disabled = uncertain || Boolean(review.state.plan_stale); start.disabled = false; open.disabled = false; }
+        } finally { approve.disabled = uncertain || decisionGuards.approvalDisabled; decline.disabled = uncertain || decisionGuards.declineDisabled; start.disabled = false; open.disabled = false; }
       }
       approve.addEventListener("click", () => decide(true)); decline.addEventListener("click", () => decide(false));
       if (discardOnly) {
@@ -1457,7 +1457,7 @@ function setupGraphReview(target, application, refreshWorkflow) {
     } else if (review.awaiting_review) {
       output.append(element("p", "result-badge", "توقفت المراجعة بانتظار التأكيد البشري."));
       const resume = element("button", "small-button", "أؤكد أنني راجعت النتائج واستكمل المراجعة"); resume.type = "button";
-      const staleReadOnly = Boolean(review.state.plan_stale) || stalePolicy || (review.state.intent === "semantic_review" && semantic?.status !== "current") || (review.state.intent === "adaptive" && review.state.plan?.includes("semantic") && semantic?.status !== "current");
+      const staleReadOnly = reviewGuards.staleReadOnly;
       resume.disabled = staleReadOnly;
       const discard = element("button", "outline-button", "Discard review"); discard.type = "button";
       discard.disabled = Boolean(review.state.plan_stale);
@@ -1801,7 +1801,14 @@ function renderApplicationDetail(target, application, role) {
       if (!select.value) return;
       submit.disabled = true;
       try {
-        await api(`/api/applications/${encodeURIComponent(application.id)}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: select.value, note: note.value }) });
+        const payload = { decision: select.value, note: note.value };
+        if (select.value === "advance") {
+          const review = await api(`/api/applications/${encodeURIComponent(application.id)}/rubric/assessment`, {}, { allowNotFound: true });
+          if (review && !review.outdated && Number.isInteger(review.audit_event_id) && review.audit_event_id > 0) {
+            payload.rubric_event_id = review.audit_event_id;
+          }
+        }
+        await api(`/api/applications/${encodeURIComponent(application.id)}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         if (await loadRecruitment(role)) announce("تم تسجيل قرار المراجع.");
         await loadOperations(role);
       } catch (error) { if (!isStale(error)) announce(error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message, true); }
@@ -2575,24 +2582,31 @@ function setupKnowledge(role) {
   const form = document.getElementById("knowledge-form");
   const result = document.getElementById("knowledge-result");
   const submit = form.querySelector("button");
+  const collectionLabel = element("label", "", "مجموعة المستندات (اختياري)");
+  const collection = element("select"); collection.id = "knowledge-collection"; collectionLabel.htmlFor = collection.id;
+  const collectionOptions = [["", "كل المستندات المصرح بها"], ["handbook", "دليل الموظفين والسياسات"],
+    ["job_description", "وصف وظيفة"]];
+  if (role === "hr") collectionOptions.push(["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]);
+  for (const [value, label] of collectionOptions) { const option = element("option", "", label); option.value = value; collection.append(option); }
+  const job = knowledgeJobSelector("knowledge-job", "جميع الوظائف والمستندات العامة");
+  const sectionLabel = element("label", "", "اسم القسم (اختياري؛ مطابق تمامًا)");
+  const section = element("input"); section.id = "knowledge-section"; section.type = "text"; section.maxLength = 200;
+  sectionLabel.htmlFor = section.id; sectionLabel.append(section);
+  form.insertBefore(collectionLabel, submit);
+  form.insertBefore(job.label, submit);
+  form.insertBefore(sectionLabel, submit);
+  const generateButton = element("button", "outline-button", "إنشاء إجابة عبر Groq (إرسال السؤال والمقتطفات)");
+  generateButton.type = "button";
+  generateButton.hidden = true;
+  form.append(generateButton);
   let hybridButton = null;
   api("/api/knowledge/hybrid-status").then((status) => {
+    generateButton.hidden = status.groq_configured !== true;
     if (!status.configured || !form.isConnected) return;
     hybridButton = element("button", "outline-button", "تجربة البحث الهجين");
     hybridButton.type = "button";
     hybridButton.disabled = submit.disabled;
-    const collectionLabel = element("label", "", "مجموعة المستندات للبحث الهجين التجريبي");
-    const collection = element("select"); collection.id = "hybrid-collection"; collectionLabel.htmlFor = collection.id;
-    const options = [["", "كل المستندات المصرح بها"], ["handbook", "دليل الموظفين والسياسات"],
-      ["job_description", "وصف وظيفة"], ["legacy_unclassified", "غير مصنّف"]];
-    if (role === "hr") options.push(["past_hire_patterns", "أنماط توظيف سابقة — HR فقط"]);
-    for (const [value, label] of options) { const option = element("option", "", label); option.value = value; collection.append(option); }
-    collectionLabel.append(collection);
-    const job = knowledgeJobSelector("hybrid-job", "جميع الوظائف والمستندات العامة");
-    const sectionLabel = element("label", "", "اسم القسم (اختياري؛ مطابق تمامًا)");
-    const section = element("input"); section.id = "hybrid-section"; section.type = "text"; section.maxLength = 400;
-    sectionLabel.htmlFor = section.id; sectionLabel.append(section);
-    form.append(element("p", "subtle-note", "تجربة محلية على مستندات المعرفة التي أضافها HR فقط؛ لا تشمل الوظائف المنشورة أو العينات. فلاتر المجموعة والوظيفة والقسم تنطبق على البحث الهجين فقط، وليس الإجابة أو المحادثة العادية. عند اختيار وظيفة لا تظهر المستندات غير المرتبطة بها. تصفية القسم تطابق الاسم تمامًا في ملفات DOCX المرفوعة حديثًا بعناوين Word؛ لا تشمل المصادر بلا أقسام معروفة. المقتطفات قد لا تدعم السؤال ولا تمثل إجابة متحققًا منها."), collectionLabel, job.label, sectionLabel, hybridButton);
+    form.append(element("p", "subtle-note", "تُطبق المرشحات على البحث العادي والهجين. عند اختيار وظيفة لا تظهر المستندات المرتبطة بوظائف أخرى. اسم القسم يطابق العناوين المفهرسة تمامًا. البحث الهجين تجريبي، ومقتطفاته تحتاج إلى مراجعة."), hybridButton);
     hybridButton.addEventListener("click", async () => {
       const question = document.getElementById("knowledge-question").value.trim();
       if (!question) return;
@@ -2601,7 +2615,12 @@ function setupKnowledge(role) {
         result.replaceChildren(element("p", "form-error", "اسم القسم يجب ألا يتجاوز 200 حرف."));
         return;
       }
-      submit.disabled = true; hybridButton.disabled = true; collection.disabled = true; section.disabled = true;
+      if (job.select.value && collection.value && collection.value !== "job_description") {
+        result.replaceChildren(element("p", "form-error", "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة."));
+        return;
+      }
+      submit.disabled = true; generateButton.disabled = true; hybridButton.disabled = true;
+      collection.disabled = true; section.disabled = true; job.select.disabled = true;
       result.className = "knowledge-result";
       result.replaceChildren(element("p", "", "جاري البحث التجريبي..."));
       try {
@@ -2622,18 +2641,32 @@ function setupKnowledge(role) {
         }
       } catch (error) {
         if (!isStale(error) && result.isConnected) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-      } finally { submit.disabled = false; hybridButton.disabled = false; collection.disabled = false; section.disabled = false; }
+      } finally { submit.disabled = false; generateButton.disabled = false; hybridButton.disabled = false;
+        collection.disabled = false; section.disabled = false; job.select.disabled = false; }
     });
   }).catch((error) => { if (!isStale(error)) console.warn("Could not check experimental search availability."); });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  async function sendKnowledgeAnswer(generateAnswer) {
     const question = document.getElementById("knowledge-question").value.trim();
     if (!question) return;
-    const button = submit; button.disabled = true; if (hybridButton) hybridButton.disabled = true;
+    const sectionName = section.value.trim();
+    if (job.select.value && collection.value && collection.value !== "job_description") {
+      result.replaceChildren(element("p", "form-error", "اختر وصف وظيفة عند تحديد وظيفة، أو امسح مرشح الوظيفة."));
+      return;
+    }
+    if (Array.from(sectionName).length > 200) {
+      result.replaceChildren(element("p", "form-error", "اسم القسم يجب ألا يتجاوز 200 حرف."));
+      return;
+    }
+    submit.disabled = true; generateButton.disabled = true; if (hybridButton) hybridButton.disabled = true;
+    collection.disabled = true; section.disabled = true; job.select.disabled = true;
     result.className = "knowledge-result";
-    result.replaceChildren(element("p", "", "جاري البحث..."));
+    result.replaceChildren(element("p", "", generateAnswer ? "جاري إرسال السؤال والمقتطفات إلى Groq..." : "جاري البحث..."));
     try {
-      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      const payload = { question, generate_answer: generateAnswer, experimental_hybrid: false };
+      if (collection.value) payload.collection = collection.value;
+      if (job.select.value) payload.job_id = job.select.value;
+      if (sectionName) payload.section = sectionName;
+      const answer = await api("/api/knowledge/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { errorMessages: { 503: "إنشاء الإجابة غير متاح؛ تحقق من تفعيل Groq وإعداد المفتاح محليًا." } });
       result.replaceChildren(element("h3", "", "الإجابة"), element("p", "", answer.answer));
       const mode = answer.mode === "groq" ? "إجابة مولدة بالذكاء الاصطناعي" : answer.mode === "abstain" ? "لم يُعثر على دليل مناسب" : "مقتطفات مسترجعة من المصادر";
       result.append(element("p", "subtle-note", mode));
@@ -2650,8 +2683,13 @@ function setupKnowledge(role) {
       }
     } catch (error) {
       if (!isStale(error)) result.replaceChildren(element("p", "form-error", error instanceof TypeError ? "تعذّر الاتصال بالخادم." : error.message));
-    } finally { button.disabled = false; if (hybridButton) hybridButton.disabled = false; }
+    } finally { submit.disabled = false; generateButton.disabled = false; if (hybridButton) hybridButton.disabled = false; collection.disabled = false; section.disabled = false; job.select.disabled = false; }
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await sendKnowledgeAnswer(false);
   });
+  generateButton.addEventListener("click", async () => sendKnowledgeAnswer(true));
 }
 
 function setupConversations(role) {

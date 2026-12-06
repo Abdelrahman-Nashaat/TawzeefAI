@@ -25,6 +25,41 @@ def test_hr_can_list_and_deactivate_knowledge_without_exposing_bodies(mode):  # 
         assert candidate.post('/api/knowledge/answer', json={'question': 'annual leave'}).json()['mode'] == 'abstain'
 
 
+def test_hr_controls_sample_policy_retrieval_and_audit(mode):  # noqa: F811
+    app = create_app(seed_demo=True)
+    with TestClient(app) as hr, TestClient(app) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        assert hr.get('/api/knowledge/settings').json() == {'include_sample_policies': False}
+        assert candidate.get('/api/knowledge/settings').status_code == 403
+        assert candidate.post('/api/knowledge/settings', json={'include_sample_policies': False}).status_code == 403
+        assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'
+        assert hr.post('/api/knowledge/settings', json={'include_sample_policies': True}).json() == {
+            'include_sample_policies': True}
+        result = candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()
+        assert result['mode'] == 'extractive'
+        assert {source['id'] for source in result['sources']} == {'pol-application'}
+        filtered = candidate.post('/api/knowledge/answer', json={
+            'question': 'application process', 'collection': 'handbook'}).json()
+        assert filtered['mode'] == 'extractive'
+        assert {source['id'] for source in filtered['sources']} == {'pol-application'}
+        private = candidate.post('/api/knowledge/answer', json={
+            'question': 'backend successful projects', 'collection': 'past_hire_patterns'}).json()
+        assert private['mode'] == 'abstain'
+        assert private['sources'] == []
+        hr_patterns = hr.post('/api/knowledge/answer', json={
+            'question': 'backend successful projects', 'collection': 'past_hire_patterns'}).json()
+        assert hr_patterns['mode'] == 'extractive'
+        assert {source['id'] for source in hr_patterns['sources']} == {'pattern-backend'}
+        assert hr.post('/api/knowledge/settings', json={'include_sample_policies': False}).json() == {
+            'include_sample_policies': False}
+        assert candidate.post('/api/knowledge/answer', json={'question': 'application process'}).json()['mode'] == 'abstain'
+        with db_for(mode) as db:
+            row = db.execute('''SELECT actor_id,include_sample_policies FROM knowledge_settings_audit
+                ORDER BY id DESC LIMIT 1''').fetchone()
+            assert row['actor_id'] is not None and row['include_sample_policies'] == 0
+
+
 def test_knowledge_access_and_persistence(mode):  # noqa: F811
     app = create_app(seed_demo=True)
     with TestClient(app) as hr, TestClient(app) as candidate, TestClient(app) as employee:
@@ -69,6 +104,36 @@ def test_document_audit_failure_rolls_back(mode):  # noqa: F811
         assert result.status_code == 500
         with db_for(mode) as db:
             assert db.execute('SELECT count(*) AS n FROM knowledge_documents').fetchone()['n'] == 0
+
+
+def test_legacy_text_ingestion_and_collection_constraint_upgrade(mode):  # noqa: F811
+    app = create_app(seed_demo=True)
+    with TestClient(app) as hr:
+        login(hr, 'hr')
+
+    # Recreate the prior schema constraint to exercise the additive startup migration.
+    with db_for(mode) as db:
+        db.execute('ALTER TABLE knowledge_documents DROP CONSTRAINT knowledge_documents_collection_check')
+        db.execute('''ALTER TABLE knowledge_documents ADD CONSTRAINT knowledge_documents_collection_check
+            CHECK (collection IN ('handbook','job_description','past_hire_patterns'))''')
+
+    long_text = ('Annual leave requires manager approval. ' * 150).strip()
+    restarted_app = create_app(seed_demo=True)
+    with TestClient(restarted_app) as hr, TestClient(restarted_app) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        created = hr.post('/api/knowledge/documents/text', json={
+            'title': 'Unclassified leave policy', 'text': long_text, 'audience': 'public',
+        })
+        assert created.status_code == 201, created.text
+        assert created.json()['collection'] == 'legacy_unclassified'
+        result = candidate.post('/api/knowledge/answer', json={'question': 'annual leave approval'})
+        assert result.status_code == 200, result.text
+        assert any(source['title'] == 'Unclassified leave policy' for source in result.json()['sources'])
+    with db_for(mode) as db:
+        row = db.execute('SELECT collection,length(body) AS size FROM knowledge_documents').fetchone()
+        assert row['collection'] == 'legacy_unclassified'
+        assert row['size'] == len(long_text)
 
 
 def test_expired_session_does_not_receive_ranked_sources(mode, monkeypatch):  # noqa: F811

@@ -282,7 +282,14 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         db.execute('INSERT INTO hr_notification_reads(notification_id,actor_id) VALUES (?,?)', (notification, hr))
     counts = rehearse(source, connection, schema, include_lifecycle=True)
     with sqlite3.connect(source) as original:
+        source_tables = {
+            row[0] for row in original.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
         for table, columns in migration.LIFECYCLE_COLUMNS.items():
+            if table in migration._OPTIONAL_GRAPH_TABLES and table not in source_tables:
+                continue
             keys = migration.LIFECYCLE_KEYS[table]
             names = ', '.join(f'"{column}"' for column in columns)
             order = ', '.join(f'"{key}"' for key in keys)
@@ -415,6 +422,151 @@ def test_optional_lifecycle_copy_preserves_rows_and_foreign_keys(pg, source):
         (document_id,actor_id,action,created_at) VALUES (%s,%s,%s,%s) RETURNING id''').format(sql.Identifier(schema)),
         (document_id, hr_id, 'created', 'synthetic-time')).fetchone()[0]
     assert document_id > 1 and audit_id > 1
+
+
+def test_application_demo_migration_runs_candidate_to_hire_journey(pg, source, monkeypatch):
+    connection, _ = pg
+    app_schema = 'tawzeef_exp_' + uuid.uuid4().hex[:16]
+    try:
+        with sqlite3.connect(source) as db:
+            application_id = db.execute('SELECT id FROM applications LIMIT 1').fetchone()[0]
+            db.execute("UPDATE applications SET status='advanced' WHERE id=?", (application_id,))
+            candidate_id = db.execute("SELECT id FROM users WHERE username='candidate'").fetchone()[0]
+            hr_id = db.execute("SELECT id FROM users WHERE username='hr'").fetchone()[0]
+            interview_id = db.execute('''INSERT INTO interviews
+                (application_id,candidate_id,start_at,end_at,interviewer,interviewer_key,status,created_by)
+                VALUES (?,?,? ,?,? ,?,'scheduled',?)''',
+                (application_id, candidate_id, '2020-01-01T09:00:00Z', '2020-01-01T10:00:00Z',
+                 'Synthetic interviewer', 'synthetic interviewer', hr_id)).lastrowid
+            db.execute('INSERT INTO interview_completions(interview_id,recorded_by) VALUES (?,?)',
+                       (interview_id, hr_id))
+            slot_id = db.execute('''INSERT INTO interview_slots
+                (start_at,end_at,interviewer,interviewer_key,created_by,interview_id)
+                VALUES (?,?,?,?,?,?)''',
+                ('2020-01-01T09:00:00Z', '2020-01-01T10:00:00Z', 'Synthetic interviewer',
+                 'synthetic interviewer', hr_id, interview_id)).lastrowid
+        copied = rehearse(source, connection, app_schema, include_lifecycle=True,
+                          application_demo_schema=True)
+        assert copied['users'] == 3
+        assert copied['applications'] == 1
+        assert connection.execute(sql.SQL(
+            'SELECT slot_id FROM {}.interviews WHERE id=%s').format(sql.Identifier(app_schema)),
+            (interview_id,)).fetchone()[0] == slot_id
+
+        monkeypatch.setenv('TAWZEEF_POSTGRES_DSN', os.environ['TAWZEEF_TEST_POSTGRES_DSN'])
+        monkeypatch.setenv('TAWZEEF_POSTGRES_SCHEMA', app_schema)
+        monkeypatch.setenv('TAWZEEF_POSTGRES_AUTO_PROVISIONAL', '0')
+        from app.postgres_experimental import create_postgres_app
+
+        with TestClient(create_postgres_app(seed_demo=True)) as client:
+            assert client.get('/api/ready').json()['status'] == 'ready'
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            applications = client.get('/api/applications')
+            assert applications.status_code == 200
+            assert len(applications.json()) == 1
+            assert applications.json()[0]['status'] == 'advanced'
+            interviews = client.get('/api/interviews')
+            assert interviews.status_code == 200
+            assert len(interviews.json()) == 1
+            assert interviews.json()[0]['status'] == 'scheduled'
+            assert interviews.json()[0]['completed'] is True
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            hr_applications = client.get('/api/applications')
+            assert hr_applications.status_code == 200
+            assert len(hr_applications.json()) == 1
+            assert hr_applications.json()[0]['filename'] == 'fictional.docx'
+            created_slot = client.post('/api/slots', json={
+                'start_at': '2100-01-01T09:00:00Z',
+                'end_at': '2100-01-01T09:30:00Z',
+                'interviewer': 'Synthetic interviewer',
+            })
+            assert created_slot.status_code == 201
+            slot_id = created_slot.json()['id']
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            booked = client.post(f'/api/slots/{slot_id}/book', json={
+                'application_id': application_id,
+            })
+            assert booked.status_code == 201
+            booked_interview_id = booked.json()['id']
+            interviews = client.get('/api/interviews')
+            assert interviews.status_code == 200
+            assert len(interviews.json()) == 2
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            cancelled = client.post(f'/api/interviews/{booked_interview_id}/cancel')
+            assert cancelled.status_code == 200
+            offer = client.post(f'/api/applications/{application_id}/offers', json={
+                'details': 'Synthetic offer for the migration integration check.',
+            })
+            assert offer.status_code == 201
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={
+                'username': 'candidate', 'password': 'candidate-demo-only',
+            })
+            assert login.status_code == 200
+            accepted = client.post(f"/api/offers/{offer.json()['id']}/respond", json={
+                'decision': 'accepted',
+            })
+            assert accepted.status_code == 200
+            assert accepted.json()['status'] == 'accepted'
+
+            client.post('/api/auth/logout')
+            login = client.post('/api/auth/login', json={'username': 'hr', 'password': 'hr-demo-only'})
+            assert login.status_code == 200
+            hired = client.post(f'/api/applications/{application_id}/decision', json={
+                'decision': 'hire', 'note': 'Synthetic end-to-end migration check.',
+            })
+            assert hired.status_code == 200
+            assert hired.json()['status'] == 'hired'
+        version = connection.execute(sql.SQL('SELECT version FROM {}.metadata').format(
+            sql.Identifier(app_schema))).fetchone()[0]
+        assert version == 2
+    finally:
+        connection.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(app_schema)))
+
+
+def test_optional_lifecycle_copy_translates_langgraph_checkpoint_writes(pg, source):
+    from typing import TypedDict
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.graph import END, START, StateGraph
+
+    class State(TypedDict):
+        value: str
+
+    graph_builder = StateGraph(State)
+    graph_builder.add_node('update', lambda state: {'value': state['value'] + '-saved'})
+    graph_builder.add_edge(START, 'update')
+    graph_builder.add_edge('update', END)
+    with sqlite3.connect(source, check_same_thread=False) as db:
+        saver = SqliteSaver(db)
+        saver.setup()
+        graph = graph_builder.compile(checkpointer=saver)
+        config = {'configurable': {'thread_id': 'synthetic-checkpoint-thread'}}
+        graph.invoke({'value': 'synthetic'}, config)
+        latest = saver.get_tuple(config)
+        assert latest is not None
+        saver.put_writes(latest.config,
+                         [('pending_synthetic_channel', {'value': 'pending-synthetic-write'})],
+                         task_id='synthetic-task-id', task_path='review/update')
+
+    connection, schema = pg
+    counts = rehearse(source, connection, schema, include_lifecycle=True)
+    assert counts['checkpoints'] >= 2
+    assert counts['writes'] >= 1
 
 
 def test_optional_lifecycle_unknown_column_aborts_entire_copy(pg, source):

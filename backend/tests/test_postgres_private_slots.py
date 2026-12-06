@@ -33,6 +33,12 @@ def test_private_slot_is_bound_to_application_and_released_on_rejection(mode):  
         slot = created.json()['id']
         assert first.get(endpoint).status_code == 403
         assert [item['id'] for item in hr.get(endpoint).json()] == [slot]
+        hr_slots = hr.get('/api/slots', params={'target_application_id': apps[0]})
+        assert hr_slots.status_code == 200
+        assert [item['id'] for item in hr_slots.json()] == [slot]
+        assert hr_slots.json()[0]['target_application_id'] == apps[0]
+        assert hr.get('/api/slots', params={'target_application_id': 0}).status_code == 422
+        assert first.get('/api/slots', params={'target_application_id': apps[0]}).status_code == 403
         assert [item['id'] for item in first.get('/api/slots', params={'application_id':apps[0]}).json()] == [slot]
         assert second.get('/api/slots', params={'application_id':apps[1]}).json() == []
         assert second.post(f'/api/slots/{slot}/book', json={'application_id':apps[1]}).status_code == 404
@@ -65,9 +71,10 @@ def test_private_slot_can_be_booked_and_cancelled_but_not_withdrawn_while_booked
         slot = hr.post(f'/api/applications/{app}/private-slots', json=payload).json()['id']
         booking = candidate.post(f'/api/slots/{slot}/book', json={'application_id':app})
         assert booking.status_code == 201
+        assert hr.post(f'/api/slots/{slot}/withdraw', params={'expected_application_id': app + 1}).status_code == 409
         assert hr.post(f'/api/slots/{slot}/withdraw').status_code == 409
         assert candidate.post(f"/api/interviews/{booking.json()['id']}/candidate-cancel").status_code == 200
-        assert hr.post(f'/api/slots/{slot}/withdraw').status_code == 200
+        assert hr.post(f'/api/slots/{slot}/withdraw', params={'expected_application_id': app}).status_code == 200
         assert hr.get(f'/api/applications/{app}/private-slots').json() == []
         assert candidate.get('/api/slots', params={'application_id':app}).json() == []
 

@@ -1,5 +1,39 @@
 # TawzeefAI evaluation plan
 
+## Latest focused verification (6 December 2026)
+
+The primary knowledge endpoint now exposes the same optional collection,
+job/section, `experimental_hybrid`, and `generate_answer` request fields as the
+PostgreSQL demo. Text-document ingestion now accepts optional page and section
+metadata in both database modes and retains them in citation metadata. The
+OpenAPI comparison now finds 74 matching contracts among 75 shared routes;
+only the application-decision request body differs. PostgreSQL HR can now list source-bound evidence and reuse it in a criterion review; stale evidence is filtered and candidate access is denied. The regular bilingual
+search UI remains extractive unless the user explicitly selects Groq
+generation. The status endpoint reveals only whether local Groq configuration
+is present, not the key. The focused DOCX and collection suites passed 10
+tests, Ruff passed, and the structural API inventory matches the request
+contract. PostgreSQL candidate status conversations now show eligible
+candidate-owned slots before booking and the scheduled interview afterward.
+The latest completed full GitHub CI run
+[47599899762](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762)
+passed on `4966f33`: 1,598 passed, 13 skipped, Ruff, Docker hardening smoke,
+and CodeQL. Pytest reported two warnings: an OpenTelemetry logging deprecation
+and a Pydantic alias warning. This confirms automated behavior for that
+commit. It does not establish semantic parity, live provider quality, or
+production readiness.
+
+The collection-filter implementation was checked with the knowledge collection,
+knowledge endpoint, and conversation suites. Result: 41 passed, Ruff passed,
+and the synthetic capstone fixture evaluator reported 30/30 source matches at
+rank 1 and 4/4 negative abstentions. Cases exercised handbook, section,
+job-description, and job-ID filtering, candidate abstention for HR-only
+past-hire patterns, and continued visibility of saved answers. Full GitHub CI
+run [47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
+passed on `a40aab4`: 1,592 passed, 13 skipped, Ruff passed, Docker hardening
+smoke passed, and one OpenTelemetry deprecation warning remained. This checks
+metadata and role boundaries only; it does not measure answer correctness or
+independent retrieval relevance.
+
 This plan translates the capstone booklet into checks for a working recruitment assistant. The booklet's 8-of-10 ranking target, policy-answer correctness, no cross-role leakage, and reduction in screening time are **suggested success metrics**. A passing test suite is evidence about the cases exercised, not a guarantee of fairness or security.
 
 ## Data and reference answers
@@ -183,3 +217,15 @@ On 5 December 2026, GitHub Actions push run [47477837044](https://github.com/Abd
 | Scenario | Data and procedure | Observed | Status and limits |
 | --- | --- | --- | --- |
 | Candidate-to-interview workflow and HR knowledge lookup | Local Docker Compose PostgreSQL demo on `127.0.0.1:18001`, with the checked-in fictional handbook and candidate PDFs. HR imported the handbook, reviewed masks for two candidates, ran provisional screening and evidence-linked rubric assessments, compared ranges, advanced one application, and shared illustrative feedback. HR created a local interview slot; the advanced candidate booked it. A second candidate's direct résumé-mask request was checked separately. | Handbook lookup returned annual-leave excerpts with physical page 1 citations; extraction also surfaced metadata/boilerplate noise. Two synthetic applications were visible to HR; candidate 2 could see only its own application and received 403 for candidate 1's mask. Both provisional screens and rubric reviews persisted; HR advanced one candidate. The candidate saw the shared illustrative range and note, booked the local interview, and saw the booking after navigation. Dashboard showed two applications, two screening events, one advanced application and one submitted application. The counterfactual diagnostic blocked all four unreviewed pairs and reported equal outcomes for all four reviewed-mask pairs. | Manual browser rehearsal passed on synthetic data. No external provider was called, no email or Google Calendar event was created, and the seven-minute runbook was not timed. The counterfactual script simulates mask review and is not independent HR masking or fairness certification. Scores and notes are fictional illustrations, not hiring evidence. The experience does not establish general reliability or production readiness. |
+
+### 2026-12-06 expanded primary-app access-isolation diagnostic
+
+| Scenario | Procedure | Observed | Status and limits |
+| --- | --- | --- | --- |
+| Candidate, employee, and HR read boundaries | Run `uv run --locked pytest tests/test_evaluate_access_matrix.py -q` from `backend`. The diagnostic creates a fresh temporary SQLite database with two fictional candidates, an employee, HR, a résumé marker, a private conversation marker, and an HR-only policy marker. External providers are disabled. | All 31/31 checks passed with zero failures and zero execution errors. The expanded cases deny anonymous application access, cross-candidate structured résumé reads, candidate access to rubric assessment/evidence/source, candidate audit access, candidate job-comparison access, employee rubric-audit access, and employee screening-metric access. Existing positive controls confirm authorized HR access and candidate access to its own application and conversation. | Focused synthetic API checks only. The matrix covers the primary SQLite app and these named routes; it does not prove zero leaks across all routes, PostgreSQL, browser journeys, concurrency, or production configuration. |
+
+### 2026-12-06 full CI after access-isolation expansion
+
+| Scenario | Procedure | Observed | Status and limits |
+| --- | --- | --- | --- |
+| GitHub Actions on commit `6ba6c5d` | Dispatched Backend CI run [47577999196](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47577999196) on the current branch. The workflow runs Ruff, all backend extras against a disposable PostgreSQL/pgvector service, and Docker demo hardening smoke. | Ruff and Docker hardening passed. The full suite reported `1,591 passed, 13 skipped, 1 warning` in 513.72 seconds. New PostgreSQL access assertions ran within the isolated experimental API fixture; the SQLite 31-case matrix also ran in the suite. | The warning is an OpenTelemetry logging deprecation. The checks use synthetic records and fixed routes; they do not prove zero leakage across every endpoint, human hiring quality, fairness, or production readiness. |

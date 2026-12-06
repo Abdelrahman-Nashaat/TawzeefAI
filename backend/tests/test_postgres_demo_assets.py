@@ -11,12 +11,20 @@ def test_postgres_demo_assets_and_isolation(mode):  # noqa: F811
         assert page.status_code == 200
         assert 'Synthetic CV' in page.text
         assert '/postgres-demo.js' in page.text
+        assert '/postgres-demo-evidence-bundle.js' in page.text
+        assert '/postgres-demo-ocr-options.js' in page.text
         assert '/postgres-demo-favicon.svg' in page.text
         assert page.headers['cache-control'] == 'no-store'
         script = client.get('/postgres-demo.js')
         assert script.status_code == 200
         assert 'textContent' in script.text
         assert 'innerHTML' not in script.text
+        evidence_bundle = client.get('/postgres-demo-evidence-bundle.js')
+        assert evidence_bundle.status_code == 200
+        assert 'createReviewedPassage' in evidence_bundle.text
+        ocr_options = client.get('/postgres-demo-ocr-options.js')
+        assert ocr_options.status_code == 200
+        assert 'requestParameters' in ocr_options.text
         assert client.get('/postgres-demo.css').status_code == 200
         favicon = client.get('/postgres-demo-favicon.svg')
         assert favicon.status_code == 200

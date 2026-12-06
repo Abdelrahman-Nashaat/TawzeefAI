@@ -46,6 +46,7 @@ def test_role_checks_filters_and_no_free_text(example):
         login(client, role)
         assert client.get(endpoint).status_code == 403
     login(client, 'hr')
+    assert client.get(endpoint, params={'before': 2**63}).status_code == 422
     response = client.get(endpoint, params={'job_id': 'job-backend-python', 'action': 'screened'})
     assert response.status_code == 200
     body = response.json()

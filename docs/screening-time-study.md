@@ -26,6 +26,8 @@ uv run --locked python prepare_screening_time_study_apps.py `
 
 The output directory must not exist. Keep it private and outside source control; it contains the HR databases. To run each app, open a separate PowerShell terminal in `backend` and use the output directory path printed by the command:
 
+Each reviewer folder includes a printable 30-page PDF packet with one assigned case per page, a matching JSON packet, a blank observation CSV, an application-ID map, and the study guide. The preparation command also creates a reviewer-specific ZIP containing only those handoff files; it does not include either app database. The PDF preserves the assigned order and condition and does not show draft system labels. Share only the matching reviewer ZIP or folder. Never share the output root, which contains both reviewers' packets and databases.
+
 ```powershell
 $appDirectory = 'C:/temp/tawzeef-timing-apps'
 $env:TAWZEEF_DATABASE = Join-Path $appDirectory 'R1-assisted-app.sqlite3'
@@ -37,7 +39,7 @@ Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 18002 --no-proxy-headers
 ```
 
-For the second terminal, set the database to `R2-assisted-app.sqlite3` and port to `18003`. The local URLs are `http://127.0.0.1:18002/` and `http://127.0.0.1:18003/`. Sign in with the synthetic HR demo account `hr` / `hr-demo-only`. The apps listen only on loopback; they cannot be reached from other computers. Stop each with Ctrl+C. Share only the matching `share-with-R1` or `share-with-R2` folder. Do not share the output root, which contains both assignments and both databases.
+For the second terminal, set the database to `R2-assisted-app.sqlite3` and port to `18003`. The local URLs are `http://127.0.0.1:18002/` and `http://127.0.0.1:18003/`. Sign in with the synthetic HR demo account `hr` / `hr-demo-only`. The apps listen only on loopback; they cannot be reached from other computers. Stop each with Ctrl+C.
 
 ## Observe
 

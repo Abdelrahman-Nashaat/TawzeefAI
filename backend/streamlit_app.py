@@ -117,6 +117,22 @@ if user["role"] == "hr":
         st.altair_chart(chart, width="stretch")
         st.table(chart_data)
     st.caption("Distinct retained applications with recorded events; later reversals do not erase history. These are not conversion rates.")
+    st.subheader("Synthetic capstone evaluation")
+    st.caption("Runs the bundled fictional cases locally. Draft labels are unreviewed and do not establish answer accuracy, hiring quality, or fairness.")
+    if st.button("Run capstone evaluation", key="run_capstone_evaluation"):
+        evaluation = call("GET", "/api/evaluation/capstone", optional=True)
+        if evaluation is not None:
+            summary = evaluation["summary"]
+            left, middle, right = st.columns(3)
+            left.metric("Ranking pairs passed", f"{summary['ranking_correct']} / {summary['ranking_total']}")
+            middle.metric("Policy sources retrieved", f"{summary['retrieval_recall_at_3']} / {summary['retrieval_total']}")
+            right.metric("Unsupported cases handled", f"{summary['negative_passed']} / {summary['negative_total']}")
+            st.caption(
+                f"Needs review: {len(evaluation['missed_retrieval_cases'])} retrieval, "
+                f"{len(evaluation['failed_negative_cases'])} policy, "
+                f"{len(evaluation['failed_ranking_cases'])} ranking cases."
+            )
+            st.caption(evaluation["disclaimer"])
     render_hr_notifications(call)
     render_hr_bookings(call)
     render_hr_cancellations(call)

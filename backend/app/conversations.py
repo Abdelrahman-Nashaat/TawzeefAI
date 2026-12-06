@@ -126,7 +126,8 @@ def _authorized_sources(db, role: str) -> dict:
         fields = [row['title'], row['location']]
         for field in ('required_skills', 'preferred_skills', 'responsibilities'):
             fields.extend(json.loads(row[field]))
-        sources.append(Source(id=f"job-db-{row['id']}", title=row['title'], text='; '.join(fields)))
+        sources.append(Source(id=f"job-db-{row['id']}", title=row['title'], text='; '.join(fields),
+                              collection='job_description', job_id=row['id']))
     for row in authorized_documents_in_db(db, role):
         sources.extend(_document_passages(row))
     # Ambiguous IDs must never authorize a stale stored response.
@@ -211,6 +212,11 @@ def _visible_status_message(db, row, user: User) -> dict:
 
 def _digest(source: Source) -> str:
     data = asdict(source)
+    # Collection metadata was added after conversation digests existed. It is
+    # reauthorized against the current source set on every read; keep it out of
+    # the content digest so older messages remain verifiable after upgrade.
+    data.pop('collection', None)
+    data.pop('job_id', None)
     if data['page'] is None:
         # Preserve digests for historical messages written before page metadata.
         del data['page']

@@ -28,6 +28,9 @@ def test_publication_owner_freshness_and_retraction(mode):  # noqa: F811
         assert candidate.post(endpoint, json=body).status_code == 403
         assert hr.post(endpoint, json={**body, 'explanation': '  '}).status_code == 422
         assert hr.post(endpoint, json=body).status_code == 200
+        audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()['events']
+        assert audit[0]['action'] == 'assessment_published'
+        assert audit[0]['reference_id'] == body['audit_event_id']
         visible = candidate.get(endpoint).json()
         assert visible['status'] == 'current'
         assert (visible['lower'], visible['upper']) == (30, 90)
@@ -49,6 +52,8 @@ def test_publication_owner_freshness_and_retraction(mode):  # noqa: F811
         with db_for(mode) as db:
             db.execute("UPDATE applications SET resume_text=repeat('x',12001) WHERE id=%s", (app_id,))
         assert hr.delete(endpoint).json()['status'] == 'retracted'
+        audit = hr.get('/api/audit/rubric', params={'application_id': app_id}).json()['events']
+        assert audit[0]['action'] == 'assessment_withdrawn'
         assert hr.delete(endpoint).json()['status'] == 'unavailable'
     with TestClient(create_app(seed_demo=True)) as restarted:
         login(restarted, 'candidate')

@@ -3,6 +3,7 @@
 import io
 import os
 import uuid
+from dataclasses import dataclass, field
 
 import pytest
 from docx import Document
@@ -13,6 +14,27 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from app.main import create_app
+
+
+@dataclass(frozen=True)
+class PostgresTestDatabase:
+    dsn: str = field(repr=False)
+    schema: str
+
+    def __iter__(self):
+        return iter((self.dsn, self.schema))
+
+    def __repr__(self):
+        return f'PostgresTestDatabase(schema={self.schema!r})'
+
+
+def test_postgres_test_database_repr_redacts_connection_credentials():
+    database = PostgresTestDatabase(
+        'postgresql://test-user:sentinel-password@localhost/test-db', 'isolated_schema')
+    rendered = repr(database)
+    assert 'sentinel-password' not in rendered
+    assert 'test-user' not in rendered
+    assert 'isolated_schema' in rendered
 
 
 @pytest.fixture
@@ -28,7 +50,7 @@ def mode(monkeypatch):
     import app.db
     monkeypatch.setattr(app.db.sqlite3, 'connect', lambda *args, **kwargs: pytest.fail('SQLite was opened'))
     try:
-        yield dsn, schema
+        yield PostgresTestDatabase(dsn, schema)
     finally:
         with psycopg.connect(dsn, autocommit=True) as db:
             db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
@@ -67,9 +89,24 @@ def test_candidate_submission_and_hr_read_are_postgresql_only(mode):
         assert response.status_code == 201, response.text
         item = response.json()
         assert item['status'] == 'submitted' and 'resume_text' not in item
+        application_id = item['id']
+        own_detail = candidate.get(f'/api/applications/{application_id}')
+        assert own_detail.status_code == 200 and 'resume_text' not in own_detail.json()
+        for endpoint in (
+            f'/api/applications/{application_id}/resume/mask',
+            f'/api/applications/{application_id}/rubric-source',
+            f'/api/applications/{application_id}/rubric-assessment',
+            f'/api/applications/{application_id}/rubric-history',
+            f'/api/applications/{application_id}/audit',
+            '/api/audit/timeline',
+            '/api/dashboard',
+        ):
+            denied = candidate.get(endpoint)
+            assert denied.status_code == 403, f'{endpoint}: {denied.status_code} {denied.text}'
         assert len(candidate.get('/api/applications').json()) == 1
         login(other, 'candidate2')
         assert other.get('/api/applications').json() == []
+        assert other.get(f'/api/applications/{application_id}').status_code == 403
         assert other.post('/api/applications/1/decision', json={'decision':'hire'}).status_code == 403
         login(hr, 'hr')
         assert hr.post('/api/applications', params={'job_id':jobs[0]['id'], 'filename':'r.docx'}, content=resume_bytes()).status_code == 403
@@ -164,9 +201,59 @@ def test_existing_unowned_schema_is_never_claimed(mode):
         pass
 
 
-def test_experimental_mode_requires_demo_and_refuses_sqlite_path(mode):
-    with pytest.raises(RuntimeError, match='synthetic demo'):
-        create_app(seed_demo=False)
+def test_no_demo_postgres_schema_bootstraps_an_administrator(mode):
+    from app.postgres_admin_users import bootstrap_admin
+
+    dsn, schema = mode
+    app = create_app(seed_demo=False)
+    with TestClient(app) as client:
+        for username in ('candidate', 'candidate2', 'employee', 'hr'):
+            assert client.post('/api/auth/login', json={
+                'username': username, 'password': username + '-demo-only',
+            }).status_code == 401
+        with db_for(mode) as db:
+            assert db.execute('SELECT count(*) AS n FROM users').fetchone()['n'] == 0
+            assert db.execute('SELECT count(*) AS n FROM jobs').fetchone()['n'] == 0
+            assert db.execute('SELECT demo_mode FROM metadata').fetchone()['demo_mode'] is False
+
+        bootstrap_admin(dsn, schema, 'local-admin', 'Local Administrator', 'a-private-bootstrap-password')
+        login_response = client.post('/api/auth/login', json={
+            'username': 'local-admin', 'password': 'a-private-bootstrap-password',
+        })
+        assert login_response.status_code == 200, login_response.text
+        assert client.get('/api/admin/access').json() == {'is_admin': True}
+        created = client.post('/api/admin/users', json={
+            'username': 'hr-reviewer', 'display_name': 'HR Reviewer',
+            'password': 'a-private-hr-password', 'role': 'hr', 'is_admin': False,
+        })
+        assert created.status_code == 201, created.text
+        assert created.json()['role'] == 'hr'
+
+    with pytest.raises(RuntimeError, match='demo mode'), TestClient(create_app(seed_demo=True)):
+        pass
+
+
+def test_demo_postgres_schema_refuses_no_demo_mode(mode):
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with pytest.raises(RuntimeError, match='demo mode'), TestClient(create_app(seed_demo=False)):
+        pass
+
+
+def test_version_one_demo_schema_migrates_mode_marker(mode):
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with db_for(mode) as db:
+        db.execute('ALTER TABLE metadata DROP COLUMN demo_mode')
+        db.execute('UPDATE metadata SET version=1')
+    with TestClient(create_app(seed_demo=True)):
+        pass
+    with db_for(mode) as db:
+        marker = db.execute('SELECT version,demo_mode FROM metadata').fetchone()
+        assert marker == {'version': 2, 'demo_mode': True}
+
+
+def test_experimental_mode_refuses_sqlite_path(mode):
     with pytest.raises(RuntimeError, match='cannot use a SQLite path'):
         create_app(database_path='existing.sqlite3', seed_demo=True)
 

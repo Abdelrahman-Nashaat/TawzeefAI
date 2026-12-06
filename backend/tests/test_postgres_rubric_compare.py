@@ -5,6 +5,14 @@ from test_postgres_experimental_api import db_for, login, mode, resume_bytes  # 
 from app.main import create_app
 
 
+def review_mask(hr, app_id):
+    url = f'/api/applications/{app_id}/resume/mask'
+    source = hr.get(url).json()
+    response = hr.put(url, json={'source_sha256': source['source_sha256'],
+        'expected_source_revision': source['source_revision'], 'expected_revision': source['revision'], 'spans': []})
+    assert response.status_code == 200, response.text
+
+
 def test_comparison_ranges_access_and_staleness(mode):  # noqa: F811
     app = create_app(seed_demo=True)
     with TestClient(app) as first, TestClient(app) as second, TestClient(app) as hr:
@@ -17,6 +25,7 @@ def test_comparison_ranges_access_and_staleness(mode):  # noqa: F811
             response = client.post('/api/applications', params={'job_id': jobs[0]['id'], 'filename': 'resume.docx'}, content=resume_bytes())
             assert response.status_code == 201, response.text
             ids.append(response.json()['id'])
+            review_mask(hr, response.json()['id'])
         endpoint = '/api/hr/rubric-comparison'
         payload = {'application_ids': ids}
         assert first.post(endpoint, json=payload).status_code == 403
@@ -51,6 +60,8 @@ def test_overlapping_ranges_and_tampered_review(mode):  # noqa: F811
         login(hr, 'hr')
         jobs = a.get('/api/jobs').json()
         ids = [client.post('/api/applications', params={'job_id': jobs[0]['id'], 'filename': 'r.docx'}, content=resume_bytes()).json()['id'] for client in (a, b)]
+        for app_id in ids:
+            review_mask(hr, app_id)
         categories = ['mandatory_skills', 'preferred_skills', 'experience', 'projects', 'education']
         for app_id in ids:
             source = hr.get(f'/api/applications/{app_id}/rubric-source').json()

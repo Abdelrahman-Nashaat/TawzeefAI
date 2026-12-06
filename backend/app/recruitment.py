@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from app.auth import (
     COOKIE_NAME,
@@ -585,7 +585,7 @@ def screen(application_id: int, request: Request, user: HR):
 @router.get('/applications/{application_id}/screening-history')
 def screening_history(application_id: int, request: Request, user: HR,
                       limit: int = Query(default=20, ge=1, le=100),
-                      before: int | None = Query(default=None, ge=1)):
+                      before: int | None = Query(default=None, ge=1, le=9223372036854775807)):
     """Return historical results only to HR; snapshots may contain résumé excerpts."""
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN IMMEDIATE')
@@ -801,6 +801,7 @@ class Decision(BaseModel):
     decision: Literal["advance", "reject", "hire"]
     note: str = Field(default="", max_length=1000)
     review_reference: str | None = Field(default=None, min_length=32, max_length=32, pattern=r'^[0-9a-f]{32}$')
+    rubric_event_id: StrictInt | None = Field(default=None, gt=0)
 
 
 def validate_hire_eligibility(db, application_id: int):
@@ -873,6 +874,24 @@ def decide(application_id: int, payload: Decision, request: Request, user: HR):
         db.execute("BEGIN IMMEDIATE")
         _require_current_role(db, request, user, 'hr')
         application = get_application(db, application_id)
+        rubric_event_id = None
+        if payload.rubric_event_id is not None:
+            if payload.decision != 'advance':
+                raise HTTPException(status_code=422, detail='A rubric review can only support advancement')
+            event = db.execute('''SELECT e.id,e.reference_id FROM rubric_audit_events e
+                JOIN rubric_assessments r ON r.id=e.reference_id
+                    AND r.application_id=e.application_id AND r.actor_id=e.actor_id
+                WHERE e.id=? AND e.application_id=? AND e.action='assessment_created' ''',
+                (payload.rubric_event_id, application_id)).fetchone()
+            if event is None:
+                raise HTTPException(status_code=409, detail='Current reviewed rubric assessment required')
+            from app.matching_specialist import matching_snapshot
+
+            _, current_review = matching_snapshot(db, application_id)
+            if (current_review.get('status') != 'current'
+                    or current_review.get('assessment_id') != event['reference_id']):
+                raise HTTPException(status_code=409, detail='Current reviewed rubric assessment required')
+            rubric_event_id = event['id']
         if payload.review_reference is not None:
             reference = db.execute('SELECT * FROM hr_review_references WHERE reference=?',
                                    (payload.review_reference,)).fetchone()
@@ -905,7 +924,10 @@ def decide(application_id: int, payload: Decision, request: Request, user: HR):
             return application_view(get_application(db, application_id), user)
         state = {"advance": "advanced", "reject": "rejected", "hire": "hired"}[payload.decision]
         db.execute("UPDATE applications SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", (state, application_id))
-        details = json.dumps({"decision": payload.decision, "note": payload.note}, ensure_ascii=False)
+        details_data = {"decision": payload.decision, "note": payload.note}
+        if rubric_event_id is not None:
+            details_data['rubric_event_id'] = rubric_event_id
+        details = json.dumps(details_data, ensure_ascii=False)
         db.execute("INSERT INTO audit_events (application_id, actor_id, action, details) VALUES (?, ?, ?, ?)", (application_id, user.id, "decision", details))
         _require_current_role(db, request, user, 'hr')
         return application_view(get_application(db, application_id), user)

@@ -7,14 +7,14 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.admin_users import initialize_admin_users
 from app.admin_users import router as admin_users_router
@@ -53,6 +53,7 @@ from app.knowledge import answer_question
 from app.knowledge_documents import initialize_knowledge_documents
 from app.knowledge_documents import router as knowledge_documents_router
 from app.model_evidence_proposal import router as model_evidence_proposal_router
+from app.observability import configure_observability
 from app.provisional_queue import initialize_provisional_queue
 from app.provisional_queue import router as provisional_queue_router
 from app.recruitment import initialize_hr_reviews, seed_jobs
@@ -84,6 +85,26 @@ class Login(BaseModel):
 
 class KnowledgeQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    collection: Literal['handbook', 'job_description', 'past_hire_patterns'] | None = None
+    job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+    section: str | None = Field(default=None, max_length=200)
+    experimental_hybrid: bool = False
+    generate_answer: bool = False
+
+    @field_validator('section', mode='before')
+    @classmethod
+    def validate_section(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
+            raise ValueError('Section must be a nonempty single-line value')
+        return value.strip()
+
+    @model_validator(mode='after')
+    def validate_job_filter(self):
+        if self.job_id is not None and self.collection not in (None, 'job_description'):
+            raise ValueError('Job filters require the job-description collection')
+        return self
 
 
 DEMO_ACCOUNTS = (
@@ -103,6 +124,7 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
         from app.postgres_experimental import create_postgres_app
         return create_postgres_app(seed_demo=seed_demo)
     path = Path(database_path or os.environ.get("TAWZEEF_DATABASE", "tawzeefai.sqlite3"))
+    telemetry = None
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -146,10 +168,15 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
         try:
             yield
         finally:
-            if worker:
-                worker.stop()
+            try:
+                if worker:
+                    worker.stop()
+            finally:
+                if telemetry:
+                    telemetry.shutdown()
 
     application = FastAPI(title="TawzeefAI Local API", lifespan=lifespan)
+    telemetry = configure_observability(application)
     application.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"],
@@ -253,6 +280,21 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
 
     @application.post("/api/knowledge/answer")
     def knowledge_answer(payload: KnowledgeQuestion, request: Request, user: Annotated[User, Depends(get_current_user)]):
+        generate_answer = (payload.generate_answer if 'generate_answer' in payload.model_fields_set
+                           else os.environ.get("TAWZEEF_ENABLE_GROQ") == "1")
+        experimental_hybrid = (
+            payload.experimental_hybrid if 'experimental_hybrid' in payload.model_fields_set
+            else os.environ.get('TAWZEEF_USE_HYBRID_ANSWERS') == '1'
+        )
+        if generate_answer and 'generate_answer' in payload.model_fields_set and (
+                os.environ.get('TAWZEEF_ENABLE_GROQ') != '1' or
+                not os.environ.get('GROQ_API_KEY', '').strip()):
+            raise HTTPException(status_code=503, detail='External answer generation is not configured')
+        if experimental_hybrid and 'experimental_hybrid' in payload.model_fields_set and (
+                os.environ.get('TAWZEEF_ENABLE_HYBRID') != '1' or
+                not os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR', '').strip()):
+            raise HTTPException(status_code=503, detail='Experimental hybrid search is not configured')
+
         def authorize_sources(sources):
             with connect(path) as db:
                 db.execute('BEGIN')
@@ -271,8 +313,12 @@ def create_app(database_path: str | Path | None = None, seed_demo: bool = False)
 
         answer = answer_question(
             payload.question, user.role, database_path=path,
-            enable_groq=os.environ.get("TAWZEEF_ENABLE_GROQ") == "1",
+            enable_groq=generate_answer,
             authorize_sources=authorize_sources,
+            collection=payload.collection,
+            job_id=payload.job_id,
+            section=payload.section,
+            experimental_hybrid=experimental_hybrid,
         )
         authorize_sources(answer.sources)
         return asdict(answer)

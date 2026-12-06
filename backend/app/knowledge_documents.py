@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from app.admin_users import authorize_content_manager, require_content_manager
 from app.auth import User, require_roles
@@ -186,6 +186,8 @@ class TextDocument(BaseModel):
     collection: Collection = 'legacy_unclassified'
     job_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    page: StrictInt | None = Field(default=None, ge=1, le=100000)
+    section: str | None = Field(default=None, max_length=200)
 
     @field_validator("title")
     @classmethod
@@ -198,6 +200,16 @@ class TextDocument(BaseModel):
         if not value.strip() or "\x00" in value:
             raise ValueError("Document text cannot be blank or contain null characters")
         return value.strip()
+
+    @field_validator("section")
+    @classmethod
+    def validate_section(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("Section must be a nonempty single-line value")
+        return value
 
 
 def store_document(path: str | Path, user: User, title: str, audience: str, text: str, filename: str | None,
@@ -236,8 +248,9 @@ def store_document(path: str | Path, user: User, title: str, audience: str, text
         return result
 
 
-def authorized_documents_in_db(db, role: str) -> list[dict]:
-    """Apply role and collection restrictions in the caller's transaction."""
+def authorized_documents_in_db(db, role: str, *, collection: str | None = None,
+                               job_id: str | None = None) -> list[dict]:
+    """Apply role and metadata restrictions in the caller's transaction."""
     allowed = {"candidate": ("public",), "employee": ("public", "staff"), "hr": ("public", "staff", "hr")}.get(role, ())
     if not allowed:
         return []
@@ -246,16 +259,18 @@ def authorized_documents_in_db(db, role: str) -> list[dict]:
         f"""SELECT id,title,audience,text,pages_json,collection,job_id,sections_json,ocr_pages_json FROM knowledge_documents
             WHERE active = 1 AND audience IN ({placeholders}) AND
             (collection IN ('legacy_unclassified','handbook','job_description') OR
-             (collection = 'past_hire_patterns' AND ? = 'hr')) ORDER BY id""",
-        (*allowed, role),
+             (collection = 'past_hire_patterns' AND ? = 'hr')) AND
+            (? IS NULL OR collection = ?) AND (? IS NULL OR job_id = ?) ORDER BY id""",
+        (*allowed, role, collection, collection, job_id, job_id),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
-def fetch_authorized_documents(path: str | Path, role: str) -> list[dict]:
-    """Return documents permitted for role; unknown roles get no documents."""
+def fetch_authorized_documents(path: str | Path, role: str, *, collection: str | None = None,
+                               job_id: str | None = None) -> list[dict]:
+    """Return role-authorized documents matching the optional metadata filters."""
     with connect(path) as db:
-        return authorized_documents_in_db(db, role)
+        return authorized_documents_in_db(db, role, collection=collection, job_id=job_id)
 
 
 @router.get("/documents")
@@ -378,8 +393,11 @@ def set_settings(payload: KnowledgeSettings, request: Request, user: HR):
 def add_text_document(payload: TextDocument, request: Request, user: ContentManager):
     if user.role != 'hr' and payload.collection not in ('handbook', 'job_description'):
         raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
+    sections = ([{'section': payload.section, 'text': payload.text, 'page': payload.page, 'heading': False}]
+                if payload.section is not None or payload.page is not None else None)
     return store_document(request.app.state.database_path, user, payload.title, payload.audience, payload.text, None,
                           collection=payload.collection, job_id=payload.job_id,
+                          sections=sections,
                           authorize=lambda db: authorize_content_manager(db, request, user))
 
 

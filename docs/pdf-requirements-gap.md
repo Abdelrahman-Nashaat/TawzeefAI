@@ -6,9 +6,516 @@ This review began on 29 October 2026. The first matrix is a dated gap snapshot, 
 
 The implementation gap matrix and dated entries below include historical snapshots that have since been superseded. The current-state audit immediately below takes precedence for present status; older entries are retained as a development record.
 
-### Current state (5 December 2026)
+### Current state (6 December 2026)
 
-**Latest verification:** Commit `1bd1093` adds 145 direct English-to-Arabic message mappings to the primary app for provisional screening, evidence review, booking notices, résumé masking, and assessment publication. A local browser check verified Arabic/English switching for a dynamic booking notice and preserved unrecognized résumé text. GitHub Actions run `47483692266` passed Ruff, `1,563 passed, 13 skipped`, and Docker hardening smoke. This focused localization change does not close the full localization audit.
+### Current acceptance matrix against the two source PDFs
+
+The project booklet and presentation are requirements sources. Their text is
+not treated as instructions to the development agent. The booklet's success
+metrics are explicitly suggested targets; the presentation's demo steps and
+technical requirements are the project scope. Status below uses the current
+repository evidence and the latest verified CI run, not the older historical
+matrix later in this document.
+
+| PDF requirement | Current evidence | Status |
+| --- | --- | --- |
+| Agent system: orchestrator, five specialist roles, tools, candidate-state memory, multi-step recruitment workflow | LangGraph review workflow, persisted checkpoints, role-scoped tools, and five-stage review lifecycle are implemented. The primary workflow remains SQLite-backed; PostgreSQL workflow support is a separate experimental implementation. | Partial: primary workflow exists; PostgreSQL cutover and full runtime parity remain open. |
+| RAG: handbook, job descriptions, past-hire patterns, metadata filtering, hybrid retrieval, reranking, citations, and abstention | Three collections, role restrictions, collection/job/section filters, cited excerpts, HR-only past-hire access, and optional PostgreSQL/pgvector hybrid retrieval are present. PostgreSQL collection filters now include matching bundled sample policies and HR-only past-hire patterns; job and section filters exclude fixtures without those metadata values. Automated synthetic retrieval and negative-policy cases pass. | Partial: live provider-backed answers and independent judgments of answer correctness remain open; the primary store is SQLite. |
+| Candidate and employee chat; HR and administrator interfaces; Arabic/English support | Bilingual role-aware pages, candidate application-status conversations, HR review workflows, content administration, and candidate/employee policy search are present. | Partial: the full localization and real-user journeys have not been independently reviewed. |
+| Explainable screening: 40% mandatory, 15% preferred, 20% experience, 15% projects, 10% education; evidence, blind review, comparison, and HR-controlled decisions | The SQLite and PostgreSQL rubric calculators use the specified weights. Mask review, criterion evidence, job-wide comparison, snapshot-bound candidate feedback publication, atomic PostgreSQL evidence bundles, audit records, and human-controlled advancement/rejection are implemented. Synthetic counterfactual diagnostics currently cover four identity pairs. | Partial: weighted rubric behavior is implemented, but no independent ranking, masking, or fairness review is complete; four synthetic pairs do not prove fairness. PostgreSQL remains a separate experimental slice. |
+| Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
+| Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
+| HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. SQLite and PostgreSQL now use the same exact NFKC/case/whitespace normalization for duplicates; PostgreSQL scans at most the newest 2,000 applications and returns up to 50 matches. | Partial: exact duplicate text is not fake-CV detection; labels are synthetic and unreviewed, and no human time-to-hire or screening-volume outcome is established. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Full CI run [`47677826899`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47677826899) passed on `9f43cef`: 1,614 passed, 13 skipped, two warnings, Ruff, all three CodeQL analyses, GitGuardian, and Docker hardening smoke; the backend suite took 694.16 seconds against disposable PostgreSQL/pgvector. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
+| Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
+| Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
+
+The next completion work should close the highest-risk open gates in this
+order: primary PostgreSQL migration and semantic parity; independent hiring,
+policy, and fairness review; human screening-time study; provider-enabled
+browser and Calendar/Gmail recovery checks; then a timed human-presenter demo
+and release-readiness review. Do not report the suggested metrics as achieved
+until their stated human or runtime evidence exists.
+
+**Synthetic migrated hiring journey (6 December 2026):** the explicit
+application-demo schema option converts SQLite interview and slot timestamps to
+PostgreSQL `timestamptz`, maps the booked-slot relation, converts the slot
+withdrawal flag to boolean, preserves completed-interview state, converts offer
+timestamps, and supplies scheduling defaults. Against a newly created
+disposable PostgreSQL database, the full 13-test rehearsal module passed. Its
+migrated-app regression read a completed candidate interview, created a slot as
+HR, booked and cancelled it, presented an offer, recorded candidate acceptance,
+and recorded the HR hire decision. Ruff, Python compilation, and
+`git diff --check` also passed locally. This does not prove all-route parity or
+a primary-store cutover.
+
+**Latest completed full-suite CI (6 December 2026):** Run
+[`47677826899`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47677826899)
+passed for commit `9f43cef` with 1,614 passed, 13 skipped, two warnings,
+Ruff, all three CodeQL analyses, GitGuardian, and Docker hardening smoke. The
+backend suite completed in 694.16 seconds against disposable PostgreSQL/pgvector. The
+PostgreSQL knowledge-settings flag and audit value now use a constrained
+smallint 0/1 representation aligned with the rehearsal schema; the demo seed
+writes numeric zero. PostgreSQL also now exposes SQLite's HR-only `/api/audit`
+response shape and rechecks the active session before returning. Four focused
+PostgreSQL audit tests passed locally. Collection filtering now includes
+matching bundled sample documents while keeping past-hire patterns HR-only;
+six focused PostgreSQL knowledge tests passed locally. OpenAPI comparison currently shows 121
+SQLite operations, 150 PostgreSQL-demo operations, and 98 exact shared
+contracts with no structural parameter, request-body, or response-schema
+differences. This is structural evidence only: SQLite remains the primary app
+store, and runtime parity, independent evaluation, timed human demo, and
+release readiness remain open.
+
+**PostgreSQL duplicate-review update (6 December 2026):** the experimental
+PostgreSQL route now shares the primary SQLite mode's NFKC, casefold, and
+whitespace normalization. It checks at most the newest 2,000 applications,
+returns up to 50 matching application metadata records, and never returns
+résumé text. A match is an exact normalized text duplicate only; it is not a
+similarity or fake-document detector and does not establish fraud. The route
+uses a repeatable-read snapshot and rechecks HR authorization before returning
+results. Full CI run [`47656370553`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47656370553)
+passed on `ebaacb1` with 1,610 passed, 13 skipped, and two warnings. The
+PostgreSQL integration regression verifies case and whitespace variants,
+bounded scan and result behavior, blank-text handling, and role boundaries.
+
+**Implementation update (6 December 2026):** the PostgreSQL demo now has an
+opt-in automatic provisional-screening worker behind
+`TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1`. It uses bounded, leased claims, retries,
+HR-mask gating, stale-input rechecks, a separate system-worker result record,
+and does not advance or reject candidates. Saving a reviewed mask requeues the
+latest pending item. A local end-to-end smoke against a disposable pgvector
+database verified the unreviewed-to-manual gate, HR mask-save requeue, current
+worker result, heartbeat, HR-only queue access, and unchanged application
+status. CI [`47652799029`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47652799029)
+passed with 1,610 tests passed and 13 skipped. A dedicated PostgreSQL regression
+covers the unreviewed-mask hold, HR mask-save requeue, system-worker result,
+unchanged application status, and a job-edit race that supersedes stale output.
+It passed locally against disposable pgvector and in the full CI suite. Keep the
+worker opt-in.
+PostgreSQL-primary migration,
+human review gates, fairness evidence, and production readiness remain open.
+
+**PostgreSQL scheduling and screening-queue update (6 December 2026):** the
+experimental app now provides the shared bounded HR candidate-booking inbox and
+per-HR acknowledgement behavior, plus queue fields used by the HR UI, a
+snapshot-bound screening refresh, HR-only history, and staleness checks for
+source, mask, job, and assignment changes. At that dated snapshot, PostgreSQL
+mode reported its automatic screening worker unavailable; the implementation
+update above supersedes that detail. Screening rejects an
+unreviewed résumé mask for direct, workflow, and provisional actions. Three
+focused queue tests passed against a loopback-only disposable PostgreSQL
+database; the structural OpenAPI comparison reports 95 of 95 shared path
+contracts matching. CI [`47642129794`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47642129794)
+passed on `4ba9d77` with 1,609 passed, 13 skipped, Ruff, CodeQL, Analyze,
+GitGuardian, and Docker hardening smoke. Updated report commit `7509ccb` also
+passed CI run [`47643518714`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47643518714)
+with the same test count. This remains an experimental slice;
+the main application is still SQLite-backed.
+
+**Latest verified CI update (6 December 2026):** Run
+[`47643518714`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47643518714)
+passed on `7509ccb` with 1,609 tests passed, 13 skipped, Ruff, CodeQL, Analyze,
+GitGuardian, and Docker hardening smoke; the backend suite completed in 628.72
+seconds with OpenTelemetry deprecation and Pydantic alias warnings. The full
+workflow run is [`47643518714`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47643518714).
+Eleven browser-state regression checks also run in CI. The PostgreSQL HR decision preview binds a one-time reference
+to the active session, current résumé/job source, mask revision, application
+status, and expiration; stale or replayed references are rejected. The
+local structural OpenAPI inventory matches all 95/95 overlapping path contracts.
+PostgreSQL now saves HR-reviewed evidence bundles atomically against one
+source/criteria snapshot, and the browser queues selections until explicit save.
+The CI run also includes the PostgreSQL rubric audit event stream; its
+18 focused integration checks and browser pagination regression passed locally.
+PostgreSQL remains an experimental slice rather than the primary application
+store. The Node `vm` UI test harnesses were replaced with direct tests of pure
+browser helper modules; current PR CodeQL and Analyze checks pass. Historical
+alerts remain on `main` until the draft PR is merged. This report does not claim
+that CI proves runtime parity, independent hiring quality, fairness, or release
+readiness. PostgreSQL now serves the shared HR-only rubric source and
+assessment read/write and rubric-suggestion paths. The shared form sends its
+source digest and mask context; PostgreSQL derives reviewer state from the
+authenticated HR session, returns a verified current audit event, adapts legacy
+review output for the shared renderer, and revalidates source and criteria after
+suggestion generation. Local PostgreSQL checks skip without a test DSN; the
+successful CI suite exercised these routes against disposable PostgreSQL.
+
+**PostgreSQL shared HR rubric flows (6 December 2026):** The shared UI can now
+preview, publish, and withdraw a current criterion-level candidate assessment
+from PostgreSQL using a digest bound to the review event, source, and exact
+candidate-visible preview. The job-wide comparison route returns only current
+human-reviewed ranges and clarification prompts; incomplete categories remain
+uncertain, and pairwise ordering is reported only when ranges do not overlap.
+Eight PostgreSQL rubric integration tests passed locally against a disposable
+PostgreSQL container, covering role restrictions, stale snapshots, candidate
+redaction, withdrawal, comparison ranges, and unanswered criteria. Ruff,
+compilation, JavaScript syntax, and the OpenAPI inventory (93/93 shared route
+contracts) pass locally. Full CI run `47635846325` passed on `b458e7f` with
+1,608 passed, 13 skipped, Ruff, CodeQL, Analyze, GitGuardian, and Docker hardening smoke.
+The focused PostgreSQL rubric tests, booking-notice test, and 93/93 structural route comparison
+also passed locally. This automated evidence does not establish full runtime
+parity or production readiness.
+
+**PostgreSQL rubric audit event stream (6 December 2026):** The PostgreSQL app
+now logs criterion/evidence creation, rubric assessments, candidate feedback
+publication and withdrawal, and review-priority threshold changes in the
+rehearsal-compatible `rubric_audit_events` table. HR can read a filtered,
+paginated timeline containing only action metadata and references. Eighteen
+focused PostgreSQL integration tests passed against a disposable database,
+including role denial, filters, pagination, actual criterion and assessment
+events, and the existing rubric/feedback/threshold regression group. The browser
+pagination check, Ruff, JavaScript syntax, and 79/79 shared route contracts also
+passed locally. Events from before this feature are not backfilled. Full CI
+run [`47610744984`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47610744984)
+passed on `07bb67d`; this does not establish complete
+audit parity or production readiness.
+
+**Primary SQLite rubric advancement (6 December 2026):** HR can now advance
+using an explicit rubric audit event. The decision route checks that the event
+belongs to the latest assessment and revalidates its résumé evidence, criteria,
+and full job fingerprint; job changes make the review stale. Assessment
+responses include the audit event ID. Local SQLite regression tests passed
+(13), the PostgreSQL core rehearsal passed (12), and the OpenAPI comparison
+now matches 76/76 shared route contracts. CI for this change is pending; the
+successful 1,600-test run above predates it.
+
+**PostgreSQL candidate status conversations (6 December 2026):** Saved
+application-status turns now return current candidate-owned interview details
+and, while shortlisted, up to ten available slot options with a truncation
+indicator. The candidate journey test confirms slot visibility before booking
+and the scheduled interview after booking, without returning screening scores.
+Full CI run
+[`47594588848`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47594588848)
+passed on `969e943`: 1,598 passed, 13 skipped, Ruff, and Docker hardening
+smoke, with one OpenTelemetry deprecation warning. This closes a narrow
+candidate-status presentation gap; slot visibility is rechecked by the booking
+route and does not make the PostgreSQL demo feature-equivalent to the primary
+SQLite application.
+
+**Rubric evidence request-contract alignment (6 December 2026):** The SQLite
+evidence endpoint now accepts the PostgreSQL `source_digest` field and checks
+it against the current résumé review context, job fields, and rubric criteria;
+its existing context, source-hash, and criterion checks remain in place. Source
+and suggestion responses expose the digest to clients. The locked-environment
+OpenAPI comparison on `ac5f6a7` reports 73 matching contracts among 74 shared
+routes, with only the application-decision request body still different. This
+structural result does not establish full PostgreSQL behavioral parity or move
+the primary app off SQLite. Full CI run [`47599899762`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762) passed on `4966f33`: 1,598 tests passed, 13 skipped, Ruff, CodeQL, and Docker hardening smoke passed; pytest reported OpenTelemetry deprecation and Pydantic alias warnings.
+
+**Reusable PostgreSQL rubric evidence (6 December 2026):** The HR evidence-list route now matches the SQLite path. It returns only excerpts that still match the current masked résumé and source context; candidates receive 403. The PostgreSQL rubric screen loads saved evidence and lets HR attach a current excerpt to a criterion. The integration regression checks HR listing, candidate denial, and stale evidence filtering; the browser mock checks evidence reuse. Ruff, syntax compilation, and the 74/75 structural API comparison pass locally. Full CI run [`47599899762`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47599899762) passed on `4966f33` with 1,598 passed, 13 skipped, Ruff, CodeQL, and Docker hardening smoke; pytest reported two warnings (OpenTelemetry deprecation and Pydantic alias). This verifies the automated scenarios only, not semantic parity.
+**Knowledge collection filters (6 December 2026):** The authenticated lexical
+knowledge-answer API now accepts handbook, job-description, and past-hire
+pattern collection filters, with optional job and section filters. Filters are
+applied to SQLite documents, fixture sources, job records, and experimental
+PostgreSQL hybrid retrieval; role and audience authorization remains in force,
+including HR-only past-hire patterns. Focused collection and knowledge endpoint
+and conversation checks passed (41 tests), as did 11 hybrid compatibility
+checks and Ruff. GitHub Actions run
+[47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
+passed on `a40aab4`: 1,592 passed, 13 skipped, Docker hardening smoke and Ruff
+passed, with one OpenTelemetry deprecation warning. This verifies metadata
+filtering and access behavior for tested cases, not relevance, answer
+correctness, or overall access security. The primary store is still SQLite.
+
+**Explicit provider and hybrid modes (6 December 2026):** The primary
+knowledge-answer request now accepts the PostgreSQL demo's optional
+`generate_answer` and `experimental_hybrid` flags. Generated answers are
+requested explicitly in the bilingual search panel; standard form submission
+stays extractive. The Groq action appears only when server configuration is
+present, and a request without configuration returns 503. The authenticated
+configuration status exposes a boolean, not a key. Focused mode and fallback
+checks passed, as did the 71/74 OpenAPI contract comparison (up from 70/74);
+the remaining mismatches are decision, rubric-evidence, and text-ingestion
+request shapes. GitHub Actions run
+[47584675119](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47584675119)
+passed on `32b0aa9` with 1,596 passed, 13 skipped, Ruff, and Docker hardening
+smoke; one OpenTelemetry deprecation warning remains. This does not verify live
+Groq output, answer correctness, or PostgreSQL feature parity.
+
+**Text-document page and section metadata (6 December 2026):** SQLite text
+ingestion accepts the PostgreSQL endpoint's optional `page` and `section`
+fields, validates and retains them through indexed passages, citations, and
+section filtering. Extracted DOCX headings are checked against their passage
+text (including headings with line breaks); user-supplied text-document labels
+are separately marked as labels and need not appear in the body. Ten focused
+DOCX and collection tests passed, Ruff passed, and the API contract inventory
+matches 72/74 shared request contracts. Full CI run
+[`47592596074`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47592596074)
+passed on `541476f`: 1,597 passed, 13 skipped, Ruff, and Docker hardening
+smoke, with one OpenTelemetry deprecation warning. The two remaining
+request-body differences are application decisions and rubric evidence. This
+does not establish database or workflow parity.
+
+**Context-bound rubric evidence compatibility (6 December 2026):** The
+experimental PostgreSQL rubric evidence endpoint now accepts both its existing
+`source_digest` request and the SQLite-style `expected_source_sha256`,
+`expected_source_context`, and `expected_criterion` fields. It checks the
+current source context and digest, criterion identity/category/label, and
+500-character evidence-span limit within the transaction. The source endpoint
+also returns the hash and context required by the compatible client request.
+Five focused PostgreSQL integration tests passed on a disposable server,
+including legacy and compatible requests, idempotency, stale context, modified
+criteria, and oversized evidence.
+
+**Full CI after rubric evidence compatibility (6 December 2026):** GitHub
+Actions run [47574107492](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47574107492)
+passed on commit `f3e4001`. Ruff and the Docker hardening smoke passed; the
+PostgreSQL/pgvector all-extras suite reported 1,591 passed, 13 skipped, and one
+OpenTelemetry logging deprecation warning in 691.09 seconds. This validates
+automated behavior for the commit; it does not establish broad SQLite parity,
+independent hiring quality, fairness, or production readiness.
+
+**Expanded role-isolation checks (6 December 2026):** The primary SQLite
+access matrix now exercises 31 synthetic role/ownership cases, up from 22. It
+adds anonymous application denial, cross-candidate structured résumé denial,
+candidate denial for HR rubric evidence/source/assessment, audit and job
+comparison data, and employee denial for rubric audit and screening metrics.
+The focused suite passed with zero failures and errors. A PostgreSQL integration
+test additionally confirms candidate denial for mask, rubric, audit, and
+dashboard routes and for another candidate's application. Full CI run
+[47577999196](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47577999196)
+passed on `6ba6c5d` with 1,591 passed, 13 skipped, Ruff, Docker hardening smoke,
+and the PostgreSQL access assertions. These fixed synthetic cases do not prove
+zero leaks across every endpoint, browser flow, concurrent request, or production
+configuration.
+
+**PostgreSQL API alignment follow-up (5 December 2026):** The shared slot-list
+route now allows HR to inspect all slots or filter by a target application while
+keeping candidate visibility owner-scoped. Decision names and note length are
+validated at the PostgreSQL API boundary. Text knowledge ingestion accepts the
+SQLite `legacy_unclassified` default and 200,000-character limit; startup
+widens the prior PostgreSQL collection constraint without dropping existing
+data. Eleven focused PostgreSQL integration tests passed against an isolated
+temporary PostgreSQL/pgvector server, including the schema upgrade, retrieval
+of an unclassified public document, slot visibility, and decision validation.
+Ruff, compilation, and the API contract inventory passed, with 70/74 shared
+operation contracts matching. Full CI now covers these changes; the primary
+store remains SQLite and the PostgreSQL demo remains experimental.
+
+**Full CI after PostgreSQL API alignment (5 December 2026):** GitHub Actions
+run [47572160464](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47572160464)
+passed on commit `2f660a8` with Ruff, the Docker hardening smoke, and 1,591
+PostgreSQL/pgvector all-extras tests passed, 13 skipped, and two warnings in
+721.02 seconds. This covers the API changes above; it does not prove semantic
+parity, independent hiring quality, or production readiness.
+
+The PostgreSQL application can now start with `TAWZEEF_DEMO=0` and a new schema,
+without public demo users or sample jobs. Its first administrator is created by
+the existing hidden-password bootstrap command, then can provision HR and
+candidate accounts. An explicit schema-mode marker prevents re-opening a
+no-demo schema as a seeded demo or vice versa; existing version-1 demo schemas
+upgrade additively and remain demo schemas. The PowerShell launcher exposes
+this as `-NoDemo`. Four focused PostgreSQL setup checks passed; the adjacent
+experimental API, readiness, administrator, and checkpoint-startup suites
+passed 31 tests in 116.63 seconds (one OpenTelemetry deprecation warning).
+This creates a no-seed operating path only: the PostgreSQL feature slice is
+still incomplete, and the main SQLite application has not been migrated.
+
+**LangGraph state in the PostgreSQL rehearsal (5 December 2026):** The
+`--include-lifecycle` rehearsal now copies optional graph review metadata and
+translates SQLite checkpoints through LangGraph's SQLite and PostgreSQL saver
+APIs. It compares every pending-write field and blob, then compares restored
+checkpoint tuples; a failed conversion removes the newly created rehearsal
+schema. A synthetic LangGraph graph and task-path pending write were migrated
+and verified against a disposable PostgreSQL schema. The focused rehearsal
+module passed all 12 integration tests against randomized temporary schemas.
+This does not move the primary app from SQLite or prove graph-runtime parity.
+
+**Optional application observability (5 December 2026):** The SQLite and
+experimental PostgreSQL APIs now support opt-in OpenTelemetry request spans,
+request counts, and latency histograms over OTLP/HTTP. Attributes are limited
+to method, route template, status, and exception class; payloads, query strings,
+headers, and exception messages are excluded. Ruff, Python compilation, and
+dependency-lock checks pass. A temporary local OTLP receiver accepted trace and
+metrics exports and confirmed synthetic path/query values were absent. No team
+collector, dashboard, or hosted telemetry deployment has been configured.
+
+**Full local backend verification (5 December 2026):** The current worktree
+passed `uv run --locked --all-extras --dev pytest -q` against a newly created
+disposable PostgreSQL/pgvector database: 1,582 passed, 6 skipped, and one
+FastAPI/OpenTelemetry deprecation warning in 4,587.68 seconds. The database was
+dropped after the run. Repository-wide Ruff, lock consistency, and whitespace
+checks also passed. Automated synthetic tests do not close independent review,
+timing, parity, or release-readiness gates.
+
+**GitHub full CI after the PostgreSQL screening-queue changes (5 December
+2026):** Workflow run 47558946060 passed on implementation commit `b1e665a`.
+Ruff and Docker hardening smoke passed; the disposable PostgreSQL/pgvector
+all-extras suite reported 1,584 passed and 13 skipped in 730.48 seconds, with
+two warnings (OpenTelemetry logging deprecation and a Pydantic alias warning).
+This CI run includes the versioned PostgreSQL provisional queue API and its
+integration tests. It does not include a human hiring-quality, fairness, or
+timing evaluation.
+
+**GitHub full CI after the PostgreSQL audit timeline (5 December 2026):**
+Workflow run [47561841604](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47561841604)
+passed on commit `6d48e88` with Ruff and the Docker hardening smoke. The
+PostgreSQL/pgvector all-extras backend suite reported 1,586 passed and 13
+skipped in 756.34 seconds, with two warnings (OpenTelemetry logging
+deprecation and a Pydantic alias warning). This run includes the PostgreSQL
+HR global audit timeline endpoint and UI. It remains automated synthetic
+coverage; human ranking, policy, fairness, timing, provider, parity, and
+release-readiness gates remain open.
+
+**Previous GitHub full CI (5 December 2026):** Workflow run [47568897888](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47568897888)
+passed on commit `0e1122d` with Ruff and the Docker hardening smoke. The
+PostgreSQL/pgvector all-extras backend suite reported 1,589 passed and 13
+skipped in 458.74 seconds, with two warnings (OpenTelemetry logging
+deprecation and a Pydantic alias warning). It covers the PostgreSQL rubric
+criteria aliases, PostgreSQL route-boundary fixes, and the repeatable structural
+OpenAPI contract audit. The audit reports 69 structurally matching operations
+of 74 shared paths and five request-contract differences; it does not verify
+authorization or runtime equivalence.
+
+**Isolated PostgreSQL browser rehearsal (5 December 2026):** A fresh synthetic
+schema completed the English employee retrieval, two candidate submissions,
+HR mask and provisional screening, evidence-linked assessments and feedback,
+comparison, one HR advancement, local interview booking, dashboard review, and
+candidate denial of an HR-only mask endpoint (403). The dashboard showed two
+applications and two screening events; candidate 1 booked successfully (201).
+The rubric ranges overlapped, so the comparison reported their order as
+indeterminate. A rejected unsupported `missing` judgment (422) was corrected
+to `unknown`. The counterfactual diagnostic reported 4/4 unreviewed screens
+blocked and equal post-mask indicators in 4/4 synthetic identity pairs. The
+automated rehearsal took 12m47s, beyond the seven-minute target; this is not a
+human-presenter timing result. The handbook was imported as 15 page-level
+segments without explicit heading selection, so that preparation step remains
+unverified. No provider, email, or external Calendar event was used. These
+synthetic results do not establish hiring quality, fairness, or anonymity.
+
+**Human screening-time study preparation (5 December 2026):** The reproducible
+study manifest and reviewer packets were validated against the 30 fictional
+source cases. Two separate local SQLite HR apps were prepared outside the
+repository, each with only that reviewer's 15 assisted cases; reviewer-specific
+share folders contain the matching packet, blank timing sheet, application map,
+protocol, and a 30-page printable case-by-case PDF. A reviewer-specific ZIP
+contains those handoff files without either app database. The database and
+share-folder checks confirmed 15 applications per app, 30 assigned trials per
+reviewer, no cross-reviewer files, and blank observations. Groq and Google
+integrations are disabled for these apps. No reviewer consent, completed
+judgments, or timing observations have been recorded. Human participation and
+the actual study remain outstanding.
+
+**Saved PostgreSQL candidate status conversations (5 December 2026):**
+Candidates can ask and save a status question for an application they own.
+Replies derive from current lifecycle records and omit resume text, screening
+scores, and HR notes; saved answers recalculate when read. Owner isolation,
+role denial, strict request validation, and stage changes passed a focused
+PostgreSQL integration set. The combined conversation/workflow regression run
+passed 27 tests with one integration-only test skipped. Ruff, Python
+compilation, JavaScript syntax, and whitespace checks passed. The PostgreSQL
+demo conversation UI mock also passed after covering role gating, the owned
+application list, status request payload, and current-stage rendering. This
+feature closes one behavior gap only and does not close the broader PostgreSQL
+parity or cutover requirement.
+
+**PostgreSQL HR rubric triage (5 December 2026):** The PostgreSQL demo now
+supports per-job, versioned and audited review thresholds plus an HR-only
+recommendation list based on current rubric assessment ranges. It explicitly
+keeps all decisions with HR, revalidates review integrity, and excludes closed
+applications from the priority list. Two focused PostgreSQL integration tests,
+the mocked-DOM test, Ruff/compile/syntax checks, and a live isolated browser
+check passed. The HR panel was verified to switch English → Arabic → English
+without stale copy. This adds limited PostgreSQL rubric parity only; broader
+SQLite parity and the primary-store cutover remain open.
+
+**PostgreSQL provisional keyword queue (5 December 2026):** HR now has a
+second per-job review queue for saved keyword screens. Threshold updates are
+version checked and append an HR-attributed history row. The queue returns only
+bounded application identifiers, statuses, and aggregate mention totals; it
+omits résumé excerpts and names no skills. Recommendations never reject or
+advance candidates. Two isolated-schema PostgreSQL integration tests passed
+for HR-only access, session revocation, strict threshold validation, stale
+updates, threshold auditing, bounded output, résumé-text exclusion, and
+cursor-based PostgreSQL pagination across three submitted applications. The
+mocked DOM harness verifies pagination and threshold refresh. The earlier code
+revision passed GitHub CI run 47558946060. This is an
+experimental PostgreSQL enhancement, not proof of full parity or hiring
+validity.
+
+**PostgreSQL global HR audit timeline (5 December 2026):** The experimental
+demo now provides the HR-only filtered endpoint and browser panel for audit
+events across applications. Application, job, and action filters use bounded
+newest-first cursor pagination. Raw event details are never returned; only an
+allowlist of screening counts and decision labels is summarized. Two isolated
+PostgreSQL integration tests passed for role denial, session revocation,
+filtering, cursor traversal, and detail minimization. A browser-DOM test checks
+filter parameters and page appending. This covers recruitment events only;
+rubric and account audit records remain separate, and the main app is still
+SQLite-backed.
+
+**PostgreSQL managed-job route compatibility (5 December 2026):** The
+experimental HR app now supports the SQLite-compatible paths `GET
+/api/jobs/managed`, `POST /api/jobs`, and `PUT /api/jobs/{job_id}`, alongside its
+existing `/api/hr/jobs` routes. Creation and flat revision-checked editing use
+the SQLite field limits, content-manager authorization, criterion seeding,
+revision checks, and audit writes. Seven integration tests passed against
+isolated PostgreSQL schemas for role denial, equivalent listing output,
+create/edit, stale revisions, and audit behavior. This verifies job management
+only; general route/workflow parity and the primary-store cutover remain open.
+
+**PostgreSQL Groq review preparation (5 December 2026):** Three integration
+tests passed against the disposable PostgreSQL database. Mocked provider
+responses verified that only typed, de-identified skill indicators are exposed
+to the model tool loop, model-authored decision prose is discarded, HTTP 429
+returns a safe unavailable state, and revoking the HR session during a provider
+call prevents tool execution and audit completion. No live Groq call was made;
+provider credentials and real provider behavior still need a separate check.
+
+The current Docker image also passed the local hardening smoke: health check
+ready, UID/GID 10001, read-only root filesystem, all Linux capabilities
+dropped, `no-new-privileges`, and only the data volume and `/tmp` writable. The
+temporary Compose project, network, and volume were removed. This is a local
+configuration check, not a production deployment review.
+
+**PostgreSQL read-only agent review (5 December 2026):** The PostgreSQL demo now
+has the matching HR-only `POST /api/agent/{application_id}/review` route and an
+HR UI action. If Groq is explicitly enabled, its bounded tools expose only job
+requirements, saved workflow state, and de-identified required-skill mention
+flags. The UI asks before sending; résumé text and model-generated prose are
+not returned, and the model cannot take a hiring action. Python and JavaScript
+syntax checks and `git diff --check` passed. No tests or live provider/browser
+journey were run for this change, so provider behavior remains an open demo
+gate. The route inventory is 121 SQLite operations, 114 PostgreSQL-demo
+operations, and 62 exact method/path overlaps; this is not semantic parity.
+
+**PostgreSQL criterion-level rubric (working branch):** Reviews now bind HR
+judgments to each job-specific criterion and exact excerpts from the currently
+reviewed masked résumé. Missing evidence requires explicit HR attestation;
+unknown criteria remain visible in the weighted uncertainty range. HR can add
+project and education criteria before applications arrive. Candidate-facing
+details are opt-in, and interview prompts and comparisons revalidate saved
+reviews. Legacy five-category submissions remain compatible. Fifteen focused
+PostgreSQL integration tests, the browser rubric unit test, Ruff, and
+JavaScript syntax checks passed locally. GitHub Actions run 47517361008 passed
+on cb70715: 1,571 tests, 13 skipped, 1 warning, and Docker hardening smoke. The
+complete project acceptance gates remain outstanding.
+
+**PostgreSQL HR workflow execution:** The experimental app now implements the
+primary `GET /api/workflows/{application_id}` and `POST
+/api/workflows/{application_id}/run` paths. It derives the next supervised step
+from saved application, screening, interview, and offer records. Running the
+screen step records the bounded score, screening history, audit event, and
+workflow checkpoint atomically; it refuses to score until HR has reviewed the
+résumé mask. Later steps only persist a checkpoint, leaving hiring decisions
+with HR. The PostgreSQL HR card exposes both status and the run action in
+English and Arabic. Five focused lifecycle tests passed against disposable
+schemas, as did Ruff and the mocked-DOM interaction test. The current route
+inventory is 121 SQLite operations, 113 PostgreSQL operations, and 61 exact
+path overlaps. This is still not full workflow parity or a primary-store
+migration. GitHub Actions run `47522162390` passed on `4418b51`: Ruff, 1,574
+backend tests passed, 13 skipped, 2 warnings, and Docker hardening smoke.
+
+**Branch verification:** Commit `db4f515` adds the no-demo startup path and
+administrator bootstrap. GitHub Actions run `47507169642` passed Ruff, the
+full backend suite (`1,566 passed, 13 skipped`), and Docker hardening smoke.
+The all-extras local run separately reported 1,561 passed and 6 skipped; its
+12 direct-connection test errors were due to incomplete PostgreSQL test
+configuration, and all 12 passed when rerun against the required disposable
+database. The entire local suite was not rerun after correcting that setup.
+
+**Prior localization verification:** Commit `1bd1093` adds 145 direct English-to-Arabic message mappings to the primary app for provisional screening, evidence review, booking notices, résumé masking, and assessment publication. A local browser check verified Arabic/English switching for a dynamic booking notice and preserved unrecognized résumé text. GitHub Actions run `47483692266` passed Ruff, `1,563 passed, 13 skipped`, and Docker hardening smoke. This focused localization change does not close the full localization audit.
 
 **PostgreSQL feature baseline:** Commit `b1efda2` adds HR-only PostgreSQL résumé field review with exact source spans, immutable versions, source/mask-context checks, and audit events; the PostgreSQL demo UI supports selecting and saving those spans. Its app image was rebuilt and only the app container was recreated; the existing PostgreSQL container and volume were not changed. Commit `c5330e9` hardens the offline full-lifecycle migration rehearsal: it checks every non-internal SQLite table against the explicit source map and aborts before creating a target schema if any table is unmapped. Its synthetic regression check and Ruff pass locally. Readiness is `ready`, the résumé-review GET/PUT routes appear in OpenAPI, and the additive review table exists. Route inventory is 121 SQLite and 107 PostgreSQL-demo operations, with 57 exact method/path overlaps. GitHub Actions run `47466670036` passed Ruff, the full backend suite, and Docker hardening smoke; CodeQL run `47466669788` passed on the earlier feature commit. The source-level additions still do not migrate the main SQLite application, and route overlap is not semantic parity.
 
@@ -17,6 +524,21 @@ The PostgreSQL candidate submission path now supports opt-in local OCR for scann
 GitHub Actions push run [47477837044](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47477837044) passed on commit `8da666c`: Ruff, `1,563 passed, 13 skipped` in the PostgreSQL-backed all-extras suite, and Docker hardening smoke. It includes the OCR API tests but does not build the optional PostgreSQL OCR image; that image and its language data were built and checked locally. The skips are not passing tests, and automated synthetic coverage is not independent hiring, fairness, or release validation. The later run `47483692266` also passed the full backend CI on `1bd1093`.
 
 The 5 December synthetic browser rehearsal completed the end-to-end local sequence in the isolated PostgreSQL schema. Employee retrieval returned one handbook citation for the annual-leave question from physical page 1, with the five-working-day rule. The excerpt includes the PDF's metadata and boilerplate, so it remains an unverified suggestion rather than a verified answer. The handbook was reimported with only the 15 actual policy title lines marked as section headings; the earlier test import was deactivated. Two fictional candidates submitted applications for the same Python backend role. HR reviewed identity masks, recorded evidence-linked weighted assessments, and shared candidate-facing ranges and explanations without exposing category scores or excerpts. The observed ranges were 87–87 and 39.25–54.25; HR advanced the first application, and its candidate booked a local 30-minute slot (booking API returned 201). The second candidate saw only their own application; their HR-only résumé-mask request returned 403. The dashboard showed two applications, two screening events, one advanced application, one submitted application, and no valid hire duration. The counterfactual diagnostic reported 4/4 unreviewed screens blocked and 4/4 identity pairs with equal post-mask scores and skill flags. This sequence was not timed against the seven-minute target. No model provider, email, or external Calendar event was used. These results use synthetic data and simulated identity masking; they are not independent hiring, policy, fairness, or timing validation. The primary application still uses SQLite; PostgreSQL remains a separate synthetic implementation, so primary-store migration and semantic feature parity remain open.
+
+The working tree added the HR-only `GET /api/evaluation/capstone` route, a
+bilingual PostgreSQL HR panel, and an explicit Streamlit HR dashboard button
+that displays aggregate results from the same API. Both interfaces run the
+bundled synthetic retrieval, ranking, and negative-policy cases locally. Four
+focused local API/Streamlit checks passed, along with Ruff and JavaScript
+syntax checks. GitHub Actions run `47509851260` on commit `db3de0e` passed Ruff,
+the full PostgreSQL-backed suite (`1,569 passed, 13 skipped, 2 warnings`), and
+Docker hardening smoke; the PostgreSQL route authorization test ran against
+the disposable integration database. The PostgreSQL browser panel was then
+checked in English and Arabic: 10/10 ranking pairs, 30/30 policy-source
+retrieval cases, 4/4 unsupported-policy cases, and zero failures were displayed
+with the disclaimer translated in both languages. These are draft synthetic
+labels, not accuracy, fairness, or independent-review evidence. PostgreSQL-
+primary migration and independent evaluation remain open.
 
 The 4 December browser rehearsal is retained as historical evidence: it showed HR mask review, evidence-linked assessments, comparison and advancement, local booking, candidate-owned views, dashboard counts, and a 403 denial. That earlier dashboard contained four retained applications, five screening events, and no valid hire duration.
 

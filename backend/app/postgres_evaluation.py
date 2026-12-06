@@ -38,6 +38,26 @@ def _recorded_report():
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/evaluation/capstone')
+    def capstone_evaluation(request: Request, user: Annotated[User, Depends(authenticate)]):
+        # Keep the synthetic assessment behind HR authorization and recheck the
+        # active session after the work, matching the PostgreSQL demo's policy.
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+        from evaluate_capstone import evaluate
+
+        report = evaluate()
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+        return {
+            'summary': report['summary'],
+            'settings': report['settings'],
+            'disclaimer': report['disclaimer'],
+            'missed_retrieval_cases': [row['id'] for row in report['retrieval'] if not row['source_recall_at_3']],
+            'failed_negative_cases': [row['id'] for row in report['negative_checks'] if not row['passed']],
+            'failed_ranking_cases': [row['id'] for row in report['ranking'] if not row['passed']],
+        }
+
     @app.get('/api/hr/evaluations/retrieval-recorded')
     def evaluation(request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:

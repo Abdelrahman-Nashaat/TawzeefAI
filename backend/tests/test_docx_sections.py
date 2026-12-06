@@ -49,12 +49,14 @@ def test_extract_headings_preserves_exact_text_tables_and_v1_fallback():
 
 def test_invalid_sections_fail_closed_and_legacy_digest_is_unchanged():
     source = Source('old', 'Title', 'Text')
-    old = {k: v for k, v in asdict(source).items() if k not in ('page', 'section', 'extraction', 'extraction_notice')}
+    old = {k: v for k, v in asdict(source).items() if k not in (
+        'page', 'section', 'extraction', 'extraction_notice', 'collection', 'job_id',
+    )}
     expected = hashlib.sha256(json.dumps(old, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     assert _digest(source) == expected
     assert _digest(Source('old', 'Title', 'Text', section='Section')) != expected
     document = {'id': 1, 'title': 'Doc', 'text': 'Heading\nBody', 'pages_json': None,
-                'sections_json': json.dumps([{'section': 'Wrong', 'text': 'Heading\nBody'}])}
+                'sections_json': json.dumps([{'section': 'Wrong', 'text': 'Heading\nBody', 'heading': True}])}
     assert _document_passages(document) == []
     document['sections_json'] = json.dumps([{'section': 'Heading', 'text': 'Heading\nBody'}])
     document['pages_json'] = json.dumps([{'page': 1, 'text': 'Heading\nBody'}])

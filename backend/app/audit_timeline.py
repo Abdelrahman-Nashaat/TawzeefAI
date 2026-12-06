@@ -46,7 +46,7 @@ def _summary(action: str, details: str) -> dict:
 @router.get('/timeline')
 def audit_timeline(request: Request, user: HR,
                    limit: int = Query(default=20, ge=1, le=100),
-                   before: int | None = Query(default=None, ge=1),
+                   before: int | None = Query(default=None, ge=1, le=9223372036854775807),
                    application_id: int | None = Query(default=None, ge=1),
                    job_id: str | None = Query(default=None, min_length=1, max_length=128),
                    action: str | None = Query(default=None, min_length=1, max_length=100)):
