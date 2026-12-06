@@ -25,9 +25,11 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         source_url = f'/api/applications/{app_id}/rubric-source'
         compatible_source_url = f'/api/applications/{app_id}/rubric/source'
         review_url = f'/api/applications/{app_id}/rubric-assessment'
+        compatible_review_url = f'/api/applications/{app_id}/rubric/assessment'
         assert candidate.get(source_url).status_code == 403
         assert candidate.get(compatible_source_url).status_code == 403
         assert candidate.get(review_url).status_code == 403
+        assert candidate.get(compatible_review_url).status_code == 403
         source = hr.get(source_url).json()
         compatible_source = hr.get(compatible_source_url).json()
         assert compatible_source['text'] == source['resume_text']
@@ -46,12 +48,17 @@ def test_hr_review_and_stale_source(mode):  # noqa: F811
         assert response.json()['lower'] == 30
         assert response.json()['upper'] == 90
         assert hr.get(review_url).json()['items'] == response.json()['items']
+        compatible_review = hr.get(compatible_review_url)
+        assert compatible_review.status_code == 200, compatible_review.text
+        assert compatible_review.json()['audit_event_id'] == response.json()['audit_event_id']
+        assert compatible_review.json()['outdated'] is False
         assert candidate.post(review_url, json={'source_digest': source['source_digest'], 'items': items}).status_code == 403
         with db_for(mode) as db:
             event = db.execute("SELECT details FROM audit_events WHERE application_id=%s AND action='rubric_reviewed'", (app_id,)).fetchone()
             assert text not in event['details']
             db.execute("UPDATE applications SET resume_text=resume_text || ' changed' WHERE id=%s", (app_id,))
         assert hr.get(review_url).status_code == 409
+        assert hr.get(compatible_review_url).status_code == 409
         assert hr.post(review_url, json={'source_digest': source['source_digest'], 'items': items}).status_code == 409
         assert candidate.get('/api/applications').json()[0]['status'] == 'submitted'
 

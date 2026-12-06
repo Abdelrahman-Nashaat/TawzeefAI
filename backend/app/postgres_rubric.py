@@ -735,7 +735,8 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return {'source_digest': digest, 'audit_event_id': event['id'], **review,
                     'notice': 'Human assessment is provisional, not an automatic decision.'}
 
-    @app.get('/api/applications/{application_id}/rubric-assessment')
+    @app.get('/api/applications/{application_id}/rubric/assessment', operation_id='postgres_rubric_assessment_compatible')
+    @app.get('/api/applications/{application_id}/rubric-assessment', operation_id='postgres_rubric_assessment')
     def read_assessment(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
@@ -749,8 +750,36 @@ def install_routes(app, connect, authenticate, authorize_locked):
             data = json.loads(review['review_json'])
             if data.get('version') == 2 and validate_saved_review(db, application_id, data, digest) is None:
                 raise HTTPException(status_code=409, detail='Assessment evidence or criteria cannot be verified')
-            return {'source_digest': digest, 'reviewer_id': review['reviewer_id'],
-                    'reviewed_at': review['reviewed_at'], **data}
+            history = db.execute('''SELECT h.audit_event_id,e.actor_id,e.action,e.application_id AS audit_application,
+                    e.details,h.reviewer_id,h.source_digest,h.review_json
+                FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id
+                WHERE h.application_id=%s AND h.audit_event_id=(
+                    SELECT max(audit_event_id) FROM hr_rubric_history WHERE application_id=%s)
+                FOR SHARE OF h,e''', (application_id, application_id)).fetchone()
+            try:
+                details = json.loads(history['details'])
+                history_valid = (history['action'] == 'rubric_reviewed'
+                    and history['audit_application'] == application_id
+                    and history['actor_id'] == history['reviewer_id'] == review['reviewer_id']
+                    and history['source_digest'] == digest == review['source_digest']
+                    and history['review_json'] == review['review_json']
+                    and details.get('source_digest') == digest
+                    and details.get('review_digest') == hashlib.sha256(review['review_json'].encode()).hexdigest())
+            except (TypeError, ValueError, KeyError, AttributeError):
+                history_valid = False
+            if not history_valid:
+                raise HTTPException(status_code=409, detail='Assessment audit history cannot be verified')
+            result = data.get('result')
+            if result is None:
+                validated = validate_saved_review(db, application_id, data, digest)
+                if validated is None:
+                    raise HTTPException(status_code=409, detail='Assessment cannot be verified')
+                result = {'minimum_score': validated['lower'], 'maximum_score': validated['upper']}
+            return {'id': history['audit_event_id'], 'audit_event_id': history['audit_event_id'],
+                    'actor_id': review['reviewer_id'], 'created_at': review['reviewed_at'],
+                    'source_digest': digest, 'reviewer_id': review['reviewer_id'],
+                    'reviewed_at': review['reviewed_at'], 'result': result, 'outdated': False,
+                    **data}
 
     @app.get('/api/applications/{application_id}/rubric-history')
     def read_history(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)],
