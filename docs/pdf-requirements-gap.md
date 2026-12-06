@@ -26,7 +26,7 @@ matrix later in this document.
 | Working screening assistant evaluated against a representative role | A public Cairo Data Analyst listing was paraphrased into a synthetic fixture with fictional résumés and draft pairwise labels. | Not independently verified: reviewers have not returned judgments, and a public-listing fixture with fictional profiles is not employer-approved hiring evidence. |
 | Candidate journey from valid CV upload through HR review to interview booking and confirmation | Parsing, validation, OCR option, mask review, screening, candidate status, and local booking are implemented. A synthetic browser rehearsal covered two applications and a booking. | Partial: Calendar/Gmail end-to-end receipt and recovery are not fully verified; the measured automated rehearsal took 12m47s, so the seven-minute target is not met. |
 | HR dashboard: funnel, screening volume, time-to-hire, evaluation, audit, and duplicate/fake detection | Dashboard metrics, evaluation panel, HR audit timelines, and duplicate-file checks exist. SQLite and PostgreSQL now use the same exact NFKC/case/whitespace normalization for duplicates; PostgreSQL scans at most the newest 2,000 applications and returns up to 50 matches. | Partial: exact duplicate text is not fake-CV detection; labels are synthetic and unreviewed, and no human time-to-hire or screening-volume outcome is established. |
-| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed GitHub run [`47688484511`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47688484511) passed on `f1a1ead`: 1,622 passed, 13 skipped, two warnings, Ruff, CodeQL, and Docker hardening smoke; the backend suite took 769.79 seconds against disposable PostgreSQL/pgvector. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
+| Deployment: Docker Compose, PostgreSQL/vector database, RBAC, secrets, audit logging, error handling | Latest completed GitHub run [`47696942358`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47696942358) passed on `62df49f`: 1,622 passed, 13 skipped, two warnings in 498.80 seconds; Ruff, all CodeQL analyses, and Docker hardening smoke passed. GitGuardian also passed. | Partial: the main app remains SQLite-backed; production deployment, primary PostgreSQL migration, recovery, load, and release readiness remain open. |
 | Suggested public datasets and license verification; project-authored handbook, jobs, bilingual CVs, hire-pattern data, policy pairs, and ranking cases | The project-authored synthetic corpus is prepared. Dataset metadata was checked on 6 December: Kaggle's Resume Dataset declares CC0; Hugging Face ResumeAtlas declares MIT; the Hugging Face fit dataset has no declared license; Kaggle LinkedIn Job Postings declares CC BY-SA 4.0. Provenance and identifiable résumé content are documented in the [dataset-source review](dataset-license-review.md). | Partial: no external dataset is used because metadata labels do not establish underlying content rights, consent, or label validity; the prepared synthetic corpus still needs human review and is not real organizational data. |
 | Suggested ranking target: at least 8/10; policy answers on 30 questions; zero candidate-to-HR leaks; manual-vs-assisted screening time on 30 CVs | Synthetic draft ranking and retrieval diagnostics exist; 31 primary SQLite access checks passed. Reviewer packets and screening-time study materials are prepared. | Not verified: no independent ranking/policy judgments or human screening-time observations have been returned; the access suite is not a proof of zero leaks across all routes. |
 | Presentation's seven-minute demo | A repeatable synthetic browser rehearsal exists and its observed sequence is documented. | Not met: latest recorded automated run took 12m47s; no timed human-presenter rehearsal has passed. |
@@ -61,10 +61,13 @@ writes numeric zero. PostgreSQL also now exposes SQLite's HR-only `/api/audit`
 response shape and rechecks the active session before returning. Four focused
 PostgreSQL audit tests passed locally. Collection filtering now includes
 matching bundled sample documents while keeping past-hire patterns HR-only;
-six focused PostgreSQL knowledge tests passed locally. OpenAPI comparison currently shows 123
-SQLite operations, 152 PostgreSQL-demo operations, and 99 exact shared
-contracts with no structural parameter, request-body, or response-schema
-differences. This is structural evidence only: SQLite remains the primary app
+six focused PostgreSQL knowledge tests passed locally. The current OpenAPI
+comparison shows 123 SQLite operations, 153 PostgreSQL-demo operations, and
+100 exact shared contracts with no structural parameter, request-body, or
+response-schema differences. The additional shared route reports PostgreSQL
+hybrid and provider configuration only; the PostgreSQL cross-encoder reranker
+remains unavailable. This source-level route comparison is structural evidence
+only: SQLite remains the primary app
 store, and runtime parity, independent evaluation, timed human demo, and
 release readiness remain open.
 

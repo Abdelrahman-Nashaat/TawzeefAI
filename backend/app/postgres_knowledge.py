@@ -311,6 +311,26 @@ async def _read_pdf(request, filename):
 
 
 def install_routes(app, connect, authenticate, authorize_locked):
+    @app.get('/api/knowledge/hybrid-status')
+    def hybrid_status(user: Annotated[User, Depends(authenticate)]):
+        """Report PostgreSQL demo provider configuration without exposing secrets."""
+        embedding_configured = (
+            os.environ.get('TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID') == '1'
+            and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR'))
+        )
+        # The PostgreSQL knowledge search currently uses reciprocal-rank fusion;
+        # the optional local cross-encoder is wired only into the SQLite search.
+        reranker_configured = False
+        groq_configured = (
+            os.environ.get('TAWZEEF_POSTGRES_ENABLE_GROQ') == '1'
+            and bool(os.environ.get('GROQ_API_KEY', '').strip())
+        )
+        return {
+            'configured': embedding_configured,
+            'reranker_configured': reranker_configured,
+            'groq_configured': groq_configured,
+        }
+
     @app.get('/api/knowledge/settings')
     def get_settings(request: Request, user: Annotated[User, Depends(authenticate)]):
         with connect() as db:

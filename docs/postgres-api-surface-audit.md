@@ -23,11 +23,17 @@ implementations behave the same.
 
 ## Current inventory observed 6 December 2026
 
-The latest source returns 123 SQLite operations and 152 PostgreSQL-demo
-operations. Ninety-nine operation pairs have the same method and path; 24
+The latest source returns 123 SQLite operations and 153 PostgreSQL-demo
+operations. One hundred operation pairs have the same method and path; 23
 SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
-The OpenAPI comparison structurally matches all 99 overlapping operations,
+The OpenAPI comparison structurally matches all 100 overlapping operations,
 with zero parameter, request-body, or response-schema differences.
+The PostgreSQL demo now also implements the SQLite-compatible
+`GET /api/knowledge/hybrid-status` route. It reports only whether the
+PostgreSQL hybrid and Groq features are configured, never their credentials;
+it reports the optional reranker as unavailable because that cross-encoder is
+not wired into PostgreSQL retrieval. This is a route/configuration parity
+improvement, not a provider health check or feature-parity result.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
