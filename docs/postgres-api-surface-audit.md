@@ -46,8 +46,13 @@ commit superseded it. Replacement run
 passed on `55c53dd` with 1,624 passed, 13 skipped, and one OpenTelemetry
 deprecation warning in 755.24 seconds. The latest rerun
 [`47711448729`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47711448729)
-passed on `7f93e30` with the same test counts and warning in 745.83 seconds;
-CodeQL and Docker hardening smoke passed. These runs do not measure PostgreSQL
+passed on `7f93e30` with 1,624 passed, 13 skipped, and one OpenTelemetry
+deprecation warning in 745.83 seconds; CodeQL and Docker hardening smoke
+passed. The subsequent full CI run
+[`47713087664`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47713087664)
+passed on `4acafe4` with 1,624 passed, 13 skipped, and two warnings (the same
+OpenTelemetry deprecation and a Pydantic alias warning) in 736.32 seconds;
+Ruff and Docker hardening smoke passed. These runs do not measure PostgreSQL
 ranking quality, latency, or full semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
