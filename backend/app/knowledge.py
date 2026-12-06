@@ -332,15 +332,19 @@ def _document_passages(document: dict) -> list[Source]:
         try:
             sections = json.loads(stored_sections)
             if (not isinstance(sections, list) or not sections or len(sections) > 1000 or
-                any(not isinstance(s, dict) or set(s) not in ({'section', 'text'}, {'section', 'text', 'page'}) or
+                any(not isinstance(s, dict) or set(s) not in (
+                    {'section', 'text'}, {'section', 'text', 'page'},
+                    {'section', 'text', 'heading'}, {'section', 'text', 'page', 'heading'},
+                ) or
                     not isinstance(s['text'], str) or not s['text'] or
+                    ('heading' in s and type(s['heading']) is not bool) or
                     (s['section'] is not None and (not isinstance(s['section'], str) or
                      not 1 <= len(s['section']) <= 200 or
                      s['section'] != s['section'].strip() or
                      any((ord(char) < 32 and char != '\n') or ord(char) == 127
                          for char in s['section']) or
-                     not (s['text'] == s['section'] or
-                          s['text'].startswith(s['section'] + '\n')))) or
+                     (s.get('heading', True) and not (s['text'] == s['section'] or
+                          s['text'].startswith(s['section'] + '\n'))))) or
                     ('page' in s and (type(s['page']) is not int or not 1 <= s['page'] <= 100000))
                     for s in sections) or
                 '\n'.join(s['text'] for s in sections) != document['text']):

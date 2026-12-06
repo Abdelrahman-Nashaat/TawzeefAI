@@ -393,7 +393,7 @@ def set_settings(payload: KnowledgeSettings, request: Request, user: HR):
 def add_text_document(payload: TextDocument, request: Request, user: ContentManager):
     if user.role != 'hr' and payload.collection not in ('handbook', 'job_description'):
         raise HTTPException(status_code=403, detail='Administrators may manage handbook and job description documents only')
-    sections = ([{'section': payload.section, 'text': payload.text, 'page': payload.page}]
+    sections = ([{'section': payload.section, 'text': payload.text, 'page': payload.page, 'heading': False}]
                 if payload.section is not None or payload.page is not None else None)
     return store_document(request.app.state.database_path, user, payload.title, payload.audience, payload.text, None,
                           collection=payload.collection, job_id=payload.job_id,

@@ -154,6 +154,7 @@ def test_text_document_page_and_section_metadata_reaches_citations(tmp_path, mon
                                  (created.json()['id'],)).fetchone()['sections_json']
         assert json.loads(stored) == [{
             'section': 'Eligibility', 'text': 'Orion benefit requires manager approval.', 'page': 4,
+            'heading': False,
         }]
 
 
