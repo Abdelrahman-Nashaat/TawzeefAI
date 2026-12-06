@@ -52,11 +52,10 @@ route, the contract inventory reports 71/74 structurally matching shared
 operations. Focused tests cover extractive default, explicit provider gating,
 hybrid retrieval filters, and unsupported-configuration responses. The config
 status contains a boolean only and never exposes the key. Full CI run
-[47582146719](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47582146719)
-passed on `a40aab4` with 1,592 passed, 13 skipped, Ruff, and Docker hardening
-smoke; that run predates these latest flags. Full CI for the new request contract
-is pending. This static comparison and focused coverage do not establish
-feature parity.
+[47584675119](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47584675119)
+passed on `32b0aa9` with 1,596 passed, 13 skipped, Ruff, and Docker hardening
+smoke; one OpenTelemetry deprecation warning remained. This static comparison
+and focused coverage do not establish full feature parity.
 
 The PostgreSQL rubric-evidence endpoint accepts both its legacy `source_digest`
 and the SQLite-style `expected_source_sha256`, `expected_source_context`, and

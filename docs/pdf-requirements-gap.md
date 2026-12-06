@@ -31,8 +31,11 @@ present, and a request without configuration returns 503. The authenticated
 configuration status exposes a boolean, not a key. Focused mode and fallback
 checks passed, as did the 71/74 OpenAPI contract comparison (up from 70/74);
 the remaining mismatches are decision, rubric-evidence, and text-ingestion
-request shapes. Full CI for this newest change is pending. This does not verify
-live Groq output, answer correctness, or PostgreSQL feature parity.
+request shapes. GitHub Actions run
+[47584675119](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47584675119)
+passed on `32b0aa9` with 1,596 passed, 13 skipped, Ruff, and Docker hardening
+smoke; one OpenTelemetry deprecation warning remains. This does not verify live
+Groq output, answer correctness, or PostgreSQL feature parity.
 
 **Context-bound rubric evidence compatibility (6 December 2026):** The
 experimental PostgreSQL rubric evidence endpoint now accepts both its existing
