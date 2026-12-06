@@ -52,8 +52,13 @@ passed. The subsequent full CI run
 [`47713087664`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47713087664)
 passed on `4acafe4` with 1,624 passed, 13 skipped, and two warnings (the same
 OpenTelemetry deprecation and a Pydantic alias warning) in 736.32 seconds;
-Ruff and Docker hardening smoke passed. These runs do not measure PostgreSQL
-ranking quality, latency, or full semantic parity.
+Ruff and Docker hardening smoke passed. Latest full CI run
+[`47714812073`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47714812073)
+passed on `eb9d3ba` with 1,624 passed, 13 skipped, and one OpenTelemetry
+deprecation warning in 824.20 seconds; Ruff and Docker hardening smoke passed.
+CodeQL, all three Analyze checks, and GitGuardian passed on the same PR commit.
+These runs do not measure PostgreSQL ranking quality, latency, or full
+semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
 The slot-list parameters now match, with
 HR inspection and candidate-owned availability handled by the same route.
