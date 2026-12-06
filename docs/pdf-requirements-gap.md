@@ -45,7 +45,7 @@ hardening smoke. The PostgreSQL HR decision preview binds a one-time reference
 to the active session, current résumé/job source, mask revision, application
 status, and expiration; stale or replayed references are rejected. The
 structural OpenAPI inventory now matches all 77/77 shared path contracts. The
-the CI run also includes the PostgreSQL rubric audit event stream; its
+This CI run also includes the PostgreSQL rubric audit event stream; its
 18 focused integration checks and browser pagination regression passed locally.
 PostgreSQL remains an experimental
 slice rather than the primary application store.

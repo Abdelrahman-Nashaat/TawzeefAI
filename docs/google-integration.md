@@ -56,6 +56,11 @@ checked. This verifies provider acceptance for the local Gmail send scope, not
 receipt, the application's interview outbox/dispatcher flow, or candidate
 delivery. No candidate or teammate was emailed.
 
+The app requests only `gmail.send`; that scope cannot inspect inbox messages.
+Verifying receipt through the app would require a separate, explicitly approved
+read scope and the correct mailbox. A Gmail connector signed into a different
+mailbox is not evidence of receipt for the test recipient.
+
 The backend has an experimental, explicit Calendar removal API for newly
 confirmed deliveries with saved event version and credential binding. HR must
 remove a confirmed provider event while the local interview is still scheduled;
