@@ -69,6 +69,14 @@ citation, or HTTP errors. The detailed synthetic output is in
 `data/evaluation_runs/capstone-postgres-hybrid-2026-12-07.json`. Draft labels
 remain unreviewed; this diagnostic does not establish answer correctness or
 system-wide parity.
+
+With the pinned local ONNX cross-encoder enabled, the same PostgreSQL fixture
+still returned the expected first source for 30/30 supported cases and
+abstained on 4/4 unsupported cases. It produced no additional retrieval gain on
+this set. Median hybrid latency rose from 84.1 ms to 223.5 ms across 34 queries;
+the mean rose from 125.5 ms to 537.7 ms. These are local timings, not production
+performance or memory measurements. Full results are in
+`data/evaluation_runs/capstone-postgres-reranker-2026-12-07.json`.
 These runs do not measure PostgreSQL ranking quality, latency, or full
 semantic parity.
 Knowledge-answer and text-document ingestion options are now structurally aligned.
@@ -452,3 +460,6 @@ passed for commit `4966f33`, including the reusable evidence-list route and UI:
 reported an OpenTelemetry logging deprecation and a Pydantic alias warning.
 The OpenAPI contract inventory remains 74/75; PostgreSQL is still experimental
 and is not the primary application store.
+
+
+The latest full CI run on `996bb3e` passed as run [47719006532](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47719006532): 1,624 passed, 13 skipped, and two warnings in 494.76 seconds. Ruff, Docker hardening smoke, CodeQL, all three Analyze checks, and GitGuardian passed.
