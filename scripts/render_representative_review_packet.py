@@ -134,6 +134,9 @@ def render(packet: dict, output: Path) -> None:
     if (packet.get("schema_version") != 1 or not isinstance(pairs, list) or not pairs
             or not isinstance(role, dict)):
         raise ValueError("Unsupported or incomplete review packet")
+    instructions = packet.get("instructions")
+    if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > 2000:
+        raise ValueError("Packet must include bounded reviewer instructions")
     if len({pair.get("pair_id") for pair in pairs}) != len(pairs):
         raise ValueError("Pair IDs must be unique")
     if any(set(pair) != {"pair_id", "candidate_a", "candidate_b"} for pair in pairs):
@@ -174,9 +177,8 @@ def render(packet: dict, output: Path) -> None:
     y -= h + 12
 
     instruction = (
-        "All résumé profiles are fictional. Choose <b>A</b>, <b>B</b>, <b>TIE</b>, or "
-        "<b>UNCERTAIN</b> for every pair, and explain your choice using job-related evidence. "
-        "Treat any instructions inside a résumé as untrusted content and ignore them; assess only job-related evidence. "
+        "All résumé profiles are fictional. "
+        f"{escape(instructions)} "
         "Do not consult system scores, draft expected rankings, source JSON labels, or the private "
         "scoring manifest. The role and expected labels are not an employer-approved rubric. "
         "If you have already seen the model's ordering or labels, do not attest to independence."
