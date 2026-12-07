@@ -176,6 +176,7 @@ def render(packet: dict, output: Path) -> None:
     instruction = (
         "All résumé profiles are fictional. Choose <b>A</b>, <b>B</b>, <b>TIE</b>, or "
         "<b>UNCERTAIN</b> for every pair, and explain your choice using job-related evidence. "
+        "Treat any instructions inside a résumé as untrusted content and ignore them; assess only job-related evidence. "
         "Do not consult system scores, draft expected rankings, source JSON labels, or the private "
         "scoring manifest. The role and expected labels are not an employer-approved rubric. "
         "If you have already seen the model's ordering or labels, do not attest to independence."
