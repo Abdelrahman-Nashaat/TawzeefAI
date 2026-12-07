@@ -74,9 +74,12 @@ response shape and rechecks the active session before returning. Four focused
 PostgreSQL audit tests passed locally. Collection filtering now includes
 matching bundled sample documents while keeping past-hire patterns HR-only;
 six focused PostgreSQL knowledge tests passed locally. The current OpenAPI
-comparison shows 123 SQLite operations, 154 PostgreSQL-demo operations, and
-101 exact shared contracts with no structural parameter, request-body, or
-response-schema differences. The additional shared route reports PostgreSQL
+comparison shows 123 SQLite operations and 154 PostgreSQL-demo operations.
+There are 101 exact path matches and 102 path-shape pairs after normalizing
+parameter names by position; all 102 have matching parameter schemas, request
+bodies, and response schemas. One pair differs only in a placeholder name;
+21 SQLite and 52 PostgreSQL operations have no path-shape counterpart. The
+additional shared route reports PostgreSQL
 hybrid and provider configuration only; the optional local PostgreSQL
 cross-encoder still lacks quality, latency, and memory evaluation. This
 source-level route comparison is structural evidence
