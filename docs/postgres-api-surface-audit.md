@@ -23,6 +23,8 @@ implementations behave the same.
 
 ## Current inventory observed 7 December 2026
 
+The latest completed full-suite CI run, [`47729996981`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47729996981), passed on `84f3ee8` with 1,625 passed, 13 skipped, and two warnings in 605.93 seconds. Ruff and the Docker hardening smoke passed. The run exercises the reviewer-packet untrusted-instruction warning; it does not establish primary-PostgreSQL parity or production readiness.
+
 The latest local source returns 123 SQLite operations and 154 PostgreSQL-demo
 operations. One hundred and one operation pairs have the same method and path;
 22 SQLite operations and 53 PostgreSQL-demo operations do not overlap exactly.
