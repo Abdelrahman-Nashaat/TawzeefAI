@@ -7,8 +7,11 @@ with requisition ID 534396. It describes operational-data analysis, SQL,
 Excel, Power BI, dashboards, reports, KPIs, data quality, and collaboration.
 
 Source: <https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/>.
-Retrieved 2 December 2026. The original page showed an Apply now link, but the
-current availability of applications has not been independently verified.
+The employer page was retrieved on 7 December 2026 and confirms the Cairo
+Data Analyst (ROS-PI) role, requisition 534396, and a publication date of
+29 November 2026. The page was retrievable, but whether it currently accepts
+applications was not independently verified. The source is a role reference,
+not an employer-approved screening rubric.
 
 `role.json` is a concise paraphrase, not the complete job advertisement or an
 official rubric. Its six exact-phrase screening terms are proxy fields for
