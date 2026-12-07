@@ -58,3 +58,12 @@ def test_dashboard_uses_recorded_pipeline_and_hire_times(mode):  # noqa: F811
         assert all(row['time_to_hire']['average_days'] is None for row in data['jobs'] if row['job_id'] != job)
         assert 'manual baseline' in data['definition']
         assert 'resume_text' not in response.text
+
+
+def test_daily_screening_window_is_schema_bounded(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as hr:
+        login(hr, 'hr')
+        endpoint = '/api/dashboard/screenings/daily'
+        assert hr.get(endpoint).status_code == 200
+        assert hr.get(endpoint, params={'days': 0}).status_code == 422
+        assert hr.get(endpoint, params={'days': 91}).status_code == 422

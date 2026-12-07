@@ -18,7 +18,18 @@ def ready_booking(candidate, hr):
     response = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'}, content=resume_bytes())
     assert response.status_code == 201, response.text
     application = response.json()['id']
-    assert hr.post(f'/api/applications/{application}/screen').status_code == 200
+    mask_path = f'/api/applications/{application}/resume/mask'
+    source = hr.get(mask_path)
+    assert source.status_code == 200, source.text
+    reviewed = hr.put(mask_path, json={
+        'source_sha256': source.json()['source_sha256'],
+        'expected_source_revision': source.json()['source_revision'],
+        'expected_revision': source.json()['revision'],
+        'spans': [],
+    })
+    assert reviewed.status_code == 200, reviewed.text
+    screened = hr.post(f'/api/applications/{application}/screen')
+    assert screened.status_code == 200, screened.text
     assert hr.post(f'/api/applications/{application}/decision', json={'decision': 'advance'}).status_code == 200
     start = datetime.now(UTC) + timedelta(days=1)
     response = hr.post('/api/slots', json={'start_at': start.isoformat(), 'end_at': (start + timedelta(hours=1)).isoformat(), 'interviewer': 'Example'})
@@ -116,3 +127,14 @@ def test_screened_hr_decision_and_concurrent_booking(mode):  # noqa: F811
             assert db.execute("SELECT count(*) AS n FROM interviews WHERE status='scheduled'").fetchone()['n'] == 1
             assert db.execute("SELECT count(*) AS n FROM audit_events WHERE action='decision'").fetchone()['n'] == 2
             assert db.execute("SELECT count(*) AS n FROM audit_events WHERE action='interview_scheduled'").fetchone()['n'] == 1
+
+
+def test_decision_request_validation_matches_sqlite_limits(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as hr:
+        login(hr, 'hr')
+        invalid_decision = hr.post('/api/applications/1/decision', json={'decision': 'maybe'})
+        oversized_note = hr.post('/api/applications/1/decision', json={
+            'decision': 'advance', 'note': 'x' * 1001,
+        })
+        assert invalid_decision.status_code == 422
+        assert oversized_note.status_code == 422

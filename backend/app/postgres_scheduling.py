@@ -8,16 +8,19 @@ the separately enabled Calendar delivery routes require explicit HR action.
 import hashlib
 import json
 import secrets
+import time
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
-from app.auth import User
+from app.auth import COOKIE_NAME, User, token_digest
 from app.interview_calendar import _fold, _instant, _text
 from app.postgres_cancellation_email import DDL as CANCELLATION_EMAIL_DDL
 from app.postgres_cancellation_email import install_routes as install_cancellation_email_routes
+from app.postgres_feedback import current_review_record as current_rubric_review
 from app.postgres_google_calendar import DDL as GOOGLE_CALENDAR_DDL
 from app.postgres_google_calendar import cancellation_blocked
 from app.postgres_google_calendar import install_routes as install_google_calendar_routes
@@ -29,6 +32,7 @@ from app.postgres_offers import DDL as OFFER_DDL
 from app.postgres_offers import hire
 from app.postgres_offers import install_routes as install_offer_routes
 from app.postgres_rubric import _source as rubric_source
+from app.postgres_rubric import _source_context as review_source_context
 from app.recruitment import application_view
 from app.slots import BatchCommit, BatchPreview, BookSlot, SlotCreate
 
@@ -61,6 +65,11 @@ DDL = (
         interview_id bigint NOT NULL UNIQUE REFERENCES interviews(id),
         candidate_id bigint NOT NULL REFERENCES users(id),
         created_at timestamptz NOT NULL DEFAULT now())''',
+    '''CREATE TABLE IF NOT EXISTS candidate_interview_booking_reads (
+        booking_id bigint NOT NULL REFERENCES candidate_interview_bookings(id) ON DELETE CASCADE,
+        actor_id bigint NOT NULL REFERENCES users(id),
+        read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        PRIMARY KEY(booking_id,actor_id))''',
     '''CREATE TABLE IF NOT EXISTS slot_batches (
         id text PRIMARY KEY, created_by bigint NOT NULL REFERENCES users(id),
         payload text NOT NULL, fingerprint text NOT NULL,
@@ -99,6 +108,28 @@ DDL = (
         actor_id bigint NOT NULL REFERENCES users(id),
         read_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         PRIMARY KEY(withdrawal_id,actor_id))''',
+    '''CREATE TABLE IF NOT EXISTS hr_review_status_revisions (
+        application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+        revision bigint NOT NULL DEFAULT 0)''',
+    '''CREATE TABLE IF NOT EXISTS hr_review_references (
+        reference text PRIMARY KEY, application_id bigint NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+        actor_id bigint NOT NULL REFERENCES users(id), session_hash text NOT NULL,
+        source_digest text NOT NULL DEFAULT '', job_id text NOT NULL, status text NOT NULL,
+        revision bigint NOT NULL, status_revision bigint NOT NULL, expires_at bigint NOT NULL,
+        UNIQUE(actor_id,application_id))''',
+    "ALTER TABLE hr_review_references ADD COLUMN IF NOT EXISTS source_digest text NOT NULL DEFAULT ''",
+    'CREATE INDEX IF NOT EXISTS hr_review_references_expiry ON hr_review_references(expires_at)',
+    'CREATE INDEX IF NOT EXISTS hr_review_references_application ON hr_review_references(application_id,reference)',
+    '''CREATE OR REPLACE FUNCTION bump_hr_review_status_revision() RETURNS trigger
+        LANGUAGE plpgsql AS $$ BEGIN
+            INSERT INTO hr_review_status_revisions(application_id,revision) VALUES(NEW.id,1)
+            ON CONFLICT(application_id) DO UPDATE SET revision=hr_review_status_revisions.revision+1;
+            RETURN NEW;
+        END $$''',
+    'DROP TRIGGER IF EXISTS hr_review_status_changed ON applications',
+    '''CREATE TRIGGER hr_review_status_changed AFTER UPDATE OF status ON applications
+        FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
+        EXECUTE FUNCTION bump_hr_review_status_revision()''',
 )
 
 
@@ -106,9 +137,11 @@ DDL += OFFER_DDL + GOOGLE_CALENDAR_DDL + GOOGLE_EMAIL_DDL + CANCELLATION_EMAIL_D
 
 
 class Advance(BaseModel):
-    decision: str
-    note: str = ''
+    decision: Literal['advance', 'reject', 'hire']
+    note: str = Field(default='', max_length=1000)
     rubric_event_id: StrictInt | None = Field(default=None, gt=0)
+    review_reference: str | None = Field(default=None, min_length=32, max_length=32,
+                                         pattern=r'^[0-9a-f]{32}$')
 
 
 class Withdrawal(BaseModel):
@@ -134,6 +167,60 @@ def install_routes(app, connect, authenticate, authorize_locked):
         for row in rows:
             db.execute("INSERT INTO slot_audit_events(slot_id,actor_id,action) VALUES (%s,%s,'withdrawn_finalized')",
                        (row['id'], actor_id))
+
+    @app.post('/api/applications/{application_id}/hr-review-preview')
+    def hr_review_preview(application_id: int, request: Request,
+                          user: Annotated[User, Depends(authenticate)]):
+        now = int(time.time())
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            application, _, source_digest, source = review_source_context(db, application_id)
+            if len(application['resume_text']) > 4000 or len(source['text']) > 4000:
+                raise HTTPException(status_code=422, detail='Resume exceeds the review preview limit')
+            try:
+                job = {
+                    'id': application['job_id'],
+                    'title': application['title'],
+                    'required_skills': json.loads(application['required_skills']),
+                    'preferred_skills': json.loads(application['preferred_skills']),
+                    'responsibilities': json.loads(application['responsibilities']),
+                }
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=409, detail='Job requirements cannot be reviewed') from None
+            db.execute('DELETE FROM hr_review_references WHERE expires_at<=%s', (now,))
+            db.execute('DELETE FROM hr_review_references WHERE actor_id=%s AND application_id=%s',
+                       (user.id, application_id))
+            if db.execute('SELECT count(*) AS n FROM hr_review_references').fetchone()['n'] >= 2000:
+                raise HTTPException(status_code=503, detail='Review capacity reached; try again later')
+            status_revision = db.execute('''SELECT revision FROM hr_review_status_revisions
+                WHERE application_id=%s FOR SHARE''', (application_id,)).fetchone()
+            reference = uuid4().hex
+            db.execute('''INSERT INTO hr_review_references
+                (reference,application_id,actor_id,session_hash,source_digest,job_id,status,revision,status_revision,expires_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (reference, application_id, user.id, token_digest(request.cookies.get(COOKIE_NAME, '')),
+                 source_digest, application['job_id'], application['status'], source['mask_revision'],
+                 status_revision['revision'] if status_revision else 0, now + 600))
+            authorize_locked(db, request, user, 'hr')
+            return {'reference': reference, 'application_id': application_id,
+                    'job_id': application['job_id'], 'job': job, 'status': application['status'],
+                    'source': source['text'], 'source_status': source['status'],
+                    'notice': source['notice'], 'expires_in_seconds': 600}
+
+    def consume_review_reference(db, application_id, reference, request, user, application):
+        _, _, digest, source = review_source_context(db, application_id)
+        status_revision = db.execute('''SELECT revision FROM hr_review_status_revisions
+            WHERE application_id=%s FOR SHARE''', (application_id,)).fetchone()
+        row = db.execute('SELECT * FROM hr_review_references WHERE reference=%s FOR UPDATE',
+                         (reference,)).fetchone()
+        if (row is None or row['application_id'] != application_id or row['actor_id'] != user.id
+                or row['session_hash'] != token_digest(request.cookies.get(COOKIE_NAME, ''))
+                or row['source_digest'] != digest or row['job_id'] != application['job_id']
+                or row['status'] != application['status'] or row['revision'] != source['mask_revision']
+                or row['status_revision'] != (status_revision['revision'] if status_revision else 0)
+                or row['expires_at'] <= int(time.time())):
+            raise HTTPException(status_code=409, detail='Review expired or changed; review again before deciding')
+        db.execute('DELETE FROM hr_review_references WHERE reference=%s', (reference,))
 
     def owner(db, application_id, user):
         row = db.execute('SELECT * FROM applications WHERE id=%s AND candidate_id=%s FOR UPDATE',
@@ -235,6 +322,13 @@ def install_routes(app, connect, authenticate, authorize_locked):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             guard(db)
+            if payload.review_reference is not None:
+                reviewed_application = db.execute('SELECT * FROM applications WHERE id=%s FOR UPDATE',
+                                                  (application_id,)).fetchone()
+                if reviewed_application is None:
+                    raise HTTPException(status_code=404, detail='Application not found')
+                consume_review_reference(db, application_id, payload.review_reference,
+                                         request, user, reviewed_application)
             if payload.decision == 'hire':
                 result = application_view(hire(db, application_id, user, payload.note), user)
                 withdraw_finalized_slots(db, application_id, user.id)
@@ -276,26 +370,7 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=409, detail='A submitted, screened application is required')
             if payload.rubric_event_id is not None:
                 _, _, current_digest, _ = rubric_source(db, application_id)
-                review = db.execute('''SELECT h.source_digest,h.review_json,e.details,e.action,e.actor_id,h.reviewer_id,
-                    e.application_id AS audit_application
-                    FROM hr_rubric_history h JOIN audit_events e ON e.id=h.audit_event_id
-                    JOIN hr_rubric_assessments a ON a.application_id=h.application_id
-                    WHERE h.application_id=%s AND h.audit_event_id=%s
-                    AND h.source_digest=a.source_digest AND h.review_json=a.review_json AND h.reviewer_id=a.reviewer_id
-                    AND h.audit_event_id=(SELECT max(audit_event_id) FROM hr_rubric_history WHERE application_id=%s)
-                    FOR SHARE OF h,e,a''', (application_id, payload.rubric_event_id, application_id)).fetchone()
-                try:
-                    details = json.loads(review['details']) if review else None
-                    content = json.loads(review['review_json']) if review else None
-                    valid = (review and review['source_digest'] == current_digest and
-                             review['action'] == 'rubric_reviewed' and review['actor_id'] == review['reviewer_id'] and
-                             review['audit_application'] == application_id and
-                             details.get('source_digest') == current_digest and
-                             details.get('review_digest') == hashlib.sha256(review['review_json'].encode()).hexdigest() and
-                             any(item.get('score') is not None for item in content['items']))
-                except (TypeError, ValueError, KeyError, AttributeError):
-                    valid = False
-                if not valid:
+                if current_rubric_review(db, application_id, payload.rubric_event_id, current_digest) is None:
                     raise HTTPException(status_code=409, detail='Current reviewed rubric assessment required')
             elif row['score_json'] is None or not db.execute('''SELECT 1 FROM screening_history h JOIN audit_events e ON e.id=h.audit_event_id
                 WHERE e.application_id=%s AND e.action='screened' AND h.score_json=%s LIMIT 1''',
@@ -474,8 +549,33 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return [dict(row) for row in rows]
 
     @app.get('/api/slots')
-    def list_slots(request: Request, user: Annotated[User, Depends(authenticate)], application_id: int):
+    def list_slots(request: Request, user: Annotated[User, Depends(authenticate)],
+                   application_id: int | None = Query(default=None),
+                   target_application_id: int | None = Query(default=None)):
         with connect() as db:
+            if user.role == 'hr':
+                authorize_locked(db, request, user, 'hr')
+                if target_application_id is not None and target_application_id <= 0:
+                    raise HTTPException(status_code=422, detail='Application is invalid')
+                query = '''SELECT s.*, EXISTS (SELECT 1 FROM interviews i
+                    WHERE i.slot_id=s.id AND i.status='scheduled') AS booked
+                    FROM interview_slots s'''
+                params = ()
+                if target_application_id is not None:
+                    query += ' WHERE s.target_application_id=%s'
+                    params = (target_application_id,)
+                query += ' ORDER BY s.start_at,s.id'
+                rows = db.execute(query, params).fetchall()
+                authorize_locked(db, request, user, 'hr')
+                return [{
+                    'id': row['id'], 'start_at': row['start_at'], 'end_at': row['end_at'],
+                    'interviewer': row['interviewer'], 'target_application_id': row['target_application_id'],
+                    'booked': bool(row['booked']), 'withdrawn': bool(row['withdrawn']),
+                } for row in rows]
+            if user.role != 'candidate' or target_application_id is not None:
+                raise HTTPException(status_code=403, detail='Access denied')
+            if application_id is None or application_id <= 0:
+                raise HTTPException(status_code=422, detail='Application is required')
             authorize_locked(db, request, user, 'candidate')
             application = owner(db, application_id, user)
             if db.execute("SELECT 1 FROM interviews WHERE application_id=%s AND status='scheduled' AND NOT completed", (application_id,)).fetchone():
@@ -495,13 +595,21 @@ def install_routes(app, connect, authenticate, authorize_locked):
             return [dict(row) for row in rows]
 
     @app.post('/api/slots/{slot_id}/withdraw')
-    def withdraw_private_slot(slot_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+    def withdraw_private_slot(slot_id: int, request: Request, user: Annotated[User, Depends(authenticate)],
+                              expected_application_id: int | None = Query(default=None, gt=0)):
         with connect() as db:
             authorize_locked(db, request, user, 'hr')
             guard(db)
             slot = db.execute('SELECT * FROM interview_slots WHERE id=%s FOR UPDATE', (slot_id,)).fetchone()
             if slot is None or slot['target_application_id'] is None:
                 raise HTTPException(status_code=404, detail='Private slot not found')
+            if expected_application_id is not None:
+                application = db.execute('SELECT candidate_id,status FROM applications WHERE id=%s',
+                                         (expected_application_id,)).fetchone()
+                if (slot['target_application_id'] != expected_application_id or application is None
+                        or application['status'] != 'advanced'
+                        or slot['target_candidate_id'] != application['candidate_id']):
+                    raise HTTPException(status_code=409, detail='Slot or application changed; reload before withdrawing')
             if slot['withdrawn']:
                 raise HTTPException(status_code=409, detail='Slot already withdrawn')
             if db.execute("SELECT 1 FROM interviews WHERE slot_id=%s AND status='scheduled'", (slot_id,)).fetchone():
@@ -525,6 +633,43 @@ def install_routes(app, connect, authenticate, authorize_locked):
                 raise HTTPException(status_code=403, detail='Access denied')
             authorize_locked(db, request, user)
             return [dict(row) for row in rows]
+
+    @app.get('/api/hr/interview-bookings')
+    def list_candidate_bookings(request: Request, user: Annotated[User, Depends(authenticate)],
+                                before: int | None = Query(default=None, gt=0),
+                                limit: int = Query(default=20, ge=1, le=50)):
+        """Show bounded candidate booking notices with per-HR read state."""
+        if before is not None and before > 9223372036854775807:
+            raise HTTPException(status_code=422, detail='Cursor is outside the supported range')
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            rows = db.execute('''SELECT b.id,b.interview_id,b.created_at,i.application_id,
+                    i.start_at,i.end_at,i.status AS interview_status,
+                    EXISTS (SELECT 1 FROM candidate_interview_booking_reads r
+                        WHERE r.booking_id=b.id AND r.actor_id=%s) AS is_read
+                FROM candidate_interview_bookings b JOIN interviews i ON i.id=b.interview_id
+                WHERE (%s::bigint IS NULL OR b.id<%s)
+                ORDER BY b.id DESC LIMIT %s''',
+                (user.id,before,before,limit+1)).fetchall()
+            more = len(rows) > limit
+            authorize_locked(db, request, user, 'hr')
+            return {'items': [{**dict(row), 'is_read': bool(row['is_read'])} for row in rows[:limit]],
+                    'next_before': rows[limit-1]['id'] if more else None,
+                    'notice': 'Local notices only. Interview status can change; no email or calendar action was sent.'}
+
+    @app.post('/api/hr/interview-bookings/{booking_id}/read')
+    def acknowledge_candidate_booking(booking_id: int, request: Request,
+                                      user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT 1 FROM candidate_interview_bookings WHERE id=%s FOR SHARE',
+                              (booking_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Notice not found')
+            db.execute('''INSERT INTO candidate_interview_booking_reads(booking_id,actor_id)
+                VALUES (%s,%s) ON CONFLICT DO NOTHING''', (booking_id,user.id))
+            authorize_locked(db, request, user, 'hr')
+            return {'id': booking_id, 'is_read': True}
 
     @app.get('/api/interviews/{interview_id}/calendar')
     def interview_calendar(interview_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):

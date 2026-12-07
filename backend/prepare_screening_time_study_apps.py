@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from docx import Document
@@ -85,6 +86,138 @@ def _docx(text: str) -> bytes:
     return content.getvalue()
 
 
+def _render_reviewer_packet(share: Path, reviewer: str, port: int) -> None:
+    """Create a readable, one-case-per-page copy without draft system labels."""
+    from xml.sax.saxutils import escape
+
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import (
+        PageBreak,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    font_candidates = (
+        (Path(r'C:\Windows\Fonts\segoeui.ttf'), Path(r'C:\Windows\Fonts\segoeuib.ttf')),
+        (Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+         Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')),
+    )
+    fonts = next(((regular, bold) for regular, bold in font_candidates
+                  if regular.is_file() and bold.is_file()), None)
+    if fonts is None:
+        raise RuntimeError('A Unicode font with Arabic glyphs is required to render study packets.')
+    if 'StudySans' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('StudySans', str(fonts[0])))
+        pdfmetrics.registerFont(TTFont('StudySans-Bold', str(fonts[1])))
+        pdfmetrics.registerFontFamily('StudySans', normal='StudySans', bold='StudySans-Bold',
+                                      italic='StudySans', boldItalic='StudySans-Bold')
+
+    packet = json.loads((share / f'{reviewer}-packet.json').read_text(encoding='utf-8'))
+    crosswalk = json.loads((share / f'{reviewer}-applications.json').read_text(encoding='utf-8'))
+    application_ids = {row['case_id']: row['application_id'] for row in crosswalk}
+    palette = {'navy': colors.HexColor('#12243A'), 'ink': colors.HexColor('#203247'),
+               'muted': colors.HexColor('#5E7183'), 'teal': colors.HexColor('#087E8B'),
+               'pale': colors.HexColor('#EFF5F6'), 'line': colors.HexColor('#D9E2E8'),
+               'white': colors.white}
+    styles = getSampleStyleSheet()
+    title = ParagraphStyle('StudyTitle', parent=styles['Title'], fontName='StudySans-Bold',
+                           fontSize=20, leading=24, textColor=palette['navy'], alignment=TA_LEFT,
+                           spaceAfter=8)
+    section = ParagraphStyle('StudySection', parent=styles['Heading2'], fontName='StudySans-Bold',
+                             fontSize=12, leading=15, textColor=palette['navy'], spaceBefore=4,
+                             spaceAfter=4)
+    body = ParagraphStyle('StudyBody', parent=styles['BodyText'], fontName='StudySans',
+                          fontSize=10, leading=14, textColor=palette['ink'], spaceAfter=3)
+    small = ParagraphStyle('StudySmall', parent=body, fontSize=8, leading=10,
+                           textColor=palette['muted'])
+    label = ParagraphStyle('StudyLabel', parent=body, fontName='StudySans-Bold', fontSize=9,
+                           leading=11, textColor=palette['navy'])
+
+    def display(value) -> str:
+        if isinstance(value, (list, tuple)):
+            value = ', '.join(str(item) for item in value)
+        lines = str(value or 'Not specified').splitlines()
+        rendered = []
+        for line in lines:
+            if any('\u0600' <= char <= '\u06ff' for char in line):
+                line = get_display(arabic_reshaper.reshape(line))
+            rendered.append(escape(line) if line else '&nbsp;')
+        return '<br/>'.join(rendered)
+
+    def decorate(canvas, document):
+        canvas.saveState()
+        width, height = letter
+        canvas.setFillColor(palette['navy'])
+        canvas.rect(0, height - 0.12 * inch, width, 0.12 * inch, fill=1, stroke=0)
+        canvas.setFont('StudySans-Bold', 7)
+        canvas.setFillColor(palette['muted'])
+        canvas.drawString(0.62 * inch, height - 0.38 * inch,
+                          f'TAWZEEFAI  /  SYNTHETIC SCREENING STUDY  /  {reviewer}')
+        canvas.setStrokeColor(palette['line'])
+        canvas.line(0.62 * inch, 0.48 * inch, width - 0.62 * inch, 0.48 * inch)
+        canvas.setFont('StudySans', 7)
+        canvas.drawString(0.62 * inch, 0.29 * inch, 'Fictional development data  |  Keep reviewer materials private')
+        canvas.drawRightString(width - 0.62 * inch, 0.29 * inch,
+                               f'{document.page} / {len(packet["trials"])}')
+        canvas.restoreState()
+
+    destination = share / f'{reviewer}-screening-packet.pdf'
+    document = SimpleDocTemplate(str(destination), pagesize=letter, leftMargin=0.62 * inch,
+                                 rightMargin=0.62 * inch, topMargin=0.64 * inch,
+                                 bottomMargin=0.64 * inch,
+                                 title=f'TawzeefAI Synthetic Screening Study - {reviewer}',
+                                 author='TawzeefAI Project Team')
+    story = []
+    for index, trial in enumerate(packet['trials']):
+        condition = trial['condition']
+        case_id = trial['case_id']
+        app_line = (f'Local assisted application ID: {application_ids[case_id]} - '
+                    f'http://127.0.0.1:{port}/') if condition == 'assisted' else 'Use this page only; do not open the app.'
+        condition_color = palette['teal'] if condition == 'assisted' else palette['navy']
+        condition_style = ParagraphStyle(f'StudyCondition{reviewer}{index}', parent=label,
+                                         textColor=condition_color)
+        overview = Table([[Paragraph(f'TRIAL {trial["trial"]:02d} OF {len(packet["trials"])}', label),
+                           Paragraph(condition.upper(), condition_style),
+                           Paragraph(f'CASE {escape(case_id)}', label)]],
+                         colWidths=[1.5 * inch, 1.6 * inch, 3.5 * inch])
+        overview.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), palette['pale']),
+            ('BOX', (0, 0), (-1, -1), 0.6, palette['line']),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8), ('RIGHTPADDING', (0, 0), (-1, -1), 7),
+            ('TOPPADDING', (0, 0), (-1, -1), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        role = trial['role']
+        story.extend([Spacer(1, 3), Paragraph(f'Reviewer {reviewer} - Case review', title), overview,
+                      Spacer(1, 9), Paragraph(display(app_line), small),
+                      Paragraph('Job', section), Paragraph(display(role['title']), body),
+                      Paragraph('Required skills', section),
+                      Paragraph(display(role['required_skills']), body),
+                      Paragraph('Preferred skills', section),
+                      Paragraph(display(role['preferred_skills']), body)])
+        if role.get('responsibilities'):
+            story.extend([Paragraph('Responsibilities', section),
+                          Paragraph(display(role['responsibilities']), body)])
+        story.extend([Paragraph('Fictional résumé', section),
+                      Paragraph(display(trial['resume']), body), Spacer(1, 10),
+                      Paragraph('Record your start time, end time, and evidence outcome on your assigned CSV. '
+                                'Do not record names, demographic details, or free-text rationale.', small)])
+        if index + 1 < len(packet['trials']):
+            story.append(PageBreak())
+    document.build(story, onFirstPage=decorate, onLaterPages=decorate)
+
+
 def _seed_reviewer(output: Path, reviewer: str, schedule: list, cases: dict,
                    profiles: dict, jobs: dict) -> dict:
     database = output / f'{reviewer}-assisted-app.sqlite3'
@@ -152,10 +285,13 @@ def _write_study_materials(study: Path, output: Path, run_directory: Path):
             shutil.copyfile(study / name, share / name)
         shutil.copyfile(output / f'{reviewer}-applications.json', share / f'{reviewer}-applications.json')
         shutil.copyfile(guide, share / 'STUDY-GUIDE.md')
+        _render_reviewer_packet(share, reviewer, port)
         (share / 'README.txt').write_text(
             f'''TawzeefAI Synthetic Screening-Time Pilot — {reviewer}
 
 Use only your assigned packet, observation sheet, and app. Do not open the other reviewer's folder or app.
+
+The PDF is a printable copy of your assigned packet. Its trial order and conditions match the JSON packet.
 
 Your isolated HR app is available on this computer at http://127.0.0.1:{port}/. Sign in with username hr and password hr-demo-only. It contains only your 15 assisted cases. Follow the order and condition labels in your packet. For manual cases, do not open the app; use the résumé text in your packet. For assisted cases, use the application ID mapping and review the app output rather than accepting it automatically.
 
@@ -163,6 +299,11 @@ Do not enter names, contact details, demographic data, real applicant informatio
 
 These are fictional development samples. This two-person pilot is not representative evidence, hiring-accuracy validation, a causal estimate, or proof of fairness. Participation requires reading STUDY-GUIDE.md and completing its consent and training steps. The app is loopback-only and is not reachable from other computers.
 ''', encoding='utf-8')
+        with zipfile.ZipFile(output / f'TawzeefAI-Time-Study-{reviewer}.zip', 'w',
+                             compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(share.iterdir()):
+                if path.is_file():
+                    archive.write(path, arcname=path.name)
     quoted_output = run_directory.as_posix().replace("'", "''")
     (output / 'README.txt').write_text(
         f'''TawzeefAI Assisted Screening-Time Pilot Workspaces

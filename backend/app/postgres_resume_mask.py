@@ -156,6 +156,14 @@ def install_routes(app, connect, authenticate, authorize_locked):
             db.execute('''INSERT INTO audit_events(application_id,actor_id,action,details)
                 VALUES(%s,%s,'resume_mask_reviewed',%s)''',
                 (application_id, user.id, json.dumps({'revision': next_revision, 'span_count': len(payload.spans)})))
+            db.execute('''UPDATE auto_provisional_jobs SET state='pending',attempts=0,lease_token=NULL,lease_until=NULL,
+                job_id=NULL,job_revision=NULL,assignment_revision=NULL,source_revision=NULL,mask_revision=NULL,
+                source_review_status=NULL,automatic_masked=NULL,additional_masked=NULL,score=NULL,
+                required_mentioned=NULL,required_total=NULL,completed_at=NULL
+                WHERE snapshot_id=(SELECT id FROM provisional_snapshots WHERE application_id=%s
+                    ORDER BY id DESC LIMIT 1) AND snapshot_id IN (
+                        SELECT id FROM provisional_snapshots WHERE application_id=%s AND snapshot_kind='pending')''',
+                (application_id, application_id))
             authorize_locked(db, request, user, 'hr')
             source = masked_source(db, application_id)
             return {key: value for key, value in source.items() if key != 'text'}

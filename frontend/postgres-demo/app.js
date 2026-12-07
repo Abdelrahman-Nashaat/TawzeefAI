@@ -11,6 +11,12 @@ let jobRevision = null;
 let conversationId = null;
 let conversationGeneration = 0;
 let pdfReview = null;
+let auditTimelineCursor = null;
+let auditTimelineGeneration = 0;
+let auditTimelineFilters = '';
+let rubricAuditCursor = null;
+let rubricAuditGeneration = 0;
+let rubricAuditFilters = '';
 class StaleSession extends Error {}
 function ensureCurrent(generation) { if (generation !== sessionGeneration) throw new StaleSession(); }
 
@@ -29,6 +35,206 @@ function localizedStatus(value) {
   if (window.TawzeefAI18n?.language === "ar" && status === "advanced") return "طلب متقدم";
   return status.replaceAll("_", " ");
 }
+
+async function loadRubricTriage(target, jobId) {
+  // Keep generated copy in English so the document language observer can
+  // translate it and restore it correctly when the user switches languages.
+  target.replaceChildren(element("p", "Loading review priorities…"));
+  try {
+    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/rubric/triage`);
+    if (!target.isConnected) return;
+    if (!data || !Array.isArray(data.items) || !Number.isSafeInteger(data.version)) {
+      throw new Error("Could not read review priorities.");
+    }
+    const message = element("p");
+    message.setAttribute("aria-live", "polite");
+    const form = element("form");
+    const label = element("label", "Review-priority threshold (0–100)");
+    const threshold = element("input");
+    threshold.type = "number"; threshold.min = "0"; threshold.max = "100"; threshold.step = "1";
+    threshold.required = true;
+    if (data.threshold !== null && data.threshold !== undefined) threshold.value = String(data.threshold);
+    label.append(threshold);
+    const save = element("button", "Save threshold"); save.type = "submit";
+    form.append(label, save);
+    const reload = button("Refresh recommendations", () => loadRubricTriage(target, jobId));
+    const listing = element("div");
+    const recommendationLabels = {
+      threshold_not_configured: "No threshold is configured for this job.",
+      unknown: "Assessment is missing or outdated; review required",
+      priority_review: "Priority for human review",
+      needs_review: "Needs human review",
+      inconclusive: "The score range overlaps the threshold; outcome is unresolved.",
+      finalized: "Closed application; excluded from priority list",
+    };
+    const priorityOrder = {priority_review: 0, inconclusive: 1, unknown: 2,
+      threshold_not_configured: 3, needs_review: 4, finalized: 5};
+    for (const item of [...data.items].sort((left, right) =>
+      (priorityOrder[left.recommendation] ?? 5) - (priorityOrder[right.recommendation] ?? 5))) {
+      const card = element("article");
+      const status = String(item.application_status || "").replaceAll("_", " ");
+      card.append(element("h4", `Application #${item.application_id}`),
+        element("p", `Application status: ${status}`),
+        element("p", recommendationLabels[item.recommendation] || "Recommendation unavailable; review the application."));
+      if (item.assessment_status === "outdated") {
+        card.append(element("p", "Assessment is outdated and needs a new review."));
+      } else if (item.assessment_status === "not_assessed") {
+        card.append(element("p", "No assessment is saved for this application."));
+      }
+      if (item.bounds) {
+        card.append(element("p", `Assessment range: ${item.bounds.minimum}–${item.bounds.maximum} / 100 · coverage: ${item.bounds.coverage_percent}%`));
+      }
+      listing.append(card);
+    }
+    if (!data.items.length) listing.append(element("p", "No applications for this job."));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const value = Number(threshold.value);
+      if (threshold.value === "" || !Number.isInteger(value) || value < 0 || value > 100) {
+        message.textContent = "Enter a whole number from 0 to 100.";
+        return;
+      }
+      save.disabled = true; threshold.disabled = true; reload.disabled = true;
+      let uncertain = false;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(jobId)}/rubric/triage-threshold`,
+          jsonPut({threshold: value, expected_version: data.version}));
+        if (target.isConnected) await loadRubricTriage(target, jobId);
+      } catch (error) {
+        uncertain = error instanceof TypeError;
+        if (!isStale(error) && target.isConnected) {
+          message.textContent = (uncertain
+            ? "Could not connect. Refresh recommendations to verify before retrying."
+            : error.message);
+        }
+      } finally {
+        save.disabled = uncertain; threshold.disabled = uncertain; reload.disabled = false;
+      }
+    });
+    target.replaceChildren(element("h4", "Review application priorities"),
+      element("p", data.notice), message, form, reload, listing);
+  } catch (error) {
+    if (!isStale(error) && target.isConnected) {
+      target.replaceChildren(element("p", error instanceof TypeError
+        ? "Could not connect to the server." : error.message));
+    }
+  }
+}
+
+async function loadProvisionalQueue(target, jobId, after = 0, previousItems = []) {
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  target.replaceChildren(element("p", translate("Loading provisional screening queue…")));
+  try {
+    const data = await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-queue?after=${encodeURIComponent(after)}`);
+    if (!target.isConnected) return;
+    if (!data || !Array.isArray(data.items) || !Number.isSafeInteger(data.version)) {
+      throw new Error(translate("Could not read the provisional screening queue."));
+    }
+    const message = element("p"); message.setAttribute("aria-live", "polite");
+    const form = element("form");
+    const label = element("label", translate("Keyword-review threshold (0–100)"));
+    const threshold = element("input");
+    threshold.type = "number"; threshold.min = "0"; threshold.max = "100"; threshold.step = "1";
+    threshold.required = true;
+    if (data.threshold !== null && data.threshold !== undefined) threshold.value = String(data.threshold);
+    label.append(threshold);
+    const save = element("button", translate("Save threshold")); save.type = "submit";
+    form.append(label, save);
+    const notice = element("p", data.notice);
+    const listing = element("div");
+    const labels = {
+      not_screened: translate("Not screened; HR review required"),
+      pending: translate("Pending; waiting for worker or HR review"),
+      stale: translate("Stale automatic result; refresh or review manually"),
+      mask_review_required: translate("HR résumé-mask review required"),
+      manual_review_required: translate("Manual HR review required"),
+      threshold_not_configured: translate("Threshold not configured"),
+      priority_review: translate("Priority for human review"),
+      needs_review: translate("Needs human review"),
+      finalized: translate("Closed application; excluded from priority"),
+      review_record_invalid: translate("Screening record is invalid; inspect history"),
+    };
+    const rank = {priority_review: 0, not_screened: 1, mask_review_required: 2,
+      manual_review_required: 3, pending: 4, stale: 5, review_record_invalid: 6,
+      threshold_not_configured: 7, needs_review: 8, finalized: 9};
+    const items = [...previousItems, ...data.items].sort((a, b) =>
+      (rank[a.recommendation] ?? 6) - (rank[b.recommendation] ?? 6)
+      || (b.score ?? -1) - (a.score ?? -1));
+    for (const item of items) {
+      const card = element("article");
+      card.append(element("h4", `Application #${item.application_id}`),
+        element("p", `${translate("Application status:")} ${translate(String(item.application_status || "").replaceAll("_", " "))}`),
+        element("p", labels[item.recommendation] || translate("Recommendation unavailable; review the application manually.")));
+      if (item.automatic_state) card.append(element("p", translate(`Automatic worker: ${item.automatic_state}.`)));
+      const origin = item.origin === "system_worker" ? translate("Automatic worker")
+        : item.origin === "hr" ? translate("HR refresh") : translate("not yet scored");
+      card.append(element("p", `${translate("Result source:")} ${origin}.`));
+      if (item.score !== null && item.score !== undefined) {
+        card.append(element("p", translate(`Local keyword mentions: ${item.score}% (${item.required_mentioned}/${item.required_total} required skills)`)));
+      }
+      if (item.recommendation !== "finalized") {
+        const refresh = button(translate("Refresh provisional result"), async () => {
+          refresh.disabled = true;
+          try {
+            await api(`/api/applications/${encodeURIComponent(item.application_id)}/provisional-screening`,
+              jsonPost({expected_snapshot_id: item.snapshot_id}));
+            if (target.isConnected) await loadProvisionalQueue(target, jobId);
+          } catch (error) {
+            if (!isStale(error) && target.isConnected) message.textContent =
+              translate("Refresh failed. Review the mask and current application manually, or reload the queue.");
+            refresh.disabled = false;
+          }
+        });
+        card.append(refresh);
+      }
+      listing.append(card);
+    }
+    if (!items.length) listing.append(element("p", translate("No applications for this job.")));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const value = Number(threshold.value);
+      if (threshold.value === "" || !Number.isInteger(value) || value < 0 || value > 100) {
+        message.textContent = translate("Enter a whole number from 0 to 100."); return;
+      }
+      save.disabled = true; threshold.disabled = true;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(jobId)}/provisional-threshold`,
+          jsonPut({threshold: value, expected_version: data.version}));
+        if (target.isConnected) await loadProvisionalQueue(target, jobId);
+      } catch (error) {
+        if (!isStale(error) && target.isConnected) message.textContent = error.message;
+      } finally { save.disabled = false; threshold.disabled = false; }
+    });
+    const content = [element("h4", translate("Provisional keyword screening")),
+      element("p", translate(data.worker?.note || "Worker status is unavailable.")),
+      element("p", translate(data.notice)), message, form, listing];
+    if (data.next_after !== null && data.next_after !== undefined) {
+      const more = button(translate("Load more applications"), async () => {
+        more.disabled = true;
+        try { await loadProvisionalQueue(target, jobId, data.next_after, items); }
+        finally { more.disabled = false; }
+      });
+      content.push(more);
+    }
+    target.replaceChildren(...content);
+  } catch (error) {
+      if (!isStale(error) && target.isConnected) target.replaceChildren(element("p", translate(error.message)));
+  }
+}
+
+const workflowStepLabels = {
+  screen: "Screen résumé",
+  human_review: "Human review",
+  schedule_interview: "Schedule an interview",
+  await_interview: "Wait for the interview",
+  confirm_interview: "Confirm the interview",
+  review_interview: "Review interview details",
+  prepare_offer: "Prepare an offer",
+  await_offer_response: "Wait for the offer response",
+  finalize_hire: "Finalize the hiring decision",
+  review_offer: "Review the offer status",
+  complete: "Complete",
+};
 
 function rawElement(tag, text, className) {
   const node = element(tag, text, className);
@@ -93,10 +299,10 @@ function setupScreeningHistory(target, applicationId) {
 function message(text) { $("message").textContent = text; }
 function updateResumeOcrControls() {
   const file = $("resume").files?.[0];
-  const supported = Boolean(file?.name?.toLowerCase().endsWith(".pdf"));
-  $("resume-ocr").disabled = !supported;
-  if (!supported) $("resume-ocr").checked = false;
-  $("resume-ocr-language").disabled = !supported || !$("resume-ocr").checked;
+  const state = window.TawzeefAIOcrFormOptions.controlState(file?.name, $("resume-ocr").checked);
+  $("resume-ocr").disabled = !state.supported;
+  $("resume-ocr").checked = state.checked;
+  $("resume-ocr-language").disabled = state.languageDisabled;
 }
 function signedOut() {
   sessionGeneration++;
@@ -118,7 +324,7 @@ function signedOut() {
   updateResumeOcrControls();
   $("slot-form").reset();
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
-  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
+  for (const id of ["applications", "interviews", "notices", "submission-notices", "withdrawal-notices", "dashboard-results", "evaluation-results", "capstone-evaluation-results", "knowledge-results", "knowledge-documents", "hr-job-list"]) $(id).replaceChildren();
   $("more-withdrawals").hidden = true;
   $("admin-panel").hidden = true; $("admin-users").replaceChildren(); $("admin-audit").replaceChildren();
   $("knowledge-form").reset(); $("knowledge-add").reset(); $("knowledge-pdf").reset();
@@ -150,6 +356,17 @@ async function api(path, options = {}) {
 
 function jsonPost(body) {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+async function reviewDecisionReference(applicationId) {
+  const preview = await api(`/api/applications/${applicationId}/hr-review-preview`, jsonPost({}));
+  const requirements = [
+    ...(preview.job?.required_skills || []),
+    ...(preview.job?.preferred_skills || []),
+    ...(preview.job?.responsibilities || [])
+  ].join("\n• ");
+  const message = `Review the current application before deciding.\nJob: ${preview.job?.title || preview.job_id}\nStatus: ${preview.status}\nMask status: ${preview.source_status}\n\nJob requirements:\n• ${requirements || "No requirements listed"}\n\nMasked résumé:\n${preview.source}\n\n${preview.notice}\n\nContinue only after reviewing this current material.`;
+  return window.confirm(message) ? preview.reference : null;
 }
 
 function jsonPut(body) {
@@ -426,8 +643,15 @@ async function showRubric(application, container) {
   const generation = sessionGeneration;
   const source = await api(`/api/applications/${application.id}/rubric-source`);
   ensureCurrent(generation);
+  const savedEvidence = await api(`/api/applications/${application.id}/rubric/evidence`);
+  ensureCurrent(generation);
+  if (!Array.isArray(savedEvidence)) throw new Error("Could not load current résumé evidence.");
+  const availableEvidence = [...savedEvidence];
+  const evidenceSelectors = [];
   const panel = element("div");
-  panel.append(element("p", "HR judgment only. Masking is incomplete; evidence does not verify qualifications. Leave a score blank when unknown. Select evidence in the CV and use the corresponding button."));
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const pendingEvidence = [];
+  panel.append(element("p", "Assess each job criterion as met, missing from the available source, or unknown. HR must review every judgment. Missing means not demonstrated in this source, not inability. Masking is incomplete; evidence does not verify qualifications."));
   panel.append(element("pre", JSON.stringify(source.job, null, 2)));
   const cv = element("textarea");
   cv.readOnly = true; cv.value = source.resume_text; cv.rows = 12;
@@ -457,54 +681,140 @@ async function showRubric(application, container) {
     semanticResults.replaceChildren(...rows);
   }), semanticResults);
   const form = element("form");
-  const categories = [["mandatory_skills", "Mandatory skills (40%)"], ["preferred_skills", "Preferred skills (15%)"], ["experience", "Experience (20%)"], ["projects", "Projects (15%)"], ["education", "Education (10%)"]];
+  const labels = {mandatory: "Mandatory", preferred: "Preferred", experience: "Experience", projects: "Projects", education: "Education"};
   const fields = [];
-  for (const [category, labelText] of categories) {
-    const row = element("div");
-    const label = element("label", `${labelText} score (0-100, blank if unknown) `);
-    const score = element("input"); score.type = "number"; score.min = "0"; score.max = "100"; score.step = "1";
-    label.append(score); const evidence = element("span", "No evidence selected");
-    let selection = null;
-    row.append(label, button("Use selected evidence", async () => {
-      ensureCurrent(generation);
-      const start = cv.selectionStart, end = cv.selectionEnd;
-      if (cv.value !== source.resume_text.replace(/\r\n?/g, "\n")) throw new Error("CV display changed; reopen the rubric.");
-      if (start === end || !cv.value.slice(start, end).trim()) throw new Error("Select nonempty CV evidence first.");
-      const sourceOffset = (position) => {
-        let offset = 0, display = 0;
-        while (display < position && offset < source.resume_text.length) {
-          if (source.resume_text[offset] === "\r" && source.resume_text[offset + 1] === "\n") offset++;
-          offset++; display++;
-        }
-        return offset;
-      };
-      const originalStart = sourceOffset(start), originalEnd = sourceOffset(end);
-      const splitsSurrogate = (i) => i > 0 && i < source.resume_text.length && /[\uD800-\uDBFF]/.test(source.resume_text[i - 1]) && /[\uDC00-\uDFFF]/.test(source.resume_text[i]);
-      if (splitsSurrogate(originalStart) || splitsSurrogate(originalEnd)) throw new Error("Select complete characters.");
-      // DOM selections use UTF-16 units; the API uses Unicode code-point offsets.
-      selection = { start: Array.from(source.resume_text.slice(0, originalStart)).length,
-        end: Array.from(source.resume_text.slice(0, originalEnd)).length };
-      if (selection.end - selection.start > 1000) { selection = null; throw new Error("Evidence exceeds 1000 characters."); }
-      evidence.textContent = `Selected: ${source.resume_text.slice(originalStart, originalEnd)}`;
-    }), evidence);
-    fields.push({ category, score, selected: () => selection }); form.append(row);
+  function selectEvidence(criterionRef) {
+    ensureCurrent(generation);
+    return window.TawzeefAIEvidenceBundle.createReviewedPassage({
+      sourceText: source.resume_text,
+      displayText: cv.value,
+      selectionStart: cv.selectionStart,
+      selectionEnd: cv.selectionEnd,
+      criterionRef,
+    });
   }
+  for (const criterion of source.criteria || []) {
+    const row = element("div");
+    row.append(element("strong", `${labels[criterion.category] || criterion.category} · ${criterion.label} `));
+    const statusLabel = element("label", "Assessment ");
+    const status = element("select");
+    for (const [value, text] of [["unknown", "Unknown"], ["met", "Met"], ["missing", "Not demonstrated"]]) {
+      const option = element("option", text); option.value = value; status.append(option);
+    }
+    statusLabel.append(status);
+    const evidence = element("span", "No evidence selected");
+    const evidenceRefs = [];
+    const pendingForCriterion = [];
+    const savedEvidenceLabel = element("label", "Attach a saved excerpt ");
+    const savedEvidenceSelect = element("select");
+    savedEvidenceSelect.setAttribute("aria-label", `Saved evidence for ${criterion.label}`);
+    function refreshSavedEvidence() {
+      const placeholder = element("option", "Choose current evidence");
+      placeholder.value = "";
+      savedEvidenceSelect.replaceChildren(placeholder, ...availableEvidence.map((item) => {
+        const option = element("option", `${item.evidence_ref}: ${item.excerpt}`);
+        option.value = item.evidence_ref;
+        return option;
+      }));
+      savedEvidenceSelect.value = "";
+    }
+    refreshSavedEvidence();
+    evidenceSelectors.push(refreshSavedEvidence);
+    savedEvidenceLabel.append(savedEvidenceSelect);
+    const attachSavedEvidence = button("Attach saved evidence", () => {
+      const selected = availableEvidence.find((item) => item.evidence_ref === savedEvidenceSelect.value);
+      if (!selected || evidenceRefs.includes(selected.evidence_ref) || evidenceRefs.length >= 20) return;
+      evidenceRefs.push(selected.evidence_ref);
+      evidence.textContent = `${evidenceRefs.length} evidence reference(s); latest: ${selected.excerpt}`;
+      savedEvidenceSelect.value = "";
+    });
+    const attestationLabel = element("label", "I reviewed the available source for absence ");
+    const absenceAttestation = element("input"); absenceAttestation.type = "checkbox";
+    attestationLabel.prepend(absenceAttestation);
+    attestationLabel.hidden = true;
+    status.addEventListener("change", () => { attestationLabel.hidden = status.value !== "missing"; });
+    row.append(statusLabel, button("Queue selected evidence", async () => {
+      if (pendingEvidence.length >= 30) throw new Error("Select no more than 30 excerpts in one evidence bundle.");
+      const queued = selectEvidence(criterion.criterion_ref);
+      if (pendingForCriterion.some((item) => item.start === queued.start && item.end === queued.end)) {
+        throw new Error("This excerpt is already queued for this criterion.");
+      }
+      pendingEvidence.push(queued); pendingForCriterion.push(queued); renderPendingEvidence();
+      evidence.textContent = `${pendingForCriterion.length} excerpt(s) queued; save the bundle to attach them.`;
+    }), savedEvidenceLabel, attachSavedEvidence, evidence, attestationLabel);
+    fields.push({criterion, status, evidenceRefs, absenceAttestation, evidence, pendingForCriterion}); form.append(row);
+  }
+  const bundleStatus = element("p", translate("Pending excerpts are not saved until the evidence bundle is committed."));
+  const bundleList = element("ul");
+  function renderPendingEvidence() {
+    bundleList.replaceChildren(...pendingEvidence.map((item, index) => {
+      const criterion = (source.criteria || []).find((candidate) => candidate.criterion_ref === item.criterion_ref);
+      const row = element("li", `${criterion?.label || item.criterion_ref}: ${item.excerpt}`);
+      row.append(button("Remove", () => {
+        pendingEvidence.splice(index, 1);
+        const owner = fields.find((field) => field.criterion.criterion_ref === item.criterion_ref);
+        if (owner) {
+          const itemIndex = owner.pendingForCriterion.indexOf(item);
+          if (itemIndex >= 0) owner.pendingForCriterion.splice(itemIndex, 1);
+          owner.evidence.textContent = owner.pendingForCriterion.length
+            ? `${owner.pendingForCriterion.length} excerpt(s) queued; save the bundle to attach them.`
+            : (owner.evidenceRefs.length ? `${owner.evidenceRefs.length} evidence reference(s) selected` : "No evidence selected");
+        }
+        renderPendingEvidence();
+      }));
+      return row;
+    }));
+    bundleStatus.textContent = pendingEvidence.length
+      ? translate(`Queued excerpts: ${pendingEvidence.length}`)
+      : translate("Pending excerpts are not saved until the evidence bundle is committed.");
+    bundleSave.disabled = pendingEvidence.length === 0;
+  }
+  const bundleSave = element("button", "Save selected evidence bundle");
+  bundleSave.type = "button";
+  bundleSave.addEventListener("click", () => action(bundleSave, async () => {
+    ensureCurrent(generation);
+    if (!pendingEvidence.length || pendingEvidence.length > 30) {
+      throw new Error("Select between 1 and 30 reviewed excerpts.");
+    }
+    const result = await api(`/api/applications/${application.id}/rubric/evidence-bundle`,
+      jsonPost({snapshot: source.source_digest, items: pendingEvidence}));
+    ensureCurrent(generation);
+    for (const item of result.items || []) {
+      if (!availableEvidence.some((saved) => saved.evidence_ref === item.evidence.evidence_ref)) {
+        availableEvidence.push(item.evidence);
+      }
+      const owner = fields.find((field) => field.criterion.criterion_ref === item.criterion_ref);
+      if (owner && !owner.evidenceRefs.includes(item.evidence.evidence_ref)) {
+        owner.evidenceRefs.push(item.evidence.evidence_ref);
+        owner.evidence.textContent = `${owner.evidenceRefs.length} evidence reference(s); latest: ${item.evidence.excerpt}`;
+      }
+    }
+    evidenceSelectors.forEach((refresh) => refresh());
+    pendingEvidence.length = 0;
+    for (const field of fields) field.pendingForCriterion.length = 0;
+    renderPendingEvidence();
+    bundleStatus.textContent = translate("Evidence bundle saved; no judgment or score was changed.");
+  }).finally(() => { bundleSave.disabled = pendingEvidence.length === 0; }));
+  bundleSave.disabled = true;
+  form.append(bundleStatus, bundleList, bundleSave);
+  if (!fields.length) form.append(element("p", "No criteria are configured for this job. Add job requirements before applicants are submitted."));
   const submit = element("button", "Save HR rubric review"); submit.type = "submit"; form.append(submit);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     action(event.submitter, async () => {
       ensureCurrent(generation);
-      const items = fields.map(({category, score, selected}) => {
-        if (!score.value.trim()) return {category, score: null, start: null, end: null};
-        const value = Number(score.value), span = selected();
-        if (!Number.isInteger(value) || value < 0 || value > 100 || !span) throw new Error(`Enter a valid score and select evidence for ${category}.`);
-        return {category, score: value, ...span};
-      });
-      const review = await api(`/api/applications/${application.id}/rubric-assessment`, jsonPost({source_digest: source.source_digest, items}));
+      if (!fields.length) throw new Error("This job has no rubric criteria.");
+      if (pendingEvidence.length) throw new Error("Save the pending evidence bundle before submitting the assessment.");
+      const judgments = fields.map(({criterion, status, evidenceRefs, absenceAttestation}) => ({
+        criterion_ref: criterion.criterion_ref, status: status.value, evidence_refs: evidenceRefs,
+        reviewed_by_hr: status.value !== "unknown",
+        absence_review_attested: status.value === "missing" && absenceAttestation.checked
+      }));
+      const review = await api(`/api/applications/${application.id}/rubric-assessment`, jsonPost({source_digest: source.source_digest, judgments}));
       ensureCurrent(generation);
       const result = element("div");
       result.append(element("p", `HR assessment range: ${review.lower} - ${review.upper}. This is not an automatic decision.`));
-      if (Number.isInteger(review.audit_event_id) && items.some((item) => item.score !== null)) {
+      if (Number.isInteger(review.audit_event_id) && judgments.some((item) => item.status !== "unknown")) {
         const feedbackForm = element("form");
         const feedbackLabel = element("label", "Candidate-facing explanation ");
         const feedback = element("textarea"); feedback.required = true; feedback.maxLength = 2000;
@@ -532,7 +842,10 @@ async function showRubric(application, container) {
         }));
         result.append(button("Advance using this review", async () => {
           ensureCurrent(generation);
-          await api(`/api/applications/${application.id}/decision`, jsonPost({decision: "advance", rubric_event_id: review.audit_event_id}));
+          const reviewReference = await reviewDecisionReference(application.id);
+          ensureCurrent(generation);
+          if (!reviewReference) return;
+          await api(`/api/applications/${application.id}/decision`, jsonPost({decision: "advance", rubric_event_id: review.audit_event_id, review_reference: reviewReference}));
           ensureCurrent(generation); await refresh(); ensureCurrent(generation); message("Application advanced by HR using this review.");
         }));
       }
@@ -636,6 +949,18 @@ function renderApplications(applications, jobs) {
           const labels = {mandatory_skills: "Required skills", preferred_skills: "Preferred skills",
             experience: "Experience", projects: "Projects", education: "Education"};
           category.append(element("h4", `${translate(labels[item.category] || item.category)} (${item.weight}%)`));
+          if (Array.isArray(item.criteria)) {
+            category.append(element("p", `${translate("Evidence-supported range")}: ${item.minimum_points} - ${item.maximum_points}`));
+            for (const criterion of item.criteria) {
+              const detail = element("div");
+              const statusLabels = {met: "Met", missing: "Not demonstrated", unknown: "Unknown"};
+              detail.append(element("strong", `${criterion.criterion}: ${translate(statusLabels[criterion.status] || criterion.status)}`));
+              for (const excerpt of criterion.evidence || []) detail.append(element("p", `${translate("Evidence")}:`), rawElement("p", excerpt));
+              category.append(detail);
+            }
+            content.push(category);
+            continue;
+          }
           const reviewerScore = item.reviewer_score === null ? translate("Unknown / not reviewed") : `${item.reviewer_score}/100`;
           const scoreLine = element("p");
           scoreLine.append(element("span", translate("Reviewer score:")), document.createTextNode(` ${reviewerScore}`));
@@ -675,6 +1000,44 @@ function renderApplications(applications, jobs) {
     }
     if (user.role === "hr") {
       card.append(element("p", `Candidate ${application.candidate_id}`));
+      const workflowPanel = element("div");
+      async function loadWorkflowStatus(runNextStep) {
+        const generation = sessionGeneration;
+        workflowPanel.replaceChildren(element("p", "Loading workflow status..."));
+        try {
+          const workflow = await api(`/api/workflows/${application.id}`,
+            runNextStep ? {method: "POST"} : {});
+          ensureCurrent(generation);
+          const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+          const step = workflowStepLabels[workflow.next_step] || workflow.next_step;
+          workflowPanel.replaceChildren(
+            element("p", translate(`Next step: ${step}`)),
+            element("p", translate("HR decisions remain manual; this status summarizes saved records.")),
+          );
+        } catch (error) {
+          if (error instanceof StaleSession) throw error;
+          workflowPanel.replaceChildren(element("p", "Could not load workflow status. Refresh and try again."));
+          throw error;
+        }
+      }
+      card.append(button("View workflow status", () => loadWorkflowStatus(false)),
+        button("Run next workflow step", () => loadWorkflowStatus(true)), workflowPanel);
+      const aiReviewPanel = element("div");
+      card.append(button("Prepare read-only AI review", async () => {
+        const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+        if (!window.confirm(translate("Send job requirements, workflow status, and de-identified skill indicators to Groq for read-only preparation? No résumé text or hiring decision is sent."))) return;
+        const generation = sessionGeneration;
+        aiReviewPanel.replaceChildren(element("p", translate("Preparing AI-assisted review…")));
+        const result = await api(`/api/agent/${application.id}/review`, {method: "POST"});
+        ensureCurrent(generation);
+        const content = [element("p", translate(result.notice)),
+          element("p", `${translate("Preparation status:")} ${translate(result.status)}`)];
+        if (result.answer) content.push(element("p", translate(result.answer)));
+        for (const name of result.tool_trace || []) {
+          content.push(element("h4", translate(name)), element("p", JSON.stringify(result.evidence[name])));
+        }
+        aiReviewPanel.replaceChildren(...content);
+      }), aiReviewPanel);
       const auditPanel = element("div");
       const auditRows = element("div");
       let auditCursor = null;
@@ -703,12 +1066,13 @@ function renderApplications(applications, jobs) {
         const result = await api(`/api/applications/${application.id}/duplicates`);
         ensureCurrent(generation);
         if (view !== duplicatesGeneration) return;
-        const rows = [element("p", "Only identical extracted CV text is checked. A match is not proof of fraud.")];
+        const rows = [element("p", "Only exact normalized extracted CV text is checked. A match is not proof of fraud.")];
         if (!result.matches.length) rows.push(element("p", "No exact matches found."));
         for (const match of result.matches) {
           rows.push(element("p", `Application ${match.application_id} · Candidate ${match.candidate_id} · Job ${match.job_id} · ${match.status}`));
         }
         if (result.truncated) rows.push(element("p", "Only the first 50 matches are shown."));
+        if (result.scan_truncated) rows.push(element("p", "Only the newest 2,000 applications were checked."));
         duplicatesPanel.replaceChildren(...rows);
       }), duplicatesPanel);
       const graphForm = element("form");
@@ -995,8 +1359,11 @@ function renderApplications(applications, jobs) {
             const generation = sessionGeneration;
             const note = reason.value.trim();
             if (!note) throw new Error("Enter a reason for rejection.");
-            if (note.length > 2000) throw new Error("The rejection reason is too long.");
-            const result = await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "reject", note }));
+            if (note.length > 1000) throw new Error("The rejection reason is too long.");
+            const reviewReference = await reviewDecisionReference(application.id);
+            ensureCurrent(generation);
+            if (!reviewReference) return;
+            const result = await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "reject", note, review_reference: reviewReference }));
             ensureCurrent(generation); reason.value = ""; await refresh(); ensureCurrent(generation);
             message(result.confirmation_email_sent ? "Application rejected. A prior confirmation email was sent; no cancellation email was sent. Notify the recipient separately." : "Application rejected by HR. No cancellation email was sent.");
           });
@@ -1111,7 +1478,10 @@ function renderApplications(applications, jobs) {
         }));
         if (application.score) card.append(button("Advance to scheduling", async () => {
           const generation = sessionGeneration;
-          await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "advance" }));
+          const reviewReference = await reviewDecisionReference(application.id);
+          ensureCurrent(generation);
+          if (!reviewReference) return;
+          await api(`/api/applications/${application.id}/decision`, jsonPost({ decision: "advance", review_reference: reviewReference }));
           ensureCurrent(generation); await refresh(); ensureCurrent(generation); message("Application advanced by HR.");
         }));
       }
@@ -1231,12 +1601,41 @@ function googleEmailControls(interview) {
       element("p", `Recipient (unverified): ${delivery.recipient}`),
       element("p", `Start: ${delivery.start_at}`), element("p", `End: ${delivery.end_at}`),
       element("p", `Subject: ${delivery.subject}`), element("pre", delivery.body)];
+    if (delivery.attempts?.length) {
+      rows.push(element("p", "Email attempts:"));
+      for (const attempt of delivery.attempts) {
+        rows.push(element("p", `#${attempt.id} · ${attempt.state} · ${attempt.created_at}`));
+      }
+    }
     if (delivery.context_changed) rows.push(element("p", "The interview context changed during delivery. Review the interview and message."));
     if (["sending", "uncertain"].includes(delivery.state)) {
-      rows.push(element("p", "Delivery is unresolved. Do not assume the email was sent or retry it; contact an administrator."));
+      rows.push(element("p", "Check the authorized Gmail account outside this app before recording the outcome. The HR attestation is not provider proof."));
+      const attempt = delivery.last_attempt;
+      for (const [outcome, label] of [["sent", "Record verified sent"], ["not_sent", "Record verified not sent"]]) {
+        rows.push(button(label, async () => {
+          if (!attempt) return;
+          const generation = sessionGeneration;
+          if (!window.confirm(`Check the authorized Gmail account before recording the outcome.\n\nAttempt #${attempt.id}: ${outcome === "sent" ? "Sent" : "Not sent"}. This is an HR attestation, not provider proof.`)) return;
+          ensureCurrent(generation);
+          const view = ++revision;
+          try {
+            await api(`/api/google/email-attempts/${encodeURIComponent(attempt.id)}/resolve`,
+              jsonPost({confirmed:true, outcome}));
+            const updated = await api(endpoint);
+            ensureCurrent(generation);
+            if (view === revision) show(updated);
+          } catch (error) {
+            if (generation === sessionGeneration && view === revision) details.replaceChildren(element("p", "Unable to record verification. Check the current email status."));
+            throw error;
+          }
+        }));
+      }
+      rows.push(element("p", "An active send cannot be resolved concurrently; if this remains unresolved after the request ends, check Gmail and record the verified result."));
       rows.push(button("Open delivery investigation", () => investigate(delivery)));
     }
-    if (delivery.state === "rejected") rows.push(element("p", "The attempt was rejected. You may review and revise this draft before a new send attempt."));
+    if (delivery.state === "rejected" && delivery.last_attempt?.state !== "verified_not_sent") rows.push(element("p", "The attempt was rejected. You may review and revise this draft before a new send attempt."));
+    if (delivery.last_attempt?.state === "verified_not_sent") rows.push(element("p", "HR verified that the previous attempt was not sent. Review and revise the draft before trying again."));
+    if (delivery.last_attempt?.state === "verified_sent") rows.push(element("p", "HR recorded that the message was sent after checking Gmail."));
     if (delivery.state === "confirmed") rows.push(element("p", "Confirmation sent. Cancelling the interview will not send a cancellation email."));
     if (delivery.state === "pending") rows.push(button("Send reviewed Gmail confirmation", async () => {
       const generation = sessionGeneration;
@@ -1305,11 +1704,36 @@ function cancellationEmailControls(interview) {
   const endpoint = `/api/google/interviews/${encodeURIComponent(interview.id)}/cancellation-email`;
   let revision = 0;
   function show(data) {
-    const rows = [element("p", `Cancellation email state: ${data.state || "not sent"}`),
-      element("p", `Original recipient (unverified): ${data.recipient}`),
-      element("p", `Start: ${data.start_at}`), element("p", `End: ${data.end_at}`),
-      element("p", `Subject: ${data.subject}`), element("pre", data.body), element("p", data.notice)];
-    if (!data.state) rows.push(button("Send reviewed cancellation email", async () => {
+    const translate = (value) => window.TawzeefAI18n?.translate(value) || value;
+    const rows = [element("p", `${translate("Cancellation email state:")} ${data.state ? localizedStatus(data.state) : translate("Not sent")}`),
+      element("p", `${translate("Original recipient (unverified):")} ${data.recipient}`),
+      element("p", `${translate("Start:")} ${data.start_at}`), element("p", `${translate("End:")} ${data.end_at}`),
+      element("p", `${translate("Subject:")} ${data.subject}`), element("pre", data.body), element("p", data.notice)];
+    if (data.last_delivery) rows.push(element("p", `${translate("Most recent attempt:")} #${data.last_delivery.id}`));
+    if (data.state === "sending" || data.state === "uncertain") {
+      rows.push(element("p", translate("Check Gmail outside this app before recording the outcome. This attestation is not provider proof.")));
+      for (const [outcome, label] of [["sent", translate("Record verified sent")], ["not_sent", translate("Record verified not sent")]]) {
+        rows.push(button(label, async () => {
+          const deliveryId = data.last_delivery?.id;
+          if (!deliveryId) return;
+          if (!window.confirm(`${translate("Check the authorized Gmail account before recording the outcome.")}\n\n${translate("Attempt")} #${deliveryId}: ${translate(outcome === "sent" ? "Sent" : "Not sent")}. ${translate("This attestation is not provider proof.")}`)) return;
+          const generation = sessionGeneration;
+          ensureCurrent(generation);
+          const view = ++revision;
+          try {
+            await api(`/api/google/cancellation-emails/${encodeURIComponent(deliveryId)}/resolve`,
+              jsonPost({confirmed:true, outcome}));
+            const updated = await api(endpoint);
+            ensureCurrent(generation);
+            if (view === revision) show(updated);
+          } catch (error) {
+            if (generation === sessionGeneration && view === revision) details.replaceChildren(element("p", translate("Unable to record the verification. Check the current email status.")));
+            throw error;
+          }
+        }));
+      }
+    }
+    if (data.can_send) rows.push(button("Send reviewed cancellation email", async () => {
       const generation = sessionGeneration;
       if (!window.confirm(`Send this cancellation email to ${data.recipient}?\nThe recipient is unverified and the sender account may differ from the confirmation.\nStart: ${data.start_at}\nEnd: ${data.end_at}\nSubject: ${data.subject}\n\n${data.body}`)) return;
       ensureCurrent(generation);
@@ -1455,7 +1879,9 @@ async function refresh() {
   ensureCurrent(generation);
   const select = $("job"); select.replaceChildren();
   for (const job of jobs) { const option = rawElement("option", job.title); option.value = job.id; select.append(option); }
-  renderApplications(applications, jobs); renderInterviews(interviews); await loadNotices();
+  renderApplications(applications, jobs);
+  renderConversationApplications(user.role === 'candidate' ? applications : []);
+  syncConversationMode(); renderInterviews(interviews); await loadNotices();
 }
 
 async function loadAdminUsers() {
@@ -1517,6 +1943,71 @@ async function loadAdminAudit() {
   $('admin-audit').replaceChildren(...(rows.length ? rows : [element('p', 'No account changes recorded.')]));
 }
 
+async function loadRecruitmentAudit(append = false) {
+  const generation = sessionGeneration;
+  const view = append ? auditTimelineGeneration : ++auditTimelineGeneration;
+  const query = new URLSearchParams();
+  for (const [key, id] of [['application_id', 'audit-application-filter'],
+    ['job_id', 'audit-job-filter'], ['action', 'audit-action-filter']]) {
+    const value = $(id).value.trim();
+    if (value) query.set(key, value);
+  }
+  const filterKey = query.toString();
+  if (append && filterKey !== auditTimelineFilters) return loadRecruitmentAudit(false);
+  if (append && auditTimelineCursor !== null) query.set('before', String(auditTimelineCursor));
+  const panel = $('audit-timeline');
+  if (!append) {
+    auditTimelineFilters = filterKey; auditTimelineCursor = null;
+    $('more-audit-timeline').hidden = true;
+    panel.replaceChildren(element('p', 'Loading audit timeline…'));
+  }
+  const result = await api(`/api/audit/timeline?${query.toString()}`);
+  ensureCurrent(generation);
+  if (view !== auditTimelineGeneration) return;
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const events = (result.events || []).map((item) => {
+    const row = element('article');
+    row.append(element('p', translate(`#${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id} · job ${item.job_id} · actor ${item.actor_id}`)));
+    if (item.summary && Object.keys(item.summary).length) {
+      row.append(element('p', translate(`Allowlisted summary: ${JSON.stringify(item.summary)}`)));
+    }
+    return row;
+  });
+  if (append) panel.append(...events); else panel.replaceChildren(...events);
+  if (!append && !events.length) panel.append(element('p', 'No matching audit events.'));
+  auditTimelineCursor = result.next_before;
+  $('more-audit-timeline').hidden = auditTimelineCursor === null;
+}
+
+async function loadRubricAudit(append = false) {
+  const generation = sessionGeneration;
+  const view = append ? rubricAuditGeneration : ++rubricAuditGeneration;
+  const query = new URLSearchParams();
+  for (const [key, id] of [['application_id', 'audit-application-filter'], ['job_id', 'audit-job-filter']]) {
+    const value = $(id).value.trim();
+    if (value) query.set(key, value);
+  }
+  const filterKey = query.toString();
+  if (append && filterKey !== rubricAuditFilters) return loadRubricAudit(false);
+  if (append && rubricAuditCursor !== null) query.set('before', String(rubricAuditCursor));
+  const panel = $('rubric-audit-timeline');
+  if (!append) {
+    rubricAuditFilters = filterKey; rubricAuditCursor = null;
+    $('more-rubric-audit').hidden = true;
+    panel.replaceChildren(element('p', window.TawzeefAI18n?.translate('Loading rubric audit…') || 'Loading rubric audit…'));
+  }
+  const result = await api(`/api/audit/rubric?${query.toString()}`);
+  ensureCurrent(generation);
+  if (view !== rubricAuditGeneration) return;
+  const events = (result.events || []).map((item) => element('p',
+    window.TawzeefAI18n?.translate(`Rubric audit: #${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`)
+      || `Rubric audit: #${item.id} · ${item.created_at} · ${item.action} · application ${item.application_id ?? 'job-level'} · job ${item.job_id ?? '—'} · actor ${item.actor_id} · reference ${item.reference_id ?? '—'}`));
+  if (append) panel.append(...events); else panel.replaceChildren(...events);
+  if (!append && !events.length) panel.append(element('p', window.TawzeefAI18n?.translate('No rubric events recorded.') || 'No rubric events recorded.'));
+  rubricAuditCursor = result.next_before;
+  $('more-rubric-audit').hidden = rubricAuditCursor === null;
+}
+
 async function openWorkspace(account) {
   const generation = sessionGeneration;
   user = account;
@@ -1533,12 +2024,19 @@ async function openWorkspace(account) {
   $("hr-evaluation").hidden = user.role !== "hr";
   $("submission-notices-panel").hidden = user.role !== "hr";
   $("withdrawal-notices-panel").hidden = user.role !== "hr";
+  $("hr-audit-panel").hidden = user.role !== "hr";
   $("hr-jobs").hidden = !canManageContent;
   $("knowledge-add").hidden = !canManageContent;
   $("knowledge-pdf").hidden = !canManageContent;
+  $("knowledge-docx").hidden = !canManageContent;
   $("knowledge-management").hidden = !canManageContent;
+  $("sample-policy-setting").hidden = user.role !== "hr";
+  if (user.role === "hr") {
+    const setting = await api('/api/knowledge/settings'); ensureCurrent(generation);
+    $("include-sample-policies").checked = setting.include_sample_policies;
+  }
   if (user.role !== "hr") {
-    for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection")]) {
+    for (const select of [$("knowledge-collection"), $("knowledge-pdf-collection"), $("knowledge-docx-collection")]) {
       for (const option of select.options) if (option.value === "past_hire_patterns") option.disabled = true;
     }
   }
@@ -1609,6 +2107,17 @@ function showConversationTurns(items) {
     if (item.collection_filter) block.append(element('p', `Collection: ${item.collection_filter}`));
     if (item.mode === 'source_unavailable') block.append(element('p', 'A saved source is no longer available.'));
     else if (item.mode === 'abstain') block.append(element('p', 'No supporting excerpt found.'));
+    if (item.mode === 'application_status') {
+      block.append(element('p', 'Current application stage: ' + localizedStatus(item.stage)));
+      if (item.notice) block.append(element('p', item.notice));
+      turns.push(block);
+      continue;
+    }
+    if (item.mode === 'status_unavailable') {
+      block.append(element('p', item.answer));
+      turns.push(block);
+      continue;
+    }
     if (item.mode === 'groq' && item.answer) {
       block.append(element('p', 'Generated answer: verify each claim against its source.'), element('p', item.answer));
     }
@@ -1634,8 +2143,34 @@ async function selectConversation(id) {
   ensureCurrent(session); if (view !== conversationGeneration) return;
   conversationId = id; $("conversation-current").textContent = `Conversation ${id}`;
   $("conversation-delete").hidden = false;
-  $("conversation-form").hidden = false; showConversationTurns(result.items);
+  $("conversation-form").hidden = false; syncConversationMode(); showConversationTurns(result.items);
 }
+function syncConversationMode() {
+  const mode = $('conversation-mode');
+  const statusOption = mode.querySelector('option[value="application_status"]');
+  statusOption.disabled = user?.role !== 'candidate';
+  if (statusOption.disabled && mode.value === 'application_status') mode.value = 'knowledge';
+  const isStatus = mode.value === 'application_status';
+  $('conversation-application').required = isStatus;
+  $('conversation-application-label').hidden = !isStatus;
+  $('conversation-knowledge-filters').hidden = isStatus;
+  $('conversation-hybrid-label').hidden = isStatus;
+  $('conversation-generate').hidden = isStatus;
+}
+function renderConversationApplications(applications) {
+  const select = $('conversation-application');
+  select.replaceChildren();
+  for (const application of applications) {
+    const option = rawElement('option', 'Application ' + application.id + ' - ' + localizedStatus(application.status));
+    option.value = application.id;
+    select.append(option);
+  }
+  if (!applications.length) {
+    const option = rawElement('option', 'No applications available'); option.value = ''; option.disabled = true;
+    select.append(option);
+  }
+}
+$('conversation-mode').addEventListener('change', syncConversationMode);
 $("conversation-new").addEventListener('click', () => action($("conversation-new"), async () => {
   const session = sessionGeneration, view = ++conversationGeneration;
   conversationId = null; $("conversation-form").hidden = true;
@@ -1646,7 +2181,7 @@ $("conversation-new").addEventListener('click', () => action($("conversation-new
   ensureCurrent(session); if (view !== conversationGeneration) return;
   conversationId = result.id; $("conversation-current").textContent = `Conversation ${result.id}`;
   $("conversation-delete").hidden = false;
-  $("conversation-form").hidden = false;
+  $("conversation-form").hidden = false; syncConversationMode();
 }));
 $("conversation-delete").addEventListener('click', () => action($("conversation-delete"), async () => {
   const session = sessionGeneration, view = conversationGeneration, id = conversationId;
@@ -1673,6 +2208,18 @@ $("conversation-form").addEventListener('submit', event => {
   action(event.submitter, async () => {
     const session = sessionGeneration, view = conversationGeneration, id = conversationId;
     if (id === null) throw new Error('Select a conversation first.');
+    const mode = $('conversation-mode').value;
+    if (mode === 'application_status') {
+      const applicationId = Number($('conversation-application').value);
+      if (!Number.isSafeInteger(applicationId) || applicationId < 1) throw new Error('Select one of your applications.');
+      const saved = await api('/api/knowledge/conversations/' + id + '/turns', jsonPost({
+        question: $('conversation-question').value, mode, application_id: applicationId,
+      }));
+      ensureCurrent(session); if (view !== conversationGeneration || id !== conversationId) return;
+      $('conversation-form').reset(); syncConversationMode(); await selectConversation(id);
+      ensureCurrent(session); if (conversationId === id) message(saved.notice);
+      return;
+    }
     const generate = event.submitter?.value === 'generate';
     if (generate && !window.confirm('Send this question, the previous question in this conversation, and authorized excerpts to Groq? Use synthetic data only.')) return;
     const saved = await api(`/api/knowledge/conversations/${id}/turns`, jsonPost({question: $("conversation-question").value, collection: $("conversation-collection-filter").value || null, job_id: $("conversation-job-filter").value.trim() || null, section: $("conversation-section-filter").value.trim() || null, generate_answer: generate, experimental_hybrid: $("conversation-hybrid").checked === true}));
@@ -1689,6 +2236,19 @@ $("knowledge-add").addEventListener("submit", (event) => {
       audience: $("knowledge-audience").value, collection: $("knowledge-collection").value, page: page ? Number(page) : null,
       job_id: $("knowledge-job-id").value.trim() || null, section: $("knowledge-section").value.trim() || null}));
     ensureCurrent(generation); $("knowledge-add").reset(); message('Synthetic document added.');
+  });
+});
+$("knowledge-docx").addEventListener("submit", event => {
+  event.preventDefault();
+  action(event.submitter, async () => {
+    const generation = sessionGeneration, file = $("knowledge-docx-file").files[0];
+    if (!file) throw new Error('Select a DOCX file first.');
+    const params = new URLSearchParams({filename: file.name, title: $("knowledge-docx-title").value,
+      audience: $("knowledge-docx-audience").value, collection: $("knowledge-docx-collection").value});
+    if ($("knowledge-docx-job").value.trim()) params.set('job_id', $("knowledge-docx-job").value.trim());
+    const result = await api(`/api/knowledge/documents?${params}`, {method: 'POST', body: file});
+    ensureCurrent(generation); $("knowledge-docx").reset();
+    message(`Imported ${result.segments} DOCX text segments.`);
   });
 });
 $("knowledge-pdf-file").addEventListener('change', () => {
@@ -1752,6 +2312,12 @@ async function loadKnowledgeDocuments() {
   $("knowledge-documents").replaceChildren(...nodes);
 }
 $("knowledge-list").addEventListener("click", () => action($("knowledge-list"), loadKnowledgeDocuments));
+$("include-sample-policies").addEventListener("change", event => action(event.currentTarget, async () => {
+  const generation = sessionGeneration;
+  const result = await api('/api/knowledge/settings', jsonPost({include_sample_policies: event.currentTarget.checked}));
+  ensureCurrent(generation); event.currentTarget.checked = result.include_sample_policies;
+  $("knowledge-results").replaceChildren(); message('Sample knowledge setting saved.');
+}));
 $("load-evaluation").addEventListener("click", () => action($("load-evaluation"), async () => {
   const generation = sessionGeneration;
   const data = await api('/api/hr/evaluations/retrieval-recorded');
@@ -1767,6 +2333,21 @@ $("load-evaluation").addEventListener("click", () => action($("load-evaluation")
   }
   nodes.push(element('p', 'These observations apply only to these synthetic cases. They do not prove factual correctness, fairness, or general access safety.'));
   $('evaluation-results').replaceChildren(...nodes);
+}));
+$("run-capstone-evaluation").addEventListener("click", () => action($("run-capstone-evaluation"), async () => {
+  const generation = sessionGeneration;
+  const result = await api('/api/evaluation/capstone');
+  ensureCurrent(generation);
+  const translate = (text) => window.TawzeefAI18n?.translate(text) || text;
+  const summary = result.summary;
+  const nodes = [
+    element('p', translate(`Ranking cases passed: ${summary.ranking_correct} of ${summary.ranking_total}.`)),
+    element('p', translate(`Policy retrieval cases found a source: ${summary.retrieval_recall_at_3} of ${summary.retrieval_total}.`)),
+    element('p', translate(`Unsupported policy cases passed: ${summary.negative_passed} of ${summary.negative_total}.`)),
+    element('p', translate(`Cases needing review: ${result.missed_retrieval_cases.length} retrieval, ${result.failed_negative_cases.length} policy, ${result.failed_ranking_cases.length} ranking.`)),
+    element('p', translate(result.disclaimer)),
+  ];
+  $('capstone-evaluation-results').replaceChildren(...nodes);
 }));
 $("load-dashboard").addEventListener("click", () => action($("load-dashboard"), async () => {
   const generation = sessionGeneration;
@@ -1823,6 +2404,10 @@ $("load-submissions").addEventListener("click", () => action($("load-submissions
 $("more-submissions").addEventListener("click", () => action($("more-submissions"), () => loadSubmissionNotices(true)));
 $("load-withdrawals").addEventListener("click", () => action($("load-withdrawals"), () => loadWithdrawalNotices()));
 $("more-withdrawals").addEventListener("click", () => action($("more-withdrawals"), () => loadWithdrawalNotices(true)));
+$("load-audit-timeline").addEventListener("click", () => action($("load-audit-timeline"), () => loadRecruitmentAudit(false)));
+$("more-audit-timeline").addEventListener("click", () => action($("more-audit-timeline"), () => loadRecruitmentAudit(true)));
+$("load-rubric-audit").addEventListener("click", () => action($("load-rubric-audit"), () => loadRubricAudit(false)));
+$("more-rubric-audit").addEventListener("click", () => action($("more-rubric-audit"), () => loadRubricAudit(true)));
 $("new-hr-job").addEventListener("click", () => {
   $("hr-job-form").reset(); $("hr-job-id").disabled = false; jobRevision = null;
 });
@@ -1830,7 +2415,8 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
   const generation = sessionGeneration, jobs = await api('/api/hr/jobs');
   ensureCurrent(generation);
   const rows = jobs.map((job) => {
-    const row = element('p', `${job.title} (${job.id}) `);
+    const row = element('article');
+    row.append(element('p', job.title + ' (' + job.id + ')'));
     row.append(button('Edit', async () => {
       ensureCurrent(generation); jobRevision = job.revision;
       $("hr-job-id").value = job.id; $("hr-job-id").disabled = true;
@@ -1839,6 +2425,52 @@ $("list-hr-jobs").addEventListener("click", () => action($("list-hr-jobs"), asyn
       $("hr-job-preferred").value = job.preferred_skills.join('\n');
       $("hr-job-responsibilities").value = job.responsibilities.join('\n');
     }));
+    const criteriaPanel = element('div');
+    async function renderCriteria() {
+      ensureCurrent(generation);
+      const criteria = await api('/api/hr/jobs/' + encodeURIComponent(job.id) + '/rubric/criteria');
+      ensureCurrent(generation);
+      const content = [element('p', 'Requirements seed the initial rubric. Add project or education criteria before the first application is submitted.')];
+      for (const item of criteria) content.push(element('p', item.category + ': ' + item.label));
+      const form = element('form');
+      const categoryLabel = element('label', 'Category ');
+      const category = element('select');
+      for (const [value, title] of [['mandatory', 'Mandatory'], ['preferred', 'Preferred'], ['experience', 'Experience'], ['projects', 'Projects'], ['education', 'Education']]) {
+        const option = element('option', title); option.value = value; category.append(option);
+      }
+      categoryLabel.append(category);
+      const criterionLabel = element('label', 'Criterion ');
+      const input = element('input'); input.required = true; input.maxLength = 200; criterionLabel.append(input);
+      const add = element('button', 'Add criterion'); add.type = 'submit';
+      form.append(categoryLabel, criterionLabel, add);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        action(event.submitter || add, async () => {
+          ensureCurrent(generation);
+          await api('/api/hr/jobs/' + encodeURIComponent(job.id) + '/rubric/criteria',
+            jsonPost({category: category.value, label: input.value}));
+          ensureCurrent(generation);
+          await renderCriteria();
+        });
+      });
+      criteriaPanel.replaceChildren(...content, form);
+    }
+    row.append(button('Manage rubric criteria', renderCriteria), criteriaPanel);
+    if (user.role === 'hr') {
+      const triagePanel = element('div');
+      const triageButton = button('Review application priorities', async () => {
+        triageButton.disabled = true;
+        try { await loadRubricTriage(triagePanel, job.id); }
+        finally { triageButton.disabled = false; }
+      });
+      const provisionalPanel = element('div');
+      const provisionalButton = button('Review provisional keyword screening', async () => {
+        provisionalButton.disabled = true;
+        try { await loadProvisionalQueue(provisionalPanel, job.id); }
+        finally { provisionalButton.disabled = false; }
+      });
+      row.append(triageButton, triagePanel, provisionalButton, provisionalPanel);
+    }
     return row;
   });
   $("hr-job-list").replaceChildren(...rows);
@@ -1866,11 +2498,9 @@ $("upload-form").addEventListener("submit", (event) => {
     if (!file) throw new Error("Choose a PDF or DOCX file.");
     const query = new URLSearchParams({ job_id: $("job").value, filename: file.name });
     const useOcr = $("resume-ocr").checked === true;
-    if (useOcr) {
-      if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("OCR is available only for PDF files.");
-      query.set("ocr", "true");
-      query.set("ocr_language", $("resume-ocr-language").value);
-    }
+    const ocrParameters = window.TawzeefAIOcrFormOptions.requestParameters(
+      file.name, useOcr, $("resume-ocr-language").value);
+    for (const [key, value] of Object.entries(ocrParameters || {})) query.set(key, value);
     const result = await api(`/api/applications?${query}`, { method: "POST", body: file });
     ensureCurrent(generation); $("resume").value = ""; updateResumeOcrControls();
     await refresh(); ensureCurrent(generation);
@@ -1963,3 +2593,10 @@ $("preview-batch-slots").addEventListener("click", (event) => {
 const initialGeneration = sessionGeneration;
 api("/api/auth/me").then((account) => { ensureCurrent(initialGeneration); return openWorkspace(account); })
   .catch((error) => { if (!(error instanceof StaleSession) && initialGeneration === sessionGeneration) signedOut(); });
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    renderInterviews,
+    setUser(value) { user = value; },
+  };
+}

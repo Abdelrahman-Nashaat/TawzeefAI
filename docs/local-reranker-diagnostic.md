@@ -39,9 +39,15 @@ to initialize the reranker, a combined peak process working set of 880 MiB,
 and mean re-ranking time of 0.23–0.62 seconds per nonempty question across
 cutoffs; these are one machine and one run, not a capacity benchmark.
 
-The reranker is **not integrated** into the application. Before considering
-integration, use an independently labelled bilingual held-out set and compare
-the actual PostgreSQL path with and without reranking, including authorization,
-changed/revoked sources, no-support queries, latency and memory. A safe
-abstention policy also requires separate evaluation; the reranker in this
-experiment only reorders existing candidates.
+On 6 December 2026 the pinned cross-encoder was wired as an optional second
+stage in PostgreSQL's experimental hybrid answer path. It reranks at most the
+top 20 fused lexical candidates before the API returns up to three excerpts;
+semantic-only leads remain separate and are never promoted into the cited
+answer list by the cross-encoder. The status route reports whether this local
+path is configured, not whether model loading or inference will succeed.
+
+This implementation has not yet been measured in PostgreSQL. Use an
+independently labelled bilingual held-out set and compare the actual PostgreSQL
+path with and without reranking, including authorization, changed/revoked
+sources, no-support queries, latency and memory. A safe abstention policy also
+requires separate evaluation; the reranker only reorders existing candidates.

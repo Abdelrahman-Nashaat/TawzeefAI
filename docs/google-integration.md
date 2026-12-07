@@ -17,6 +17,18 @@ immediately after the last validation can race a provider call. Application
 ownership changes are not a supported UI operation. Do not use this demo for
 real candidate data.
 
+Primary SQLite confirmation emails now have a durable attempt ledger, an HR-only
+attempt-history view, and an audited resolution route. Each send is serialized
+against resolution with a canonical per-database OS lock shared by local app
+processes. If a send is interrupted or Gmail's outcome is uncertain, HR must
+inspect Gmail and explicitly attest either `sent` or `not_sent`; the application
+does not infer provider truth. A verified send closes the attempt. A verified
+non-send rejects the current delivery and requires a newly prepared, reviewed
+generation before any retry. Migration backfills only the current delivery
+state and generation for older databases; it cannot reconstruct attempts that
+were never recorded. This recovery flow has synthetic regression coverage only;
+no live Gmail recovery has been verified.
+
 After a provider call returns, the server checks the delivery's recorded
 candidate and interview context against its monotonic revision in the same
 transaction that saves the outcome. If it changed, even temporarily, the
@@ -55,6 +67,11 @@ is signed into a different mailbox, so inbox receipt could not be independently
 checked. This verifies provider acceptance for the local Gmail send scope, not
 receipt, the application's interview outbox/dispatcher flow, or candidate
 delivery. No candidate or teammate was emailed.
+
+The app requests only `gmail.send`; that scope cannot inspect inbox messages.
+Verifying receipt through the app would require a separate, explicitly approved
+read scope and the correct mailbox. A Gmail connector signed into a different
+mailbox is not evidence of receipt for the test recipient.
 
 The backend has an experimental, explicit Calendar removal API for newly
 confirmed deliveries with saved event version and credential binding. HR must

@@ -29,13 +29,13 @@ HR = Annotated[User, Depends(require_roles('hr'))]
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     evidence_refs: list[str] = Field(min_length=1, max_length=5)
 
     @model_validator(mode='after')
     def unique_refs(self):
         if (len(set(self.evidence_refs)) != len(self.evidence_refs)
-                or any(not re.fullmatch(r'e-[1-9][0-9]{0,3}', ref) for ref in self.evidence_refs)):
+                or any(not re.fullmatch(r'e-[1-9][0-9]{0,18}', ref) for ref in self.evidence_refs)):
             raise ValueError('Invalid evidence references')
         return self
 

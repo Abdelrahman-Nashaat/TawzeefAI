@@ -30,6 +30,7 @@ def test_history_retains_both_direct_and_workflow_results_and_denies_other_roles
     endpoint = f'/api/applications/{app_id}/screening-history'
     assert client.get(endpoint).status_code == 401
     login(client, 'hr')
+    assert client.get(endpoint, params={'before': 2**63}).status_code == 422
     review_resume_mask(client, app_id)
     response = client.post(f'/api/workflows/{app_id}/run')
     assert response.status_code == 200

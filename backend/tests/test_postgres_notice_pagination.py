@@ -58,3 +58,37 @@ def test_paginated_notices_and_per_hr_read_state_survive_restart(mode):  # noqa:
         assert [item['is_read'] for item in restarted.get(endpoint).json()['items']] == [True, False, False]
         login(restarted, 'candidate')
         assert [item['is_read'] for item in restarted.get(candidate_endpoint).json()['items']] == [True, False, False]
+
+
+def test_candidate_booking_notice_is_hr_only_and_read_state_is_per_actor(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        application, slot = ready_booking(candidate, hr)
+        with db_for(mode) as db:
+            db.execute('''INSERT INTO users(username,display_name,role,password_hash,active)
+                SELECT 'hr2','Second HR','hr',password_hash,1 FROM users WHERE username='hr' ''')
+        booked = candidate.post(f'/api/slots/{slot}/book', json={'application_id': application})
+        assert booked.status_code == 201, booked.text
+
+        endpoint = '/api/hr/interview-bookings'
+        assert candidate.get(endpoint).status_code == 403
+        assert candidate.post(f'{endpoint}/1/read').status_code == 403
+        first = hr.get(endpoint, params={'limit': 1})
+        assert first.status_code == 200, first.text
+        page = first.json()
+        assert page['next_before'] is None
+        assert len(page['items']) == 1
+        notice = page['items'][0]
+        assert notice['interview_id'] == booked.json()['id']
+        assert notice['application_id'] == application
+        assert notice['interview_status'] == 'scheduled' and not notice['is_read']
+
+        path = f'{endpoint}/{notice["id"]}/read'
+        switched = hr.post('/api/auth/login', json={'username': 'hr2', 'password': 'hr-demo-only'})
+        assert switched.status_code == 200, switched.text
+        assert hr.get(endpoint).json()['items'][0]['is_read'] is False
+        assert hr.post(path).status_code == 200
+        assert hr.post(path).status_code == 200
+        assert hr.get(endpoint).json()['items'][0]['is_read'] is True
+        login(hr, 'hr')
+        assert hr.get(endpoint).json()['items'][0]['is_read'] is False
+        assert hr.post(f'{endpoint}/999999/read').status_code == 404

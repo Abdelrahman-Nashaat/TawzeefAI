@@ -3,6 +3,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+from conftest import review_resume_mask
 from fastapi.testclient import TestClient
 from test_postgres_cancellation_lifecycle import book
 from test_postgres_experimental_api import db_for, login, mode, resume_bytes  # noqa: F401
@@ -28,6 +29,7 @@ def test_progress_follows_actual_records_and_is_owner_only(mode):  # noqa: F811
         assert other.get('/api/workflows/999999999/progress').status_code == 404
         assert hr.get(path).status_code == 403
         stage('applied')
+        review_resume_mask(hr, app)
         assert hr.post(f'/api/applications/{app}/screen').status_code == 200
         stage('screened')
         assert hr.post(f'/api/applications/{app}/decision', json={'decision': 'advance'}).status_code == 200
@@ -63,6 +65,70 @@ def test_rejection_stage_hides_hr_reason(mode):  # noqa: F811
         assert hr.post(f'/api/applications/{app}/decision', json={'decision': 'reject', 'note': 'Private HR reason'}).status_code == 200
         response = candidate.get(f'/api/workflows/{app}/progress')
         assert response.json() == {'application_id': app, 'stage': 'rejected'}
+
+
+def test_hr_workflow_view_tracks_safe_next_step_without_exposing_candidate_data(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        app = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                             content=resume_bytes()).json()['id']
+        path = f'/api/workflows/{app}'
+        assert candidate.get(path).status_code == 403
+        assert hr.get('/api/workflows/999999999').status_code == 404
+
+        initial = hr.get(path)
+        assert initial.status_code == 200, initial.text
+        assert initial.json()['next_step'] == 'screen'
+        assert initial.json()['mode'] == 'deterministic-human-supervised'
+        assert initial.json()['interview'] is None
+        assert 'resume_text' not in initial.json()
+
+        review_resume_mask(hr, app)
+        assert hr.post(f'/api/applications/{app}/screen').status_code == 200
+        screened = hr.get(path).json()
+        assert screened['next_step'] == 'human_review'
+        assert screened['screened'] is True
+
+        assert hr.post(f'/api/applications/{app}/decision', json={'decision': 'advance'}).status_code == 200
+        advanced = hr.get(path).json()
+        assert advanced['next_step'] == 'schedule_interview'
+        assert advanced['status'] == 'advanced'
+
+
+def test_run_workflow_screens_only_after_mask_review_and_saves_checkpoint(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as candidate, TestClient(create_app(seed_demo=True)) as hr:
+        login(candidate, 'candidate')
+        login(hr, 'hr')
+        job = candidate.get('/api/jobs').json()[0]['id']
+        application = candidate.post('/api/applications', params={'job_id': job, 'filename': 'resume.docx'},
+                                     content=resume_bytes()).json()['id']
+        path = f'/api/workflows/{application}'
+        run_path = path + '/run'
+
+        assert candidate.post(run_path).status_code == 403
+        blocked = hr.post(run_path)
+        assert blocked.status_code == 409
+        state = hr.get(path).json()
+        assert state['next_step'] == 'screen' and state['last_step'] is None
+        assert state['screened'] is False
+
+        review_resume_mask(hr, application)
+        screened = hr.post(run_path)
+        assert screened.status_code == 200, screened.text
+        assert screened.json()['last_step'] == 'screen'
+        assert screened.json()['next_step'] == 'human_review'
+        assert screened.json()['screened'] is True
+        assert screened.json()['updated_at'] is not None
+
+        repeated = hr.post(run_path)
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json()['last_step'] == 'human_review'
+        assert repeated.json()['next_step'] == 'human_review'
+        with db_for(mode) as db:
+            assert db.execute("SELECT count(*) FROM audit_events WHERE application_id=%s AND action='screened'",
+                              (application,)).fetchone()['count'] == 1
 
 
 def test_expired_session_during_application_lock_returns_no_progress(mode, monkeypatch):  # noqa: F811

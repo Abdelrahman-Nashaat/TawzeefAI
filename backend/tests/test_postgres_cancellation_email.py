@@ -71,10 +71,72 @@ def test_concurrent_and_uncertain_send_never_retry(mode):  # noqa: F811
         assert started.wait(20)
         try:
             assert hr.post(url, json=payload).status_code == 409
+            with db_for(mode) as db:
+                delivery_id = db.execute('SELECT id FROM pg_cancellation_emails ORDER BY id DESC LIMIT 1').fetchone()['id']
+            assert hr.post(f'/api/google/cancellation-emails/{delivery_id}/resolve',
+                           json={'confirmed': True, 'outcome': 'sent'}).status_code == 409
         finally:
             release.set()
         assert future.result(timeout=20).json()['state'] == 'uncertain'
         assert hr.post(url, json=payload).status_code == 409 and len(calls) == 1
+
+
+@pytest.mark.parametrize('outcome,expected_state,can_retry', [
+    ('sent', 'verified_sent', False), ('not_sent', 'verified_not_sent', True),
+])
+def test_uncertain_cancellation_requires_hr_resolution_and_preserves_attempts(
+        mode, outcome, expected_state, can_retry):  # noqa: F811
+    app = create_app(seed_demo=True)
+    started, release = threading.Event(), threading.Event()
+    calls = []
+    with TestClient(app) as candidate, TestClient(app) as hr, ThreadPoolExecutor(max_workers=1) as pool:
+        _, interview = setup(app, candidate, hr)
+        assert candidate.post(f'/api/interviews/{interview}/candidate-cancel').status_code == 200
+        url = f'/api/google/interviews/{interview}/cancellation-email'
+        preview = hr.get(url).json()
+
+        def ambiguous_preflight(kind):
+            def send(**kwargs):
+                calls.append(kwargs)
+                started.set()
+                assert release.wait(20)
+                raise TimeoutError('ambiguous')
+            return send
+
+        app.state.google_email_preflight = ambiguous_preflight
+        payload = {'confirmed': True, 'fingerprint': preview['fingerprint']}
+        future = pool.submit(hr.post, url, json=payload)
+        assert started.wait(20)
+        release.set()
+        assert future.result(timeout=20).json()['state'] == 'uncertain'
+        with db_for(mode) as db:
+            first_id = db.execute('SELECT id FROM pg_cancellation_emails ORDER BY id DESC LIMIT 1').fetchone()['id']
+        resolve_url = f'/api/google/cancellation-emails/{first_id}/resolve'
+        assert candidate.post(resolve_url, json={'confirmed': True, 'outcome': outcome}).status_code == 403
+        assert hr.post(resolve_url, json={'confirmed': False, 'outcome': outcome}).status_code == 422
+        resolved = hr.post(resolve_url, json={'confirmed': True, 'outcome': outcome})
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()['state'] == expected_state
+        current = hr.get(url).json()
+        assert current['state'] == expected_state
+        assert current['can_send'] is can_retry
+        if can_retry:
+            app.state.google_email_preflight = lambda kind: lambda **kwargs: (
+                calls.append(kwargs) or {'status': 'confirmed', 'provider_id': 'synthetic-retry'})
+            retry = hr.post(url, json={'confirmed': True, 'fingerprint': current['fingerprint']})
+            assert retry.status_code == 200, retry.text
+            assert retry.json()['state'] == 'confirmed'
+            assert retry.json()['last_delivery']['id'] != first_id
+        else:
+            assert hr.post(url, json={'confirmed': True, 'fingerprint': current['fingerprint']}).status_code == 409
+        with db_for(mode) as db:
+            rows = db.execute('''SELECT id,state,resolved_by FROM pg_cancellation_emails
+                WHERE interview_id=%s ORDER BY id''', (interview,)).fetchall()
+        assert rows[0]['id'] == first_id
+        assert rows[0]['state'] == expected_state
+        assert rows[0]['resolved_by'] is not None
+        assert len(rows) == (2 if can_retry else 1)
+        assert len(calls) == (2 if can_retry else 1)
 
 
 @pytest.mark.parametrize('action', ['withdraw', 'reject'])

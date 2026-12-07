@@ -23,19 +23,31 @@ def test_create_edit_and_preserve_review_basis_after_application(mode):  # noqa:
         job = payload()
         assert candidate.post('/api/hr/jobs', json=job).status_code == 403
         assert candidate.get('/api/hr/jobs').status_code == 403
+        assert candidate.get('/api/jobs/managed').status_code == 403
         response = hr.post('/api/hr/jobs', json=job)
         assert response.status_code == 201, response.text
         old = response.json()['revision']
+        assert hr.get('/api/jobs/managed').json() == hr.get('/api/hr/jobs').json()
+        rubric_url = '/api/hr/jobs/synthetic-analyst/rubric/criteria'
+        criteria = hr.get(rubric_url).json()
+        assert {(item['category'], item['label']) for item in criteria} == {
+            ('mandatory', 'Python'), ('preferred', 'SQL'), ('experience', 'Review data')}
+        assert hr.post(rubric_url, json={'category': 'projects', 'label': 'Deployment project'}).status_code == 201
+        assert hr.post(rubric_url, json={'category': 'education', 'label': 'Relevant coursework'}).status_code == 201
         assert hr.post('/api/hr/jobs', json=job).status_code == 409
         job['required_skills'] = ['Python', 'Pandas']
         edited = hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': old})
         assert edited.status_code == 200, edited.text
         assert edited.json()['revision'] != old
+        criteria = hr.get(rubric_url).json()
+        assert {item['label'] for item in criteria if item['category'] == 'mandatory'} == {'Python', 'Pandas'}
+        assert {item['label'] for item in criteria if item['category'] == 'projects'} == {'Deployment project'}
         assert hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': old}).status_code == 409
         visible = next(j for j in candidate.get('/api/jobs').json() if j['id'] == job['id'])
         assert visible['required_skills'] == ['Python', 'Pandas']
         submitted = candidate.post('/api/applications', params={'job_id': job['id'], 'filename': 'resume.docx'}, content=resume_bytes())
         assert submitted.status_code == 201, submitted.text
+        assert hr.post(rubric_url, json={'category': 'education', 'label': 'Another course'}).status_code == 409
         revision = edited.json()['revision']
         job['title'] = 'Changed role'
         assert hr.put('/api/hr/jobs/synthetic-analyst', json={'job': job, 'expected_revision': revision}).status_code == 409
@@ -44,6 +56,41 @@ def test_create_edit_and_preserve_review_basis_after_application(mode):  # noqa:
     with TestClient(create_app(seed_demo=True)) as restarted:
         login(restarted, 'hr')
         assert next(j for j in restarted.get('/api/hr/jobs').json() if j['id'] == job['id'])['required_skills'] == ['Python', 'Pandas']
+
+
+def test_sqlite_compatible_job_create_and_revision_checked_edit_paths(mode):  # noqa: F811
+    with TestClient(create_app(seed_demo=True)) as hr, TestClient(create_app(seed_demo=True)) as candidate:
+        login(hr, 'hr')
+        login(candidate, 'candidate')
+        job = payload()
+
+        assert candidate.post('/api/jobs', json=job).status_code == 403
+        assert candidate.put('/api/jobs/synthetic-analyst', json={
+            **job, 'expected_revision': 'a' * 64,
+        }).status_code == 403
+
+        created = hr.post('/api/jobs', json=job)
+        assert created.status_code == 201, created.text
+        assert created.json() == job
+        managed = hr.get('/api/jobs/managed').json()
+        assert managed == hr.get('/api/hr/jobs').json()
+        revision = next(item['revision'] for item in managed if item['id'] == job['id'])
+
+        updated_job = {**job, 'title': 'Senior analyst'}
+        edited = hr.put('/api/jobs/synthetic-analyst', json={
+            **updated_job, 'expected_revision': revision,
+        })
+        assert edited.status_code == 200, edited.text
+        assert edited.json()['title'] == 'Senior analyst'
+        assert edited.json()['revision'] != revision
+        assert hr.put('/api/jobs/synthetic-analyst', json={
+            **updated_job, 'expected_revision': revision,
+        }).status_code == 409
+
+        with db_for(mode) as db:
+            assert [row['action'] for row in db.execute(
+                "SELECT action FROM job_audit WHERE job_id='synthetic-analyst' ORDER BY id"
+            ).fetchall()] == ['created', 'updated']
 
 
 def test_job_validation_and_audit_failure_are_atomic(mode):  # noqa: F811

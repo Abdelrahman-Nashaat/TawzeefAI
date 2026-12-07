@@ -4,6 +4,7 @@ This mode is deliberately incomplete and must not be used for real data. It
 mounts only the routes implemented here; SQLite routers are never mounted.
 """
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -18,7 +19,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -54,9 +55,12 @@ from app.document_text import (
     extract_pdf_pages_with_ocr,
     require_ocr_enabled,
 )
+from app.observability import configure_observability
 from app.postgres_admin_users import DDL as ADMIN_USER_DDL
 from app.postgres_admin_users import install_routes as install_admin_user_routes
+from app.postgres_agent import install_routes as install_agent_routes
 from app.postgres_audit import install_routes as install_audit_routes
+from app.postgres_candidate_status import candidate_stage
 from app.postgres_conversations import DDL as CONVERSATION_DDL
 from app.postgres_conversations import install_routes as install_conversation_routes
 from app.postgres_duplicates import install_routes as install_duplicate_routes
@@ -69,16 +73,32 @@ from app.postgres_jobs import DDL as JOB_AUDIT_DDL
 from app.postgres_jobs import install_routes as install_job_routes
 from app.postgres_knowledge import AUDIT_DDL as KNOWLEDGE_AUDIT_DDL
 from app.postgres_knowledge import DDL as KNOWLEDGE_DDL
+from app.postgres_knowledge import SETTINGS_AUDIT_DDL as KNOWLEDGE_SETTINGS_AUDIT_DDL
+from app.postgres_knowledge import SETTINGS_DDL as KNOWLEDGE_SETTINGS_DDL
 from app.postgres_knowledge import install_routes as install_knowledge_routes
+from app.postgres_provisional_queue import DDL as PROVISIONAL_QUEUE_DDL
+from app.postgres_provisional_queue import install_routes as install_provisional_queue_routes
 from app.postgres_resume_field_review import DDL as RESUME_FIELD_REVIEW_DDL
 from app.postgres_resume_field_review import install_routes as install_resume_field_review_routes
 from app.postgres_resume_mask import DDL as RESUME_MASK_DDL
 from app.postgres_resume_mask import install_routes as install_resume_mask_routes
 from app.postgres_resume_mask import masked_source as postgres_masked_source
 from app.postgres_resume_structure import install_routes as install_resume_structure_routes
+from app.postgres_rubric import (
+    CRITERIA_DDL,
+    EVIDENCE_DDL,
+    HISTORY_DDL,
+    HISTORY_INDEX,
+    seed_job_criteria,
+    validate_saved_review,
+)
 from app.postgres_rubric import DDL as RUBRIC_DDL
-from app.postgres_rubric import HISTORY_DDL, HISTORY_INDEX
+from app.postgres_rubric import WEIGHTS as RUBRIC_WEIGHTS
 from app.postgres_rubric import install_routes as install_rubric_routes
+from app.postgres_rubric_audit import DDL as RUBRIC_AUDIT_DDL
+from app.postgres_rubric_audit import INDEX_DDL as RUBRIC_AUDIT_INDEX
+from app.postgres_rubric_audit import install_routes as install_rubric_audit_routes
+from app.postgres_rubric_audit import record_event as record_rubric_event
 from app.postgres_scheduling import DDL as SCHEDULING_DDL
 from app.postgres_scheduling import install_routes
 from app.postgres_submission_notices import DDL as SUBMISSION_NOTICE_DDL
@@ -95,7 +115,7 @@ from app.recruitment import score_resume as preview_score_resume
 from app.resume_mask import require_reviewed_mask
 
 _SCHEMA = re.compile(r'^tawzeef_exp_[a-z0-9]{8,32}$')
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _SCREEN_WORKERS = BoundedSemaphore(2)
 _PREVIEW_WORKERS = BoundedSemaphore(2)
 
@@ -106,8 +126,126 @@ def score_resume(job: dict, source: dict) -> dict:
     return score_masked_resume(job, source)
 
 
+WORKFLOW_DDL = (
+    '''CREATE TABLE IF NOT EXISTS recruitment_workflows (
+        application_id bigint PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+        last_step text NOT NULL CHECK (last_step IN (
+            'screen','human_review','schedule_interview','await_interview','confirm_interview',
+            'review_interview','prepare_offer','await_offer_response','review_offer',
+            'finalize_hire','complete')),
+        updated_at timestamptz NOT NULL DEFAULT clock_timestamp())''',
+)
+
+
+def _record_postgres_screening(db, application_id: int, actor_id: int, *, allow_advanced: bool = False) -> dict:
+    """Persist one bounded HR screening in the caller's transaction."""
+    row = db.execute('''SELECT a.*, j.required_skills, j.preferred_skills
+        FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=%s
+        FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+    if row['status'] != 'submitted' and not (allow_advanced and row['status'] == 'advanced'):
+        raise HTTPException(status_code=409, detail='Application is not awaiting screening')
+    source = postgres_masked_source(db, application_id)
+    if source['status'] != 'reviewed':
+        raise HTTPException(status_code=409,
+                            detail='HR must review and save the résumé identity mask before screening or matching.')
+    if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
+            or len(normalize(source['text'])) > 16000):
+        raise HTTPException(status_code=422, detail='Resume exceeds experimental screening work limit')
+    try:
+        job = {key: json.loads(row[key]) for key in ('required_skills', 'preferred_skills')}
+        if any(not isinstance(value, list) or len(value) > 20
+               or any(not isinstance(skill, str) or len(skill) > 80 for skill in value)
+               for value in job.values()):
+            raise ValueError('Job requirements exceed work limit')
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail='Job requirements invalid or exceed screening work limit') from None
+
+    score = score_resume(job, source)
+    serialized = json.dumps(score, ensure_ascii=False)
+    db.execute('''UPDATE applications SET score_json=%s,
+        updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        WHERE id=%s''', (serialized, application_id))
+    event = db.execute('''INSERT INTO audit_events(application_id,actor_id,action,details)
+        VALUES (%s,%s,'screened',%s) RETURNING id''',
+        (application_id, actor_id, screening_audit_details(score, serialized))).fetchone()
+    db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (%s,%s)',
+               (event['id'], serialized))
+    job_revision = db.execute('SELECT revision FROM provisional_job_revisions WHERE job_id=%s',
+                              (row['job_id'],)).fetchone()
+    assignment_revision = db.execute('SELECT revision FROM provisional_application_revisions WHERE application_id=%s',
+                                     (application_id,)).fetchone()
+    required = score['required']
+    db.execute('''INSERT INTO provisional_snapshots
+        (application_id,job_id,job_revision,assignment_revision,source_context,source_revision,mask_revision,
+         source_review_status,automatic_masked,additional_masked,score,required_mentioned,required_total,
+         snapshot_kind,created_by,audit_event_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'scored',%s,%s)''',
+        (application_id,row['job_id'],job_revision['revision'] if job_revision else 0,
+         assignment_revision['revision'] if assignment_revision else 0,source['context_sha256'],
+         source['source_revision'],source['mask_revision'],source['status'],source['automatic_masked'],
+         source['additional_masked'],score['score'],sum(item['mentioned'] for item in required),
+         len(required),actor_id,event['id']))
+    return score
+
+
+def _postgres_workflow_status(db, application_id: int) -> dict:
+    application = db.execute('''SELECT id,candidate_id,status,score_json FROM applications
+        WHERE id=%s FOR SHARE''', (application_id,)).fetchone()
+    if application is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+
+    interview = db.execute('''SELECT id,start_at,end_at,completed FROM interviews
+        WHERE application_id=%s AND status='scheduled' ORDER BY id DESC LIMIT 1''',
+        (application_id,)).fetchone()
+    offer = db.execute('''SELECT status FROM job_offers WHERE application_id=%s AND recipient_id=%s
+        ORDER BY id DESC LIMIT 1''', (application_id, application['candidate_id'])).fetchone()
+    checkpoint = db.execute('''SELECT last_step,updated_at FROM recruitment_workflows
+        WHERE application_id=%s''', (application_id,)).fetchone()
+    status = application['status']
+    screened = application['score_json'] is not None
+    if status in ('hired', 'rejected', 'withdrawn'):
+        next_step = 'complete'
+    elif status == 'offered':
+        next_step = {'presented': 'await_offer_response', 'accepted': 'finalize_hire'}.get(
+            offer['status'] if offer else None, 'review_offer')
+    elif not screened:
+        next_step = 'screen'
+    elif status == 'submitted':
+        next_step = 'human_review'
+    elif not interview:
+        next_step = 'schedule_interview'
+    elif not interview['completed']:
+        start_at, end_at = interview['start_at'], interview['end_at']
+        if (start_at.tzinfo is None or end_at.tzinfo is None
+                or start_at.utcoffset() is None or end_at.utcoffset() is None):
+            next_step = 'review_interview'
+        else:
+            next_step = 'confirm_interview' if end_at <= datetime.now(UTC) else 'await_interview'
+    elif offer and offer['status'] in ('declined', 'withdrawn'):
+        next_step = 'review_offer'
+    else:
+        next_step = 'prepare_offer'
+
+    return {
+        'application_id': application['id'],
+        'status': status,
+        'screened': screened,
+        'interview': ({**dict(interview), 'completed': bool(interview['completed'])}
+                      if interview else None),
+        'next_step': next_step,
+        'last_step': checkpoint['last_step'] if checkpoint else None,
+        'updated_at': checkpoint['updated_at'] if checkpoint else None,
+        'plan': ['screen', 'human_review', 'schedule_interview', 'await_interview',
+                 'confirm_interview', 'prepare_offer', 'await_offer_response',
+                 'finalize_hire', 'complete'],
+        'mode': 'deterministic-human-supervised',
+    }
+
+
 _DDL = (
-    '''CREATE TABLE metadata (version integer NOT NULL)''',
+    '''CREATE TABLE metadata (version integer NOT NULL, demo_mode boolean NOT NULL)''',
     '''CREATE TABLE users (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
         username text NOT NULL UNIQUE, display_name text NOT NULL,
         role text NOT NULL CHECK(role IN ('candidate','employee','hr')),
@@ -128,6 +266,15 @@ _DDL = (
         application_id bigint NOT NULL REFERENCES applications(id), actor_id bigint NOT NULL REFERENCES users(id),
         action text NOT NULL, details text NOT NULL,
         created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
+    '''CREATE TABLE IF NOT EXISTS rubric_triage_thresholds (
+        job_id text PRIMARY KEY REFERENCES jobs(id),
+        threshold integer NOT NULL CHECK(threshold BETWEEN 0 AND 100),
+        version integer NOT NULL CHECK(version > 0))''',
+    '''CREATE TABLE IF NOT EXISTS rubric_triage_audit (
+        id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        job_id text NOT NULL REFERENCES jobs(id), actor_id bigint NOT NULL REFERENCES users(id),
+        threshold integer NOT NULL CHECK(threshold BETWEEN 0 AND 100), version integer NOT NULL CHECK(version > 0),
+        created_at timestamptz NOT NULL DEFAULT clock_timestamp())''',
     '''CREATE TABLE hr_notifications (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
         application_id bigint NOT NULL UNIQUE REFERENCES applications(id), submitted_job_id text NOT NULL,
         created_at text NOT NULL DEFAULT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))''',
@@ -146,6 +293,12 @@ class Login(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class RubricTriageThreshold(BaseModel):
+    model_config = {'extra': 'forbid'}
+    threshold: int = Field(ge=0, le=100, strict=True)
+    expected_version: int = Field(ge=0, strict=True)
+
+
 def _acquire_schema_lock(db, schema):
     deadline = time.monotonic() + 30
     while not db.execute('SELECT pg_try_advisory_lock(hashtext(%s)) AS locked', (schema,)).fetchone()['locked']:
@@ -155,8 +308,6 @@ def _acquire_schema_lock(db, schema):
 
 
 def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on_schema_created=None) -> FastAPI:
-    if not seed_demo:
-        raise RuntimeError('PostgreSQL experimental mode requires synthetic demo mode')
     dsn = os.environ.get('TAWZEEF_POSTGRES_DSN')
     schema = os.environ.get('TAWZEEF_POSTGRES_SCHEMA', '')
     if not dsn or not _SCHEMA.fullmatch(schema):
@@ -185,9 +336,30 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
             yield db
 
+    @contextmanager
+    def provider_delivery_lock(scope: str, resource_id: int):
+        """Hold a session lock across one external provider operation.
+
+        The dedicated session is separate from the request pool so the send can
+        continue using short, independent transactions without exhausting the
+        pool. A process or connection crash releases the lock automatically.
+        """
+        with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as lock_db:
+            lock_db.execute(sql.SQL('SET search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+            key = lock_db.execute('''SELECT hashtextextended(%s || ':' || %s || ':' || %s, 0) AS key''',
+                                  (schema, scope, str(resource_id))).fetchone()['key']
+            acquired = lock_db.execute('SELECT pg_try_advisory_lock(%s) AS acquired', (key,)).fetchone()['acquired']
+            if not acquired:
+                raise HTTPException(status_code=409, detail='Another external provider operation is in progress')
+            try:
+                yield
+            finally:
+                lock_db.execute('SELECT pg_advisory_unlock(%s)', (key,))
+
     @asynccontextmanager
     async def lifespan(app):
         pool.open(wait=True)
+        auto_screen_worker = None
         try:
             # Use one session lock across schema and saver setup. Poll without a
             # waiting PostgreSQL transaction: concurrent index creation must not
@@ -205,37 +377,77 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                             if not marker:
                                 raise RuntimeError('Experimental schema exists without a valid marker')
                             db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
+                            metadata_columns = {row['column_name'] for row in db.execute('''
+                                SELECT column_name FROM information_schema.columns
+                                WHERE table_schema=%s AND table_name='metadata' ''', (schema,)).fetchall()}
                             versions = db.execute('SELECT version FROM metadata').fetchall()
-                            if len(versions) != 1 or versions[0]['version'] != _SCHEMA_VERSION:
+                            if len(versions) != 1 or versions[0]['version'] not in (1, _SCHEMA_VERSION):
                                 raise RuntimeError('Unsupported experimental PostgreSQL schema version')
+                            if 'demo_mode' not in metadata_columns:
+                                db.execute('ALTER TABLE metadata ADD COLUMN demo_mode boolean NOT NULL DEFAULT true')
+                            if versions[0]['version'] == 1:
+                                db.execute('UPDATE metadata SET version=%s', (_SCHEMA_VERSION,))
+                            mode = db.execute('SELECT demo_mode FROM metadata').fetchone()['demo_mode']
+                            if mode is not seed_demo:
+                                raise RuntimeError('PostgreSQL schema demo mode does not match this application mode')
                         else:
                             db.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
                             db.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(schema)))
                             db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
                             for statement in _DDL:
                                 db.execute(statement)
-                            db.execute('INSERT INTO metadata VALUES (%s)', (_SCHEMA_VERSION,))
-                            for username, role in (('candidate','candidate'), ('candidate2','candidate'), ('employee','employee'), ('hr','hr')):
-                                db.execute('INSERT INTO users(username,display_name,role,password_hash) VALUES (%s,%s,%s,%s)',
-                                           (username, 'Demo ' + username, role, hash_password(username + '-demo-only')))
-                            jobs = json.loads(FIXTURE_FILE.read_text(encoding='utf-8'))['jobs']
-                            for job in jobs:
-                                db.execute('INSERT INTO jobs VALUES (%s,%s,%s,%s,%s,%s)',
-                                           (job['id'], job['title'], job['location'],
-                                            *(json.dumps(job[key], ensure_ascii=False) for key in
-                                              ('required_skills','preferred_skills','responsibilities'))))
+                            db.execute('INSERT INTO metadata VALUES (%s,%s)', (_SCHEMA_VERSION, seed_demo))
+                            if seed_demo:
+                                for username, role in (('candidate','candidate'), ('candidate2','candidate'), ('employee','employee'), ('hr','hr')):
+                                    db.execute('INSERT INTO users(username,display_name,role,password_hash) VALUES (%s,%s,%s,%s)',
+                                               (username, 'Demo ' + username, role, hash_password(username + '-demo-only')))
+                                jobs = json.loads(FIXTURE_FILE.read_text(encoding='utf-8'))['jobs']
+                                for job in jobs:
+                                    db.execute('INSERT INTO jobs VALUES (%s,%s,%s,%s,%s,%s)',
+                                               (job['id'], job['title'], job['location'],
+                                                *(json.dumps(job[key], ensure_ascii=False) for key in
+                                                  ('required_skills','preferred_skills','responsibilities'))))
                         for statement in SCHEDULING_DDL:
                             db.execute(statement)
+                        for statement in WORKFLOW_DDL:
+                            db.execute(statement)
                         db.execute(SUBMISSION_NOTICE_DDL)
+                        for statement in PROVISIONAL_QUEUE_DDL:
+                            db.execute(statement)
                         db.execute(RUBRIC_DDL)
+                        db.execute(CRITERIA_DDL)
+                        db.execute(EVIDENCE_DDL)
                         db.execute(HISTORY_DDL)
                         db.execute(HISTORY_INDEX)
+                        db.execute(RUBRIC_AUDIT_DDL)
+                        db.execute(RUBRIC_AUDIT_INDEX)
+                        hr_actor = db.execute("SELECT id FROM users WHERE role='hr' ORDER BY id LIMIT 1").fetchone()
+                        if hr_actor:
+                            for job in db.execute('SELECT * FROM jobs ORDER BY id').fetchall():
+                                seed_job_criteria(db, job['id'], hr_actor['id'], json.loads(job['required_skills']),
+                                                  json.loads(job['preferred_skills']), json.loads(job['responsibilities']))
                         for statement in FEEDBACK_DDL:
                             db.execute(statement)
                         db.execute(KNOWLEDGE_DDL)
+                        db.execute(KNOWLEDGE_SETTINGS_DDL)
+                        db.execute(KNOWLEDGE_SETTINGS_AUDIT_DDL)
+                        if seed_demo:
+                            db.execute('''INSERT INTO knowledge_settings(id,include_sample_policies) VALUES (1,0)
+                                ON CONFLICT(id) DO NOTHING''')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS job_id text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS section text')
                         db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS source_sha256 text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS filename text')
+                        db.execute('ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS ocr_pages text')
+                        collection_check = db.execute('''SELECT pg_get_constraintdef(oid) AS definition
+                            FROM pg_constraint WHERE conrelid='knowledge_documents'::regclass
+                            AND conname='knowledge_documents_collection_check' ''').fetchone()
+                        if not collection_check:
+                            raise RuntimeError('Missing knowledge collection constraint')
+                        if 'legacy_unclassified' not in collection_check['definition']:
+                            db.execute('ALTER TABLE knowledge_documents DROP CONSTRAINT knowledge_documents_collection_check')
+                            db.execute('''ALTER TABLE knowledge_documents ADD CONSTRAINT knowledge_documents_collection_check
+                                CHECK (collection IN ('legacy_unclassified','handbook','job_description','past_hire_patterns'))''')
                         db.execute(KNOWLEDGE_AUDIT_DDL)
                         for statement in CONVERSATION_DDL:
                             db.execute(statement)
@@ -274,11 +486,24 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
                 finally:
                     db.execute('SELECT pg_advisory_unlock(hashtext(%s))', (schema,))
 
+            if os.environ.get('TAWZEEF_POSTGRES_AUTO_PROVISIONAL') == '1':
+                from app.postgres_auto_provisional import PostgresAutoScreenWorker
+                auto_screen_worker = PostgresAutoScreenWorker(connect)
+                auto_screen_worker.start()
+            app.state.auto_screen_worker = auto_screen_worker
             yield
         finally:
-            pool.close()
+            try:
+                if auto_screen_worker is not None:
+                    auto_screen_worker.stop()
+                pool.close()
+            finally:
+                if telemetry:
+                    telemetry.shutdown()
 
     app = FastAPI(title='TawzeefAI experimental PostgreSQL recruitment API', lifespan=lifespan)
+    app.state.provider_delivery_lock = provider_delivery_lock
+    telemetry = configure_observability(app)
     if os.environ.get('TAWZEEF_ENABLE_GOOGLE') == '1':
         from app.postgres_google_calendar import configure as configure_google_calendar
         configure_google_calendar(app)
@@ -301,6 +526,14 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
     @app.get('/postgres-demo-i18n.js', include_in_schema=False)
     def demo_i18n_script():
         return FileResponse(frontend.parent / 'i18n.js', headers={'Cache-Control': 'no-store'})
+
+    @app.get('/postgres-demo-evidence-bundle.js', include_in_schema=False)
+    def demo_evidence_bundle_script():
+        return FileResponse(frontend / 'evidence-bundle.js', headers={'Cache-Control': 'no-store'})
+
+    @app.get('/postgres-demo-ocr-options.js', include_in_schema=False)
+    def demo_ocr_options_script():
+        return FileResponse(frontend / 'ocr-form-options.js', headers={'Cache-Control': 'no-store'})
 
     @app.get('/postgres-demo.css', include_in_schema=False)
     def demo_style():
@@ -359,7 +592,8 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
 
     @app.get('/api/dashboard/screenings/daily')
     def dashboard_daily_screenings(request: Request, user: Annotated[User, Depends(authenticate)],
-                                   days: int = 30, end_date: date | None = None):
+                                   days: int = Query(default=30, ge=1, le=90),
+                                   end_date: date | None = None):
         """Count retained applications and screening events by UTC calendar day."""
         if days < 1 or days > 90:
             raise HTTPException(status_code=422, detail='days must be between 1 and 90')
@@ -534,8 +768,9 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
             with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=3) as db:
                 db.execute("SET LOCAL statement_timeout = '2s'")
                 db.execute(sql.SQL('SET LOCAL search_path TO {}, pg_catalog').format(sql.Identifier(schema)))
-                versions = db.execute('SELECT version FROM metadata LIMIT 2').fetchall()
-                if len(versions) != 1 or versions[0]['version'] != _SCHEMA_VERSION:
+                versions = db.execute('SELECT version,demo_mode FROM metadata LIMIT 2').fetchall()
+                if (len(versions) != 1 or versions[0]['version'] != _SCHEMA_VERSION
+                        or versions[0]['demo_mode'] is not seed_demo):
                     raise ValueError('Invalid schema marker')
         except (psycopg.Error, ValueError):
             return JSONResponse({'status': 'unavailable'}, status_code=503, headers={'Cache-Control': 'no-store'})
@@ -717,32 +952,49 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
         """Expose the owner's actual stage without disclosing HR assessment."""
         with connect() as db:
             authorize_locked(db, request, user, 'candidate')
-            application = db.execute('''SELECT status,score_json FROM applications
-                WHERE id=%s AND candidate_id=%s FOR SHARE''', (application_id, user.id)).fetchone()
-            if application is None:
-                raise HTTPException(status_code=404, detail='Application not found')
-            status = application['status']
-            if status in ('hired', 'offered'):
-                offer = db.execute('''SELECT 1 FROM job_offers WHERE application_id=%s AND recipient_id=%s
-                    AND (status='accepted' OR (status='presented' AND %s='offered')) LIMIT 1''',
-                    (application_id, user.id, status)).fetchone()
-                stage = status if offer else 'unavailable'
-            elif status in ('rejected', 'withdrawn'):
-                stage = status
-            else:
-                interview = db.execute('''SELECT completed FROM interviews WHERE application_id=%s
-                    AND candidate_id=%s AND status='scheduled' ORDER BY id DESC LIMIT 1''',
-                    (application_id, user.id)).fetchone()
-                if interview:
-                    stage = 'interviewed' if interview['completed'] else 'interview_scheduled'
-                elif status == 'advanced':
-                    stage = 'shortlisted'
-                elif application['score_json'] is not None:
-                    stage = 'screened'
-                else:
-                    stage = 'applied'
+            result = candidate_stage(db, application_id, user.id)
             authorize_locked(db, request, user, 'candidate')
-            return {'application_id': application_id, 'stage': stage}
+            return result
+
+    @app.get('/api/workflows/{application_id}')
+    def workflow_status(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Return the deterministic HR workflow view without candidate-private fields."""
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            result = _postgres_workflow_status(db, application_id)
+            authorize_locked(db, request, user, 'hr')
+            return result
+
+    @app.post('/api/workflows/{application_id}/run')
+    def run_workflow(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
+        """Run the next safe step and persist its checkpoint atomically."""
+        screening_acquired = False
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            locked = db.execute('SELECT id FROM applications WHERE id=%s FOR UPDATE',
+                                (application_id,)).fetchone()
+            if locked is None:
+                raise HTTPException(status_code=404, detail='Application not found')
+            state = _postgres_workflow_status(db, application_id)
+            if state['next_step'] == 'complete':
+                raise HTTPException(status_code=409, detail='Application is already closed')
+            step = state['next_step']
+            try:
+                if step == 'screen':
+                    screening_acquired = _SCREEN_WORKERS.acquire(blocking=False)
+                    if not screening_acquired:
+                        raise HTTPException(status_code=503, detail='Screening is busy; retry later')
+                    _record_postgres_screening(db, application_id, user.id)
+                db.execute('''INSERT INTO recruitment_workflows(application_id,last_step)
+                    VALUES (%s,%s) ON CONFLICT(application_id) DO UPDATE SET
+                    last_step=EXCLUDED.last_step,updated_at=clock_timestamp()''',
+                    (application_id, step))
+                authorize_locked(db, request, user, 'hr')
+                return _postgres_workflow_status(db, application_id)
+            finally:
+                if screening_acquired:
+                    _SCREEN_WORKERS.release()
 
     @app.post('/api/applications/{application_id}/screen')
     def screen(application_id: int, request: Request, user: Annotated[User, Depends(authenticate)]):
@@ -752,51 +1004,139 @@ def create_postgres_app(*, seed_demo: bool, require_new_schema: bool = False, on
         try:
             with connect() as db:
                 authorize_locked(db, request, user, 'hr')
-                row = db.execute('''SELECT a.*, j.required_skills, j.preferred_skills
-                    FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=%s
-                    FOR UPDATE OF a FOR SHARE OF j''', (application_id,)).fetchone()
-                if row is None:
-                    raise HTTPException(status_code=404, detail='Application not found')
-                if row['status'] != 'submitted':
-                    raise HTTPException(status_code=409, detail='Application is not awaiting screening')
-                source = postgres_masked_source(db, application_id)
-                if (len(row['resume_text']) > 12000 or len(normalize(row['resume_text'])) > 16000
-                        or len(normalize(source['text'])) > 16000):
-                    raise HTTPException(status_code=422, detail='Resume exceeds experimental screening work limit')
-                try:
-                    job = {key: json.loads(row[key]) for key in ('required_skills', 'preferred_skills')}
-                    if any(not isinstance(v, list) or len(v) > 20 or any(not isinstance(s, str) or len(s) > 80 for s in v)
-                           for v in job.values()):
-                        raise ValueError('Job requirements exceed work limit')
-                except (TypeError, ValueError):
-                    raise HTTPException(status_code=422, detail='Job requirements invalid or exceed screening work limit') from None
-                score = score_resume(job, source)
-                serialized = json.dumps(score, ensure_ascii=False)
-                db.execute('''UPDATE applications SET score_json=%s,
-                    updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-                    WHERE id=%s''', (serialized, application_id))
-                event = db.execute('''INSERT INTO audit_events(application_id,actor_id,action,details)
-                    VALUES (%s,%s,'screened',%s) RETURNING id''',
-                    (application_id, user.id, screening_audit_details(score, serialized))).fetchone()
-                db.execute('INSERT INTO screening_history(audit_event_id,score_json) VALUES (%s,%s)', (event['id'], serialized))
+                score = _record_postgres_screening(db, application_id, user.id)
                 authorize_locked(db, request, user, 'hr')
                 return score
         finally:
             _SCREEN_WORKERS.release()
 
+    @app.get('/api/jobs/{job_id}/rubric/triage-threshold')
+    def get_rubric_triage_threshold(job_id: str, request: Request,
+                                    user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT id FROM jobs WHERE id=%s FOR SHARE', (job_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Job not found')
+            row = db.execute('SELECT threshold,version FROM rubric_triage_thresholds WHERE job_id=%s FOR SHARE',
+                             (job_id,)).fetchone()
+            authorize_locked(db, request, user, 'hr')
+            return dict(row) if row else {'threshold': None, 'version': 0}
+
+    @app.put('/api/jobs/{job_id}/rubric/triage-threshold')
+    def put_rubric_triage_threshold(job_id: str, payload: RubricTriageThreshold, request: Request,
+                                    user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT id FROM jobs WHERE id=%s FOR UPDATE', (job_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Job not found')
+            row = db.execute('SELECT threshold,version FROM rubric_triage_thresholds WHERE job_id=%s FOR UPDATE',
+                             (job_id,)).fetchone()
+            current_version = row['version'] if row else 0
+            if current_version != payload.expected_version:
+                raise HTTPException(status_code=409, detail='Threshold changed; reload before saving')
+            version = current_version + 1
+            db.execute('''INSERT INTO rubric_triage_thresholds(job_id,threshold,version) VALUES (%s,%s,%s)
+                ON CONFLICT(job_id) DO UPDATE SET threshold=EXCLUDED.threshold,version=EXCLUDED.version''',
+                (job_id, payload.threshold, version))
+            triage_event = db.execute('''INSERT INTO rubric_triage_audit(job_id,actor_id,threshold,version)
+                VALUES (%s,%s,%s,%s) RETURNING id''',
+                (job_id, user.id, payload.threshold, version)).fetchone()
+            record_rubric_event(db, user.id, 'triage_threshold_updated', job_id=job_id,
+                                reference_id=triage_event['id'])
+            authorize_locked(db, request, user, 'hr')
+            return {'threshold': payload.threshold, 'version': version}
+
+    @app.get('/api/jobs/{job_id}/rubric/triage')
+    def get_rubric_triage(job_id: str, request: Request,
+                          user: Annotated[User, Depends(authenticate)]):
+        with connect() as db:
+            db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            authorize_locked(db, request, user, 'hr')
+            if not db.execute('SELECT id FROM jobs WHERE id=%s FOR SHARE', (job_id,)).fetchone():
+                raise HTTPException(status_code=404, detail='Job not found')
+            setting_row = db.execute('SELECT threshold,version FROM rubric_triage_thresholds WHERE job_id=%s',
+                                     (job_id,)).fetchone()
+            setting = dict(setting_row) if setting_row else {'threshold': None, 'version': 0}
+            rows = db.execute('''SELECT a.id AS application_id,a.status AS application_status,
+                    r.reviewer_id,r.source_digest,r.review_json,
+                    h.audit_event_id,h.review_json AS history_review_json,h.source_digest AS history_source_digest,
+                    h.reviewer_id AS history_reviewer_id,e.action,e.actor_id,e.application_id AS audit_application,
+                    e.details
+                FROM applications a
+                LEFT JOIN hr_rubric_assessments r ON r.application_id=a.id
+                LEFT JOIN hr_rubric_history h ON h.audit_event_id=(
+                    SELECT max(x.audit_event_id) FROM hr_rubric_history x WHERE x.application_id=a.id)
+                LEFT JOIN audit_events e ON e.id=h.audit_event_id
+                WHERE a.job_id=%s ORDER BY a.id''', (job_id,)).fetchall()
+            items = []
+            for row in rows:
+                assessment_status = 'not_assessed'
+                bounds = None
+                if row['review_json'] is not None:
+                    assessment_status = 'outdated'
+                    try:
+                        details = json.loads(row['details']) if row['details'] else None
+                        review_json = row['review_json']
+                        digest = row['source_digest']
+                        intact = (row['audit_event_id'] is not None
+                            and row['history_review_json'] == review_json
+                            and row['history_source_digest'] == digest
+                            and row['history_reviewer_id'] == row['reviewer_id']
+                            and row['action'] == 'rubric_reviewed'
+                            and row['actor_id'] == row['reviewer_id']
+                            and row['audit_application'] == row['application_id']
+                            and isinstance(details, dict)
+                            and details.get('source_digest') == digest
+                            and details.get('review_digest') == hashlib.sha256(review_json.encode()).hexdigest())
+                        saved = json.loads(review_json)
+                        validated = validate_saved_review(db, row['application_id'], saved, digest) if intact else None
+                        if validated is not None:
+                            assessment_status = 'current'
+                            bounds = {'minimum': validated['lower'], 'maximum': validated['upper'],
+                                      'coverage_percent': validated['result']['coverage_percent']
+                                      if validated['version'] == 2 else
+                                      sum(RUBRIC_WEIGHTS[item.category] for item in validated['items']
+                                          if item.score is not None)}
+                    except (TypeError, ValueError, KeyError, AttributeError):
+                        pass
+                if row['application_status'] in ('hired', 'rejected', 'withdrawn'):
+                    recommendation = 'finalized'
+                elif assessment_status != 'current' or bounds is None:
+                    recommendation = 'unknown'
+                elif setting['threshold'] is None:
+                    recommendation = 'threshold_not_configured'
+                elif bounds['minimum'] >= setting['threshold']:
+                    recommendation = 'priority_review'
+                elif bounds['maximum'] < setting['threshold']:
+                    recommendation = 'needs_review'
+                else:
+                    recommendation = 'inconclusive'
+                items.append({'application_id': row['application_id'],
+                    'application_status': row['application_status'],
+                    'assessment_status': assessment_status, 'bounds': bounds,
+                    'recommendation': recommendation})
+            authorize_locked(db, request, user, 'hr')
+            return {'job_id': job_id, **setting, 'items': items,
+                'notice': 'Review priority only, based on current human judgments; not a hiring decision or verified ability. '
+                    'All applications require human review; no applicant is rejected automatically.'}
+
     install_duplicate_routes(app, connect, authenticate, authorize_locked)
+    install_agent_routes(app, connect, authenticate, authorize_locked, _postgres_workflow_status)
     install_evaluation_routes(app, connect, authenticate, authorize_locked)
     install_rubric_routes(app, connect, authenticate, authorize_locked)
     install_resume_mask_routes(app, connect, authenticate, authorize_locked)
     install_resume_structure_routes(app, connect, authenticate, authorize_locked)
     install_resume_field_review_routes(app, connect, authenticate, authorize_locked)
     install_audit_routes(app, connect, authenticate, authorize_locked)
+    install_rubric_audit_routes(app, connect, authenticate, authorize_locked)
     install_job_routes(app, connect, authenticate, authorize_locked)
     install_feedback_routes(app, connect, authenticate, authorize_locked)
     install_graph_review_routes(app, connect, authenticate, authorize_locked)
     install_knowledge_routes(app, connect, authenticate, authorize_locked)
     install_conversation_routes(app, connect, authenticate, authorize_locked)
     install_submission_notice_routes(app, connect, authenticate, authorize_locked)
+    install_provisional_queue_routes(app, connect, authenticate, authorize_locked)
     install_routes(app, connect, authenticate, authorize_locked)
     install_admin_user_routes(app, connect, authenticate)
     return app

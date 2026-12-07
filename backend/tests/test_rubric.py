@@ -66,3 +66,9 @@ def test_duplicate_criteria_and_invalid_status_are_rejected():
         Assessment(mandatory=[reviewed(1)], preferred=[reviewed(1)])
     with pytest.raises(ValidationError):
         Assessment(mandatory=[reviewed(1, 'approve')])
+
+
+def test_opaque_references_support_database_bigint_ids():
+    identifier = 2**63 - 1
+    claim = reviewed(identifier)
+    assert Assessment(mandatory=[claim]).mandatory[0].criterion_ref == f'c-{identifier}'

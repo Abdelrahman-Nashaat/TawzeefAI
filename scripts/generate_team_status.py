@@ -13,7 +13,6 @@ from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
     KeepTogether,
-    PageBreak,
     PageTemplate,
     Paragraph,
     Spacer,
@@ -24,9 +23,9 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = (
     ROOT / "output" / "pdf" / "TawzeefAI-Team-Status.pdf",
-    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-05.pdf",
+    ROOT / "output" / "pdf" / "TawzeefAI-Team-Status-2026-12-07.pdf",
 )
-REPORT_DATE = "05 DEC 2026"
+REPORT_DATE = "07 DEC 2026"
 NAVY = colors.HexColor("#12243A")
 INK = colors.HexColor("#203247")
 MUTED = colors.HexColor("#5E7183")
@@ -62,8 +61,8 @@ def build_styles(font: str) -> dict[str, ParagraphStyle]:
                                    leading=14, textColor=NAVY, spaceBefore=6, spaceAfter=5),
         "body": ParagraphStyle("body", parent=base["BodyText"], fontName=font, fontSize=8,
                                 leading=10.4, textColor=INK, spaceAfter=2),
-        "small": ParagraphStyle("small", parent=base["BodyText"], fontName=font, fontSize=6.1,
-                                 leading=7.0, textColor=INK),
+        "small": ParagraphStyle("small", parent=base["BodyText"], fontName=font, fontSize=5.9,
+                                 leading=6.6, textColor=INK),
         "small_muted": ParagraphStyle("small_muted", parent=base["BodyText"], fontName=font, fontSize=6.8,
                                        leading=8.5, textColor=MUTED),
         "table_header": ParagraphStyle("table_header", parent=base["Normal"], fontName="SegoeUI-Bold", fontSize=6.8,
@@ -109,7 +108,7 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     doc = BaseDocTemplate(
         str(path), pagesize=letter, leftMargin=0.58 * inch, rightMargin=0.58 * inch,
         topMargin=0.58 * inch, bottomMargin=0.62 * inch,
-        title="TawzeefAI Team Status - 5 December 2026",
+        title="TawzeefAI Team Status - 7 December 2026",
         author="TawzeefAI Project Team",
         subject="Implemented work, verification evidence, and remaining project milestones",
     )
@@ -139,8 +138,8 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
 
     metrics = [
         ("5-stage", "resumable review graph"),
-        ("1,563", "backend tests passed in CI"),
-        ("22 / 22", "synthetic access checks"),
+        ("1,625", "tests passed in latest completed CI run"),
+        ("31 / 31", "synthetic access checks"),
         ("6 gates", "open completion items"),
     ]
     cells = [[para(value, styles["metric"]) for value, _ in metrics],
@@ -157,13 +156,16 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
     implemented = [
         "Recruitment workspace: Candidate, employee, and HR accounts; jobs, applications, resume handling, conversations, and HR review.",
         "Evidence-led screening: Configurable weighted rubric, cited resume evidence, reviewer decisions and overrides, workflow stages, and audit history.",
-        "Policy assistant: Role-aware source access, citations, and abstention; optional local semantic and PostgreSQL/pgvector hybrid retrieval with an opt-in local cross-encoder.",
-        "Scheduling and agent workflow: Local booking and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, aggregate and per-job dashboards with a 30-day UTC screening chart, account admin, and optional Google integrations.",
+        "Policy assistant: Role-aware collection/job/section filters, citations, abstention, and explicit Groq generation. PostgreSQL collection filters retain matching bundled samples while excluding HR-only hire patterns from candidate results; optional local semantic and PostgreSQL/pgvector retrieval.",
+        "Scheduling and agent workflow: Local booking, per-HR booking-notice inbox, and HR-reviewed PostgreSQL batch release of candidate-specific slots; resumable reviews, aggregate and per-job dashboards with a 30-day UTC screening chart, account admin, and optional Google integrations. SQLite and PostgreSQL Gmail outboxes retain generation-specific attempts; HR recovery uses a cross-process lock and an audited attestation after Gmail inspection. The SQLite HR browser flow was verified on synthetic data: an uncertain email attempt was attested as not sent and safely marked rejected without sending. A separate authorized synthetic message sent through the connected Gmail service was accepted, but recipient inbox receipt is unverified; this did not exercise the app outbox. No candidate or teammate was emailed. PostgreSQL HR can request a confirmed, read-only Groq review using only job requirements, workflow state, and de-identified skill flags.",
+        "Candidate self-service: PostgreSQL candidates can save application-status questions; turns refresh current status, eligible slots, and their own scheduled interview while withholding résumé content, screening scores, and HR notes.",
         "Account-administrator content access: Administrators can manage jobs and handbook/job-description documents in both app modes. Job edits use revision checks and are blocked after submissions; candidate records and HR-only historical-pattern documents remain restricted.",
-        "Bilingual interface: Candidate and HR controls, application stages, feedback ranges, safety notices, and interview dates switch between English and Arabic. PostgreSQL HR/candidate pages and the primary SQLite HR overview were checked in both directions; user-provided titles and names stay verbatim.",
+        "Bilingual interface: Candidate and HR controls, application stages, feedback ranges, safety notices, and interview dates switch between English and Arabic. PostgreSQL HR/candidate pages and the primary SQLite HR overview were checked in both directions; the candidate application-status conversation, selected application, current stage, and application-card status were also verified in a live isolated PostgreSQL browser run. User-provided titles and names stay verbatim.",
         "Bias mitigation brief: The name-associated gender risk, reviewed-mask control, four-pair synthetic counterfactual result, and limits of that evidence are documented.",
         "Dataset due diligence: The suggested public sources are identified and their host metadata reviewed; unlicensed or privacy-sensitive résumé collections remain excluded in favor of synthetic fixtures.",
-        "PostgreSQL experiment: Separate synthetic app with HR-reviewed résumé masking, optional pgvector retrieval, and opt-in local OCR for scanned PDFs (English or English/Arabic; five image-only pages max, manual review required). HR can save versioned, exact-span résumé field reviews against the masked source; changes are audited. The PostgreSQL app remains smaller than the SQLite app.",
+        "PostgreSQL experiment: Separate synthetic app with HR-reviewed résumé masks, opt-in pgvector retrieval and OCR, exact-span field reviews, atomic reviewed evidence bundles, criterion-level weighted rubric judgments, two audited per-job human-review queues, filtered recruitment and rubric audit timelines, and bounded exact normalized CV duplicate review. Duplicate responses omit résumé text and do not claim fraud detection. Queue summaries omit résumé text; rubric audit metadata covers criteria, evidence, assessments, candidate feedback publication/withdrawal, and threshold changes. The shared rubric UI supports source-bound candidate feedback publication and uncertainty-aware, job-wide assessment comparison. Candidate details stay redacted and access-controlled. An optional local screening worker now uses reviewed-mask gating, fenced leases, bounded retries, stale-input checks, and separate system-worker results; it does not advance or reject candidates. A dedicated regression passed locally against disposable PostgreSQL and in CI: it checks the mask gate, HR requeue, worker attribution, unchanged application status, and superseding a result when the job changes during screening. HR can add project or education criteria before applications arrive; candidate evidence details are opt-in. A 58-table synthetic rehearsal verifies a migrated interview read, attempt history, HR slot creation, candidate booking/cancellation, offer presentation/acceptance, and HR hire recording. Bounded PDF/DOCX knowledge imports retain section/page metadata, source hashes, and audit records; eight focused PostgreSQL integration tests passed locally. The 7 December synthetic PostgreSQL retrieval diagnostic found expected sources first for 30/30 supported questions and abstained on 4/4 unsupported questions. Enabling the pinned local cross-encoder kept the same retrieval counts but raised median hybrid latency from 84.1 to 223.5 ms across 34 synthetic hybrid queries; it showed no retrieval gain on this set. No authorization, filter, citation, or HTTP errors were recorded. Full CI run 47729996981 on 84f3ee8 passed: 1,625 passed, 13 skipped, and two warnings (OpenTelemetry deprecation and Pydantic job-id alias warning) in 605.93 seconds; Ruff and Docker hardening smoke passed. PostgreSQL remains experimental and SQLite remains primary.",
+        "Decision review binding: The PostgreSQL HR browser flow previews the current masked résumé and job requirements before advancement or rejection. When submitted, its short-lived one-time reference binds the HR actor and session to the source, job, mask revision, and application status; stale or replayed references are rejected.",
+        "Rubric-supported advancement: The primary SQLite decision API now accepts an audit event from the latest human assessment. It rechecks the résumé evidence, criteria, and full job fingerprint; old, tampered, or stale reviews cannot authorize advancement.",
         "Reviewed-mask gate: Screening, matching, rubric evidence, and model-proposed evidence are blocked until HR saves a current reviewed mask. Source or mask changes stale prior review and derived approvals; stale updates return a conflict.",
         "Human decision gates: Model suggestions do not make hiring decisions. Demo data is synthetic; the app is not ready for real applicant data or public deployment.",
     ]
@@ -172,47 +174,50 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
                            ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 1),
                            ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
                        ])))
-    story.append(para("Verification snapshot", styles["section"]))
-
     rows = [
         ("CHECK", "OBSERVED RESULT", "LIMIT"),
-        ("GitHub security and CI", "Run 47483692266 passed on 1bd1093: Ruff, 1,563 backend tests passed, 13 skipped, and Docker hardening smoke passed. The backend suite ran in 660.10s. CodeQL run 47462967181 also passed. All 68 Dependabot alerts are fixed; secret scanning has no alerts.", "CI is synthetic coverage and does not replace independent hiring-quality, fairness, or release review."),
+        ("GitHub CI and security", "Full CI run 47729996981 passed on 84f3ee8: 1,625 passed, 13 skipped, and two warnings (OpenTelemetry deprecation and Pydantic job-id alias warning) in 605.93 seconds. Ruff and Docker hardening smoke passed.", "Automated synthetic coverage does not replace independent hiring-quality, fairness, or release review."),
         ("Capstone fixture evaluation", "10/10 synthetic ranking pairs ordered as labeled; 30/30 bilingual policy cases retrieved an expected source at rank 1; 4/4 negative cases abstained.", "Draft labels only; source retrieval is not answer correctness, hiring accuracy, or fairness evidence."),
-        ("PostgreSQL hybrid diagnostic", "19 bilingual cases: both retrieval modes found the expected first excerpt in 9/11 answerable cases; hybrid added two expected pages. All 8 unsupported cases abstained, but one showed an unverified lead.", "Similarities overlap; retrieval is not answer accuracy."),
+        ("PostgreSQL hybrid and reranker diagnostic", "Across 30 bilingual supported and 4 unsupported synthetic cases, lexical and hybrid retrieval each found the expected first excerpt in 30/30 and abstained on 4/4. The pinned local cross-encoder preserved these counts; median hybrid latency rose from 84.1 to 223.5 ms across 34 queries.", "Draft labels remain unreviewed; no retrieval gain appeared on this set. Source retrieval does not establish answer correctness; local latency is not production performance."),
         ("PDF citation evaluation", "The 15-page fictional handbook matched expected source and physical page on 30/30 bilingual questions; 4/4 negative cases abstained. No provider calls.", "Synthetic, unreviewed references; correct page mapping does not establish a correct policy answer."),
-        ("Role and content permissions", "22/22 synthetic access checks passed. The new administrator path creates jobs and manages handbook documents; ordinary employees are denied, candidate records remain forbidden, and HR-only historical documents stay hidden.", "The added account-administrator feature passed in CI; these checks do not prove zero leaks across every route."),
+        ("Role and content permissions", "31/31 primary-SQLite synthetic checks passed. 41 focused access, conversation, and metadata-filter tests passed, including HR-only past-hire denial. PostgreSQL CI also denied candidates HR routes and cross-candidate reads.", "Fixed routes only; not proof of zero leaks across the system or production security."),
         ("Representative role and counterfactual", "13 fictional profiles were compared with a role summary paraphrased from the <link href='https://jobsearch.alstom.com/job/Cairo-Data-Analyst/1461570633/' color='#087E8B'>employer's public Cairo listing</link>. Prior smoke: 10/10 draft pair orderings and one identity counterfactual passed.", "Labels are unreviewed; this is not an official employer rubric or independent HR ranking."),
         ("Policy answers and local reranker", "Primary SQLite employee API returned an extractive annual-leave passage cited as [pol-leave] and abstained on an unsupported leave-day count. A separate synthetic Groq smoke returned a cited answer; the local reranker ranked expected sources first on 30/30 authored supported questions and abstained on one negative case.", "Two synthetic API questions do not establish overall answer quality. Generated-answer correctness, provider failure/rate-limit fallbacks, and retrieval labels lack independent human review."),
         ("Mask and stale-review regressions", "Eight focused PostgreSQL checks passed, including the explicit unreviewed-mask block, HR mask revisions, stale graph review recovery, and safe candidate feedback.", "Synthetic cases only; masking may miss identifying information."),
-        ("Container hardening", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable.", "Local container configuration checks do not establish production readiness."),
-        ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Commit 1bd1093 adds 145 English-source message mappings for primary screening, evidence review, bookings, masking, and assessment publication. A live browser check verified reversible Arabic/English rendering for a dynamic booking notice; unrecognized résumé text stayed verbatim.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
-        ("PostgreSQL migration and workflow parity", "The rehearsal maps all 57 SQLite table names. Ten focused integration checks passed against isolated PostgreSQL schemas; a new guard also rejects unmapped source tables before creating a full-lifecycle target schema. Source-level route overlap is 57/121 SQLite and 107 PostgreSQL operations. The field-review API and table are active in the rebuilt local app container.", "The primary app schema remains unmigrated; the primary application still uses SQLite. Route overlap does not prove semantic parity."),
-        ("PostgreSQL synthetic rehearsal", "The 5 December journey covered handbook retrieval, 2 fictional submissions, HR mask/evidence review, candidate feedback, HR advancement, and candidate booking (201). Candidate ownership and mask denial (403) passed. Dashboard: 2 applications, 2 screenings, 1 advanced, 1 submitted. Observed ranges: 87-87 and 39.25-54.25.", "Not timed against seven minutes. Separate OCR endpoint tests and a denser synthetic bilingual worker smoke passed; the extractor was mocked in endpoint tests. No provider, email, or external Calendar event was used. Handbook extraction included boilerplate; results are not verified answers."),
-        ("Mask-gate counterfactual diagnostic", "Current synthetic diagnostic: 4/4 unreviewed screens blocked; candidate HR endpoints returned 403; post-mask scores and required-skill flags were equal in all 4 identity pairs.", "Known synthetic identity spans simulate review; equality across four cases does not prove fairness or anonymity."),
-        ("Independent review packets", "Randomized, fillable handoffs are prepared for 10 ranking pairs and 34 policy cases, with import and two-reviewer consensus workflows.", "No reviewer judgments have been returned; private manifests and draft system labels remain unverified."),
+        ("Container and observability", "GitHub Actions smoke reported the Docker demo ready under UID 10001 with a read-only app filesystem, all capabilities dropped, no-new-privileges, and only data/temp writable. Optional OpenTelemetry traces and request metrics are wired for both database modes; a local OTLP receiver accepted exports, with synthetic URL identifiers absent.", "Telemetry is disabled by default. No team collector or dashboard has been configured; request bodies, query strings, headers, and exception messages are omitted."),
+        ("Live bilingual interface", "Signed-in PostgreSQL HR and primary SQLite HR overview switched between English/LTR and Arabic/RTL. Candidate application-status conversations, selected-application labels, current-stage answers, and application-card status were checked live in both directions using a fresh disposable PostgreSQL schema. Unrecognized résumé text stayed verbatim.", "This focused audit does not cover every role, page, error state, OCR option, or fallback. User-supplied job titles and names remain verbatim."),
+        ("PostgreSQL migration and workflow parity", "The 58-table rehearsal passed a synthetic interview-to-hire journey. Latest OpenAPI inventory: 101 exact paths, 102 path-shape pairs, and zero schema differences (123 SQLite; 154 PostgreSQL). Twenty-one SQLite and 52 PostgreSQL operations have no path-shape counterpart; this inventory does not map renamed workflows. Eight focused PostgreSQL integration tests cover DOCX/PDF import, source hashes, audit records, retrieval, and stale-preview/role checks; full CI run 47729996981 passed.", "SQLite remains primary; structural route matches, focused tests, and one journey do not prove full semantic parity or production cutover. The small draft set showed no reranker retrieval gain; memory and production performance remain unknown."),
     ]
     table_data = []
     for i, row in enumerate(rows):
         styles_key = "table_header" if i == 0 else "small"
         table_data.append([para(cell, styles[styles_key]) for cell in row])
-    verification = Table(table_data, colWidths=[1.20 * inch, 3.55 * inch, 2.59 * inch], repeatRows=1, hAlign="LEFT")
-    verification.setStyle(TableStyle([
+    col_widths = [1.20 * inch, 3.55 * inch, 2.59 * inch]
+    verification = Table(table_data[:-1], colWidths=col_widths, repeatRows=1, hAlign="LEFT")
+    verification_tail = Table([table_data[0], table_data[-1]], colWidths=col_widths,
+                              repeatRows=1, splitByRow=0, hAlign="LEFT")
+    verification_style = TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY), ("BACKGROUND", (0, 1), (-1, -1), WHITE),
         ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 0.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.2),
-    ]))
-    story.extend([verification, PageBreak(), Spacer(1, 3), para("NEXT MILESTONES", styles["eyebrow"]),
-                  para("What remains", styles["title"]),
-                  para("Close the evidence gaps with independent review and controlled end-to-end checks before presenting the system as a validated hiring product.", styles["subtitle"])])
+    ])
+    verification.setStyle(verification_style)
+    verification_tail.setStyle(verification_style)
+    story.extend([para("Verification snapshot", styles["section"]), verification, verification_tail,
+        Spacer(1, 3), KeepTogether([
+        para("NEXT MILESTONES", styles["eyebrow"]),
+        para("What remains", styles["title"]),
+        para("Close the evidence gaps with independent review and controlled end-to-end checks before presenting the system as a validated hiring product.", styles["subtitle"]),
+    ])])
 
     milestones = [
-        ("Primary data architecture and parity", "Main app remains SQLite. Convert rehearsal table mappings into a validated data migration, then close query, transaction, route, and workflow gaps before any PostgreSQL cutover."),
-        ("Independent ranking, policy, and fairness review", "Review held-out rankings, bilingual policy answers, citations, and counterfactual cases; approve references and record limits."),
-        ("Manual screening-time study", "Packets and isolated assisted apps are prepared. Obtain consent, train both reviewers, complete 30 trials each (15 manual and 15 assisted), and report paired timing with independent outcome review."),
-        ("End-to-end Calendar and Gmail validation", "One private, attendee-free synthetic Calendar create/remove/local-cancel sequence succeeded; another create was uncertain and later returned 404. Confirm inbox receipt and interrupted-operation recovery; no candidate or teammate email was sent."),
-        ("Bilingual, provider-enabled demo", "The synthetic browser sequence is complete but was not timed against seven minutes. Recheck status and HR localization in both languages, then validate the optional Groq path with failure and rate-limit fallbacks using a rotated key entered only through the local PowerShell prompt."),
-        ("Security and release readiness", "Repository secret/dependency protections and private vulnerability reporting are enabled. Finish application privacy, broader localization, file-format, deployment, monitoring, backup/restore, and load/recovery work before any real applicant data."),
+        ("Primary data architecture and parity", "Main app remains SQLite. No-demo PostgreSQL startup and administrator bootstrap now work, the synthetic checkpoint converter passes against disposable PostgreSQL, and migrated interview-to-hire steps have a focused runtime regression. Close graph runtime, query, transaction, route, and workflow gaps before any cutover."),
+        ("Independent ranking, policy, and fairness review", "Two blinded reviewer packets are ready, with PDF and JSON instructions warning reviewers to treat résumé text as untrusted and ignore embedded commands. Use them to assess held-out rankings, bilingual policy answers, citations, and counterfactual cases; record judgments and limits. No independent findings have been returned."),
+        ("Manual screening-time study", "Two isolated apps contain 15 assisted cases each. Each reviewer has a 30-page printable packet, JSON copy, blank CSV, app map, and ZIP handoff. Obtain consent and train both reviewers, then complete 30 trials each (15 manual and 15 assisted) and report paired timing with independent outcome review. No human observations exist yet."),
+        ("End-to-end Calendar and Gmail validation", "One private, attendee-free synthetic Calendar create/remove/local-cancel sequence succeeded; another create was uncertain and later returned 404. PostgreSQL confirmation and cancellation email attempts now support locked, audited HR attestation after Gmail inspection. Inbox receipt and live recovery remain unverified; no candidate or teammate email was sent."),
+        ("Seven-minute and provider-enabled demo", "The full isolated automated browser sequence took 12m47s and exceeded the target; it is not a human-presenter timing result. The runbook now proposes a shorter route using disclosed, pre-staged synthetic records while keeping the HR decision and candidate booking live; this route has not been rehearsed. Repeat with title-line heading selection and a timed human presenter. Mocked PostgreSQL checks cover typed read-only tools, discarded model decision prose, session revocation, and HTTP 429 handling. A live provider/browser check remains open and should use a rotated key entered only through a local secret prompt."),
+        ("Security and release readiness", "The browser regression no longer constructs executable code dynamically; the latest PR CodeQL run reports no new alerts, and GitGuardian reports no secrets. Repository secret/dependency protections and private vulnerability reporting are enabled. Select and configure a trusted team telemetry collector and dashboard; finish application privacy, broader localization, file-format and deployment review, backup/restore, and load/recovery work before any real applicant data."),
     ]
     cards = []
     for index, (title, description) in enumerate(milestones, 1):
@@ -228,16 +233,6 @@ def make_doc(path: Path, styles: dict[str, ParagraphStyle]) -> None:
         cards.append(KeepTogether([content, Spacer(1, 5)]))
     story.extend(cards)
 
-    final = Table([[para("<b>PROJECT STATUS</b><br/>Active development. Automated checks and role smoke results use synthetic data and draft labels. Independent hiring quality, fairness, human timing, inbox receipt, and production readiness remain open.", styles["callout"])]],
-                  colWidths=[7.34 * inch])
-    final.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), PALE), ("BOX", (0, 0), (-1, -1), 0.6, LINE),
-        ("LINEBEFORE", (0, 0), (0, -1), 3, TEAL), ("LEFTPADDING", (0, 0), (-1, -1), 11),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-    ]))
-    story.append(Spacer(1, 3))
-    story.append(final)
     doc.build(story)
 
 

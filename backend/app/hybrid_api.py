@@ -6,7 +6,7 @@ from threading import BoundedSemaphore
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.auth import User, get_current_user
 from app.knowledge_documents import Collection
@@ -30,6 +30,12 @@ class HybridQuestion(BaseModel):
         if not isinstance(value, str) or any(ord(char) < 32 for char in value):
             raise ValueError('Invalid section')
         return value.strip()
+
+    @model_validator(mode='after')
+    def validate_job_filter(self):
+        if self.job_id is not None and self.collection not in (None, 'job_description'):
+            raise ValueError('Job filters require the job-description collection')
+        return self
 
 
 @lru_cache(maxsize=1)
@@ -62,10 +68,12 @@ def hybrid_status(user: Annotated[User, Depends(get_current_user)]):
     # Configuration only: the model and database may still be unavailable.
     return {'configured': os.environ.get('TAWZEEF_ENABLE_HYBRID') == '1'
             and bool(os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR')),
-            'reranker_configured': _reranker_configured()}
+            'reranker_configured': _reranker_configured(),
+            'groq_configured': os.environ.get('TAWZEEF_ENABLE_GROQ') == '1'
+            and bool(os.environ.get('GROQ_API_KEY', '').strip())}
 
 
-def retrieve_hybrid(path, role: str, question: str) -> dict:
+def retrieve_hybrid(path, role: str, question: str, *, collection=None, job_id=None, section=None) -> dict:
     """Run a bounded hybrid search. Callers must recheck identities and sources."""
     directory = os.environ.get('TAWZEEF_EMBEDDING_MODEL_DIR', '')
     if os.environ.get('TAWZEEF_ENABLE_HYBRID') != '1' or not directory:
@@ -80,7 +88,8 @@ def retrieve_hybrid(path, role: str, question: str) -> dict:
         model = _load_model(directory)
         reranker = _optional_reranker()
         with psycopg.connect(autocommit=True, connect_timeout=3) as connection:
-            return search_postgres(path, role, question, model, connection, reranker=reranker)
+            return search_postgres(path, role, question, model, connection, collection=collection,
+                                   job_id=job_id, section=section, reranker=reranker)
     finally:
         _busy.release()
 

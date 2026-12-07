@@ -15,7 +15,38 @@ This runbook follows the seven demo beats on slide 15 of the capstone presentati
 
 On the synthetic handbook query “How far in advance should an employee request annual leave?”, the PostgreSQL API returned `mode=extractive`, `answer=null`, and lexical source excerpts from pages 1 and 10. With experimental hybrid retrieval enabled, it also returned page 2 (“Sick leave”) as an unverified semantic suggestion. That extra suggestion is not evidence for the annual-leave question. For this query, keep hybrid retrieval off or explicitly label every returned passage as an unverified suggestion; do not present the extra passage as an answer. A generated, cited response requires the separate provider-enabled configuration above.
 
-## Timed sequence
+## Proposed seven-minute presenter route — not yet rehearsed
+
+This shorter route is designed around a **prepared, synthetic demo state**, so the presenter can show the main user journeys without uploading files or entering every assessment while the timer runs. It is a proposal, not evidence of a seven-minute pass. The full browser journey below was measured at 12m47s.
+
+### Prepare before the timer
+
+1. Use a fresh local PostgreSQL demo schema and fictional data only. Keep Gmail, Calendar, Groq, and public network access disabled for this presentation.
+2. Import the fictional employee handbook, selecting only its 15 policy-title lines as section headings. Check that the chosen annual-leave question shows the relevant policy excerpt and physical page citation. The hybrid result may include an unrelated cancellation passage; do not present it as evidence for annual leave.
+3. Create two applications for the same Python Backend Developer job from `data/demo/candidate-a.pdf` and `data/demo/candidate-b.pdf`. Prepare the masks, sample provisional evidence, rubric ranges, and one available interview slot before the presentation. State clearly that all these records and scores are illustrative fixtures, not independently validated results or actions completed during the presentation.
+4. Sign in ahead of time in four separate browser profiles: employee, candidate 1, candidate 2, and HR. Keep the profiles isolated, open each at the relevant page, and prepare the candidate 2 application ID for the 403 check. Do not share browser profiles or session cookies.
+5. Run `uv run --locked python evaluate_counterfactual.py` from `backend` before the presentation. Keep its output ready to show, but describe it only as a four-pair synthetic diagnostic that simulates HR-selected masks.
+6. Confirm `/api/ready`, rehearse the account switches, and verify the prepared slot is still available. These steps happen before the seven-minute timer; do not count them as live demo actions.
+
+### Presenter sequence
+
+| Time | Live action | What to say or show |
+| --- | --- | --- |
+| 0:00–0:25 | Introduce the local synthetic demo. | Explain that the records and sample assessments were prepared before the presentation; no real applicants or external services are involved. |
+| 0:25–1:05 | In the employee profile, ask the prepared annual-leave question. | Identify the response as retrieval suggestions, not a generated answer. Show the relevant excerpt and page citation; acknowledge that another retrieved passage may be unrelated. |
+| 1:05–1:35 | In candidate 1’s profile, show the candidate’s own application and current stage. | Point out that the candidate view does not reveal the private résumé review, rubric, or HR notes. |
+| 1:35–3:15 | In HR, compare the two prepared applications, inspect masked résumé evidence and sample rubric ranges, then make the advancement decision live. | Explain which evidence informed the human decision. Do not describe fixture ranges as validated or allow a score to make the decision. |
+| 3:15–4:00 | Return to candidate 1, refresh, and book the prepared local slot. | Show that the booking is saved. State that it creates no email or Google Calendar event. |
+| 4:00–4:45 | Show the HR dashboard. | Label the totals as prepared synthetic state; do not attribute them to actions from this timed presentation. |
+| 4:45–5:20 | Use candidate 2’s authenticated session to request the HR-only mask endpoint. | Show HTTP 403 using the PowerShell command below. |
+| 5:20–6:10 | Show the prepared counterfactual diagnostic output. | Report only the observed four-pair result and its limits; it is not an independent fairness review. |
+| 6:10–7:00 | Close with the remaining evidence gates. | State that independent reviews, human screening-time observations, primary PostgreSQL parity, a timed presenter rehearsal, and release review remain open. |
+
+The route deliberately uses prepared fixtures to fit the timebox; it does not demonstrate résumé upload, document import, or live scoring. Use the full workflow below when the team needs to inspect those steps. A seven-minute result may be claimed only after a human presenter completes this route within seven minutes and records the actual time.
+
+## Full workflow sequence — original seven-minute target not achieved
+
+These are the original planned time windows for the comprehensive journey. They were not achieved by the automated rehearsal: the full sequence took 12m47s. A human presenter must be timed separately before claiming a seven-minute pass.
 
 | Time | Presenter action | Evidence to show |
 | --- | --- | --- |
@@ -30,15 +61,15 @@ On the synthetic handbook query “How far in advance should an employee request
 
 The order places candidate feedback after HR review because the candidate-facing score is a deliberately published HR-reviewed range, not an automatic qualification judgment. The comparison, advance, and booking remain human-controlled actions.
 
-For the 403 check, use the selected demo port and an application ID owned by `candidate`. In PowerShell 7:
+For the 403 check, use the selected demo port and an application ID owned by `candidate2`. In PowerShell 7:
 
 ```powershell
 $base = 'http://127.0.0.1:18001' # Use the selected demo port.
-$applicationId = 1 # Replace with the candidate's application ID.
+$applicationId = 1 # Replace with candidate 2's actual application ID.
 $session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -WebSession $session `
   -ContentType 'application/json' `
-  -Body '{"username":"candidate","password":"candidate-demo-only"}' | Out-Null
+  -Body '{"username":"candidate2","password":"candidate2-demo-only"}' | Out-Null
 $response = Invoke-WebRequest -Uri "$base/api/applications/$applicationId/resume/mask" `
   -WebSession $session -SkipHttpErrorCheck
 "HTTP $($response.StatusCode)" # Expected: HTTP 403
@@ -61,3 +92,11 @@ After rehearsal, record whether each beat completed, the observed HTTP status fo
 - The reviewed synthetic assessment ranges were 87–87 and 39.25–54.25. HR advanced application 1; its candidate booked a local 30-minute slot (HTTP 201). Application 2 remained submitted. The candidate account saw one application, and its HR-only mask request returned HTTP 403.
 - The dashboard showed 2 applications, 2 screening events, 1 advanced application, 1 submitted application, and no valid hire duration. The counterfactual script reported 4/4 unreviewed screens blocked and 4/4 pairs with equal post-mask scores and required-skill flags.
 - This browser rehearsal was not timed against seven minutes and is not a timed pass. No provider, email, or external Calendar event was used. Evidence is synthetic; the simulated mask and counterfactual equality do not certify fairness, anonymity, or hiring quality.
+
+### Recorded isolated automated rehearsal — 5 December 2026
+
+- A fresh PostgreSQL schema and separate local application port were used; the persistent demo was not changed. The English UI completed employee handbook retrieval, two candidate submissions to the same Python backend job, HR mask review and provisional screening for both, evidence-linked rubric reviews, candidate-facing feedback, an HR comparison, advancement of application 1, local slot creation and candidate booking, dashboard review, and the candidate-to-HR-mask denial check.
+- Retrieval returned the annual-leave excerpt on physical page 1, stating five working days, plus a page 10 cancellation excerpt. This was retrieval-only: no provider call was made. The PDF import produced 15 page-level segments with no selected heading lines, so this run did not verify the recommended heading-selection preparation.
+- The saved HR ranges were 75–100 for application 1 and 26.67–100 for application 2. They overlapped, so the comparison correctly reported that their order was indeterminate. HR then advanced application 1 after reviewing its cited synthetic evidence; the system did not rank the applicants automatically. Candidate 1 booked the 30-minute local slot (HTTP 201). The dashboard showed 2 applications, 2 screening events, 1 advanced, 1 submitted, and no valid hire duration. The candidate's HR-only mask request returned HTTP 403.
+- The counterfactual diagnostic reported 4/4 unreviewed screens blocked and 4/4 identity pairs with equal post-mask scores and required-skill mention flags. This simulates selected masks and is not an independent review or fairness result.
+- The automated browser rehearsal ran from 18:52:46.954 to 19:05:34.131 local time (12m47s). It exceeded the seven-minute target and is not a human-presenter timing result. A missing-evidence rubric submission was rejected with HTTP 422 and corrected to keep unsupported criteria unknown; one deliberate invalid-credential attempt returned HTTP 401. No model provider, email, or external Calendar event was used. All data was synthetic.

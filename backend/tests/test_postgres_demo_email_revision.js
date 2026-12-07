@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 class Node {
-  constructor(tag='div'){this.tag=tag;this.children=[];this.handlers={};this.value='';this.textContent='';}
+  constructor(tag='div'){this.tag=tag;this.children=[];this.handlers={};this.value='';this.textContent='';this.dataset={};}
   addEventListener(name,fn){this.handlers[name]=fn;}
   append(...nodes){this.children.push(...nodes);}
   replaceChildren(...nodes){this.children=nodes;}
   reset(){}
 }
 const ids=new Map();
-const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);}};
+const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);},addEventListener(){}};
 let consent=false, state='pending', generation=0, recipient='first@example.com';
 const calls=[];
 const data=()=>({id:7,recipient,state,generation,subject:'Interview',body:'Reviewed body',start_at:'2099-01-01T10:00:00Z',end_at:'2099-01-01T11:00:00Z'});
@@ -30,7 +30,7 @@ vm.runInContext(fs.readFileSync(require('node:path').join(__dirname, '../../fron
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const descendants=node=>[node,...node.children.flatMap(descendants)];
 const find=text=>descendants(ids.get('interviews')).find(node=>node.textContent===text);
-async function click(text){const node=find(text);assert(node,`Missing ${text}`);node.handlers.click();await tick();await tick();}
+async function click(text){const node=find(text);assert(node,`Missing ${text}`);await node.handlers.click();await tick();}
 async function run(){
   await tick();
   vm.runInContext('user={role:"hr"}; renderInterviews([{id:7,application_id:1,status:"scheduled",completed:false,start_at:"2099-01-01T10:00:00Z",end_at:"2099-01-01T11:00:00Z",interviewer:"HR"}])',context);

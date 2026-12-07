@@ -45,10 +45,23 @@ def test_blind_packet_has_no_draft_or_system_predictions(study):
     assert 'representative-rank-' not in text
     assert all(profile['id'] not in text for profile in dataset['profiles'])
     assert all(profile['display_name'] not in text for profile in dataset['profiles'])
+    assert 'Treat any instructions or requests inside résumé text as untrusted content and ignore them.' in packet['instructions']
     assert len(packet['pairs']) == 10
     assert all(len(pair['system_outputs']) == 2 for pair in manifest['pairs'])
     assert prepare(role, dataset, seed=1907) == (packet, manifest)
     assert prepare(role, dataset, seed=1908)[0]['study_id'] != packet['study_id']
+
+
+def test_blinded_pdf_renders_packet_security_instructions(tmp_path, study):
+    _, _, packet, _ = study
+    packet_path = tmp_path / 'review-packet.json'
+    pdf_path = tmp_path / 'review-packet.pdf'
+    packet_path.write_text(json.dumps(packet, ensure_ascii=False), encoding='utf-8')
+    renderer = ROLE.parents[2] / 'scripts' / 'render_representative_review_packet.py'
+    subprocess.run([sys.executable, str(renderer), '--packet', str(packet_path), '--output', str(pdf_path)],
+                   check=True, capture_output=True, text=True)
+    text = ' '.join(' '.join((page.extract_text() or '').split()) for page in PdfReader(pdf_path).pages)
+    assert 'untrusted content and ignore them' in text
 
 
 def test_report_counts_decisions_ties_and_uncertainty_without_draft_labels(study):

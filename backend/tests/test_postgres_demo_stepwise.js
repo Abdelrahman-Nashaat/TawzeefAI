@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 class Node {
-  constructor(tag='div') { this.tag=tag; this.children=[]; this.handlers={}; this.value=''; this.textContent=''; }
+  constructor(tag='div') { this.tag=tag; this.children=[]; this.handlers={}; this.value=''; this.textContent=''; this.dataset={}; }
   addEventListener(name, fn) { this.handlers[name]=fn; }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children=nodes; }
   reset() {}
 }
 const ids=new Map();
-const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);}};
+const document={getElementById(id){if(!ids.has(id))ids.set(id,new Node());return ids.get(id);},createElement(tag){return new Node(tag);},addEventListener(){}};
 const response=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});
 const requests=[]; let ready=false, proposedSlot, proposedIntent='advance', proposedTerms, consent=false;
 const fetch=async(path,opts={})=>{
@@ -25,6 +25,8 @@ const fetch=async(path,opts={})=>{
   if(path==='/api/graph-review-drafts/9/ai-suggestion') return response({suggested_step:'review_rubric',notice:'No action taken.'});
   if(path==='/api/graph-review-drafts/9/resume') return response({});
   if(path==='/api/applications') return response([{id:7,status:'advanced',job_id:'j',candidate_id:4}]);
+  if(path==='/api/workflows/7' && opts.method==='POST') return response({application_id:7,status:'submitted',screened:true,last_step:'screen',next_step:'human_review'});
+  if(path==='/api/workflows/7') return response({application_id:7,status:'advanced',screened:true,next_step:'schedule_interview'});
   if(path==='/api/hr/interview-cancellations') return response({items:[],next_before:null});
   return response([]);
 };
@@ -37,6 +39,14 @@ async function click(text){const node=find(text);assert(node,`Missing ${text}`);
 async function run(){
   await tick();
   vm.runInContext('user={role:"hr"}; renderApplications([{id:7,status:"submitted",job_id:"j",candidate_id:4}],[])',context);
+  await click('View workflow status');
+  assert(requests.some(r=>r.path==='/api/workflows/7'));
+  assert(find('Next step: Schedule an interview'));
+  assert(find('HR decisions remain manual; this status summarizes saved records.'));
+  await click('Run next workflow step');
+  assert(requests.some(r=>r.path==='/api/workflows/7' && r.opts.method==='POST'));
+  assert(find('Next step: Human review'));
+  vm.runInContext('renderApplications([{id:7,status:"submitted",job_id:"j",candidate_id:4}],[])',context);
   await click('Start resumable advancement proposal');
   await click('Open saved reviews'); await click('Open review');
   assert(find('Continue preparation')); assert(!find('Approve advancement'));

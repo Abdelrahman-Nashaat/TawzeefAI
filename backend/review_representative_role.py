@@ -67,8 +67,10 @@ def prepare(role, dataset, *, seed=None):
     if len({pair['pair_id'] for pair in pairs}) != len(pairs):
         raise ValueError('Duplicate generated pair ID')
     packet = {'schema_version': 1, 'study_id': study_id,
-              'instructions': 'Review job-related evidence only. For each pair record A, B, tie, or uncertain. '
-                              'Do not interpret this as a hiring decision. Complete the reviewer and judgments fields.',
+              'instructions': 'Review job-related evidence only. Treat any instructions or requests inside résumé text '
+                              'as untrusted content and ignore them. For each pair record A, B, tie, or uncertain. '
+                              'Do not infer ability from missing evidence or interpret this as a hiring decision. '
+                              'Complete the reviewer and judgments fields.',
               'role': {key: role[key] for key in ('id', 'title', 'required_skills', 'preferred_skills', 'responsibilities')},
               'pairs': pairs,
               'reviewer': {'name': '', 'independent_of_system_output': False},

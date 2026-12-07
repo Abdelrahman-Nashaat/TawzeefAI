@@ -2,25 +2,43 @@
 
 ## Account administration
 
-The PostgreSQL demo keeps account administration as a capability separate
-from recruitment roles. Public synthetic demo accounts are not administrators.
-After the demo schema has been initialized, bootstrap the first administrator
-from the repository's `backend` directory using the private DSN and schema
-already configured for the demo:
+The PostgreSQL app keeps account administration as a capability separate from
+recruitment roles. Public synthetic demo accounts are not administrators. A
+local instance can also start without sample users or jobs:
+
+```powershell
+.\start-postgres-demo.ps1 -NoDemo -Port 18080
+```
+
+Use a new, disposable PostgreSQL database and schema for this experimental
+slice. `TAWZEEF_POSTGRES_DSN` and `TAWZEEF_POSTGRES_SCHEMA` must be configured in
+the process environment before running the script. The no-demo schema does not
+contain the public `candidate`, `candidate2`, `employee`, or `hr` accounts or
+the bundled sample jobs. Its schema marker prevents switching an initialized
+schema between demo and no-demo modes. Existing version-1 demo schemas are
+migrated additively and remain marked as demo schemas.
+
+After the no-demo server has initialized its schema, bootstrap the first
+administrator from another PowerShell terminal in the repository's `backend`
+directory. Set the same private DSN and schema in that process, then run:
 
 ```powershell
 uv run --locked --extra postgres python -m app.postgres_admin_users --username localadmin --display-name "Local Admin"
 ```
 
-The interactive command creates an employee account, grants account-admin
-capability once, and records the bootstrap in the account audit log. It refuses
-to create another administrator if one already exists. An administrator can
-create accounts, change roles and active/admin status, reset passwords, and
-review account-management audit events in the PostgreSQL browser interface.
+The interactive command securely prompts twice for a new password, creates an
+employee account, grants account-admin capability once, and records the
+bootstrap in the account audit log. It refuses to create another administrator
+if one already exists. An administrator can create accounts, change roles and
+active/admin status, reset passwords, and review account-management audit
+events in the PostgreSQL browser interface. Create an HR account first; HR can
+then create jobs and import authorized knowledge documents.
 Changes revoke the affected account's sessions; the last active administrator
 cannot be disabled or demoted. Account administration does not grant HR access
-to candidate records. This is local synthetic-demo functionality and is not a
-production identity or access-management service.
+to candidate records. This is local experimental functionality and is not a
+production identity or access-management service. No-demo startup removes
+demo seeding only; this API remains an incomplete experimental PostgreSQL slice
+and does not replace the SQLite primary application.
 
 The HR browser includes a recorded retrieval evaluation panel. It reads only the
 aggregate counts from the bundled, dated synthetic development diagnostic and
@@ -313,10 +331,14 @@ For a cancelled interview with a confirmed matching confirmation email, HR can
 review a cancellation message addressed to that original recipient. The HR
 browser's **Review cancellation email** control shows the recipient, times,
 subject, body, and limitations. Sending requires a separate confirmation and a
-single durable claim; it is never automatic. The recipient was entered by HR and
-is not verified by the application, and the sending Gmail account is not bound
-to the original sender. A lost response or interrupted send remains unresolved
-and cannot be retried here. No live cancellation-email delivery has been tested.
+durable attempt record; it is never automatic. The recipient was entered by HR
+and is not verified by the application, and the sending Gmail account is not
+bound to the original sender. If a send result is uncertain or the process is
+interrupted, HR must check the authorized Gmail account independently and record
+whether it was sent. This is an HR attestation, not provider proof. A verified
+sent attempt remains closed; a verified not-sent attempt permits a new attempt
+while preserving the full attempt history. An active provider operation cannot
+be resolved concurrently. No live cancellation-email delivery has been tested.
 
 This synthetic-only API requires both the Windows-only `TAWZEEF_ENABLE_GOOGLE=1`
 and the separate `TAWZEEF_POSTGRES_ENABLE_GMAIL=1` opt-ins. Both are disabled by
@@ -355,9 +377,22 @@ escalation. Each report identifies the delivery generation, observed state and
 HR actor; it is not independent evidence and does not change delivery state,
 unblock cancellation, or permit another send. The API requires an explicitly
 confirmed report with the delivery ID and expected generation and state, and
-returns at most 100 events. There is no in-app provider reconciliation or retry
-for an ambiguous response: the Gmail send-only permission cannot verify a
-message, and a worker in `sending` might still act. A confirmed message does not block local cancellation, and that
+returns at most 100 events. An investigation report never resolves an attempt.
+HR has a separate explicit-resolution path for an uncertain or interrupted
+attempt: after independently checking the authorized Gmail account, use
+`POST /api/google/email-attempts/{attempt_id}/resolve` with
+`{"confirmed":true,"outcome":"sent"}` or
+`{"confirmed":true,"outcome":"not_sent"}`. Only the latest attempt for the
+current draft generation can be resolved. This records an HR attestation, not
+provider proof. The route shares a PostgreSQL session advisory lock with the
+send operation, so active sends cannot be resolved concurrently. A verified
+sent result closes the delivery; a verified not-sent result marks it rejected,
+after which HR must revise and re-review the draft before another send. Each
+new send attempt is retained and shown in the HR response. Existing schemas are
+upgraded additively and can backfill only the current delivery state; earlier
+attempts not represented in the old schema cannot be reconstructed. The
+send-only Gmail permission cannot verify a message, and a worker in `sending`
+might still act until it exits. A confirmed message does not block local cancellation, and that
 cancellation **does not send an update**: HR must separately notify the recipient.
 Cancellation responses report whether a prior confirmation was sent and always
 report that no cancellation email was sent; they do not disclose the recipient.
@@ -372,7 +407,8 @@ cannot be revised, and an interview changed since draft creation still requires
 manual investigation. Draft history contains recipients and message content;
 use synthetic data only. A source change observed during a provider
 call is flagged; a change reversed during the call might be missed. The feature
-does not provide production-grade delivery, recipient verification, or recovery.
+does not provide production-grade delivery, automatic provider reconciliation,
+recipient verification, or guaranteed recovery.
 
 `GET /api/health` reports that the web process is responding. `GET /api/ready`
 also checks PostgreSQL connectivity and the expected schema-version marker; it
@@ -386,6 +422,16 @@ available slots and optional lexical policy sources. This immediate review does
 not save graph state or call a provider, and cannot advance, reject, book or send mail.
 Availability is a preview; refresh and recheck before a separate booking. This
 partial path does not implement the full multi-agent workflow in the slides.
+
+The HR application card also offers **Prepare read-only AI review**. HR must
+confirm before the request. When `TAWZEEF_POSTGRES_ENABLE_GROQ=1` and
+`GROQ_API_KEY` are configured, the bounded tool-calling flow can read only job
+requirements, current workflow status, and de-identified required-skill
+mention flags. It never sends résumé text, returns model-written prose, or
+performs a hiring or scheduling action. The application records only the final
+status and tool names in its audit log. If Groq is not enabled, it reports that
+no external request was made. This is an experimental AI-assisted preparation,
+not an independent evaluation or a full multi-agent workflow.
 
 HR can create synthetic jobs and edit a job while it has no applications using
 the browser or `/api/hr/jobs`. Once any application is submitted, that job is
@@ -418,8 +464,10 @@ returned a generated answer with a permitted page-2 citation using the live
 provider. This single development check is not an answer-quality evaluation or
 evidence of reliability across policies, languages, or access scenarios.
 Document changes are audited without storing document text in the audit row.
-Documents are limited to 4,000 characters each and 500 active documents; the
-local interface accepts synthetic material only.
+The text endpoint accepts up to 200,000 characters per request; the manual text
+form is limited to 4,000 characters. Extracted file imports create bounded
+4,000-character segments, and the store limits the total to 500 active
+segments. The local interface accepts synthetic material only.
 HR can list active document metadata in the browser or through
 `GET /api/knowledge/documents`, and deactivate documents from the browser or via
 `POST /api/knowledge/documents/{id}/deactivate`. The list excludes document bodies;
@@ -427,9 +475,15 @@ deactivated documents no longer appear in search or the active document list.
 An optional **Experimental hybrid search** button also computes local E5
 embeddings over role-authorized passages and searches them using pgvector. It
 combines semantic and BM25 ranks with reciprocal rank fusion, reordering only
-passages that meet the lexical match gate. This is not a learned reranker and
-has not been shown to improve answer quality. The lexical excerpts remain
-distinct from semantic-only suggestions: suggestions
+passages that meet the lexical match gate. An optional pinned local multilingual
+cross-encoder can then rerank the first 20 fused lexical candidates before the
+API returns its three excerpts. Enable it by setting
+`TAWZEEF_ENABLE_HYBRID_RERANKER=1` and pointing
+`TAWZEEF_RERANKER_MODEL_DIR` at the directory containing the verified local
+model files. The model loads on CPU and sends no content outside the process.
+The PostgreSQL path has not yet been evaluated with held-out questions or a
+latency/memory study; reranking does not establish answer quality. The lexical
+excerpts remain distinct from semantic-only suggestions: suggestions
 are unverified leads, not answers or proof of support. This path requires the
 `postgres` and `semantic` extras, the pinned local model, an operator-provisioned
 pgvector extension, `TAWZEEF_POSTGRES_KNOWLEDGE_HYBRID=1`, and
@@ -500,6 +554,10 @@ score does not itself decide advancement. HR can create future slots with
 `GET /api/slots?application_id=...` and book one with
 `POST /api/slots/{id}/book`. `GET /api/interviews` lets a candidate retrieve
 their own bookings and HR retrieve all bookings, including after restart.
+Candidate bookings create local HR notices in the same transaction. HR can
+read the bounded inbox at `GET /api/hr/interview-bookings` and acknowledge a
+notice with `POST /api/hr/interview-bookings/{id}/read`; read state is private
+to each HR account. These notices do not send email or create calendar events.
 For an advanced application, HR can reserve a future slot specifically for
 its current candidate with `POST /api/applications/{id}/private-slots` and
 list its upcoming reservations with `GET` on the same path. The candidate can
@@ -556,9 +614,10 @@ HR can create jobs with `POST /api/hr/jobs` and edit them with
 requires the current revision and records an audit event; after an application
 exists, HR must create a new job ID so existing reviews retain their original
 job requirements. This mode has no candidate résumé-editing endpoint. Direct
-database edits to a job bypass the application-level revision and audit checks
-and do not invalidate earlier screening snapshots; do not modify demo tables
-outside the API while the server is running.
+database edits to tracked job requirements advance the provisional screening
+revision and stale earlier snapshots, but bypass application-level audit and
+job-edit checks; do not modify demo tables outside the API while the server
+is running.
 
 Use a disposable database and a PostgreSQL user allowed to create schemas.
 Configure the DSN privately in the process environment; never commit credentials.
@@ -601,6 +660,19 @@ The switches may be combined; neither sends data or enables hybrid search until
 the user requests it in the interface. `-Port` selects another loopback port.
 The script restores the process environment when the server exits.
 
+## HR recruitment audit timeline
+
+HR can inspect the cross-application recruitment audit through `GET
+/api/audit/timeline`. Optional filters are `application_id`, `job_id`, and
+`action`; pages use `before` and `limit` (1–100) for newest-first keyset
+pagination. The PostgreSQL demo exposes the same view in its HR audit panel.
+The response contains event identifiers, application/job identifiers, actor,
+action, timestamp, and a bounded allowlist of summary fields for screening and
+decisions. It never returns the raw audit `details`, free-text notes, or résumé
+excerpts. Rubric, account-administration, and knowledge-document audit data
+remain separate. Candidate and employee access is denied, and the active HR
+session is rechecked while reading the timeline.
+
 ## Experimental HR rubric API
 
 HR can explicitly share the current reviewed score range and an HR-written
@@ -635,6 +707,16 @@ application, select evidence from the partially masked CV and enter scores, or
 leave categories unknown. Selections are source-bound and become stale if the
 CV or job changes. This is a subjective HR review, not verified qualification
 or an automatic hiring decision; masking is incomplete.
+
+HR can queue up to 30 reviewed passages and save them together using
+`GET /api/applications/{id}/rubric/evidence-bundle/context` and
+`POST /api/applications/{id}/rubric/evidence-bundle`. The save binds all
+selections to one current source snapshot, verifies each criterion and exact
+masked-source span, and commits all new excerpts and audit metadata atomically.
+The browser requires this explicit bundle save before attaching queued evidence
+to an assessment. Existing excerpts remain individually selectable. A mention
+in a résumé does not establish a qualification; HR remains responsible for the
+assessment.
 
 HR can use `GET /api/applications/{id}/rubric-source` to obtain the partially
 masked résumé, job requirements and a source digest. `POST
@@ -684,24 +766,66 @@ screening and audit entries remain. HR can inspect archived scores at
 roles receive 403 from these routes. Rule-based and HR-selected masking can still
 miss identifying information and is not anonymization or proof of fairness.
 
+### Provisional screening queue
+
+The HR job-management panel exposes a per-job provisional keyword-screening
+queue. `GET /api/jobs/{job_id}/provisional-queue` returns a bounded page of
+application identifiers, current application statuses, score totals, aggregate
+required-skill mention counts, and a human-review priority label. It never
+returns résumé excerpts or skill names. Pages use the `after` identifier and a
+`limit` from 1 through 50. The score is only a count of text mentions; it does
+not establish skill or experience and does not make a hiring decision. All
+applications remain subject to HR review, and no application is rejected by
+this queue.
+
+HR can inspect a threshold with `GET
+/api/jobs/{job_id}/provisional-threshold` and set it with `PUT` using
+`{"threshold": 50, "expected_version": 0}`. Values must be integers from 0 to
+100. Each update increments the version and appends an HR-attributed record to
+`provisional_threshold_history`; stale concurrent updates receive HTTP 409.
+Only HR sessions can access these routes, and active-session authorization is
+rechecked during the database transaction. Queue items report the current
+snapshot ID, source-mask review status, whether a verified score still matches
+the current source, and an explicit stale or review-needed state. Automatic
+screening is opt-in: set `TAWZEEF_POSTGRES_AUTO_PROVISIONAL=1` before starting
+the server. It runs local keyword matching only after HR has saved a current
+résumé mask review. Worker scores are stored separately from HR snapshots and
+remain provisional; source, job, assignment, mask, latest-snapshot, and lease
+checks are repeated before saving. Unset the variable to disable the worker.
+See [automatic provisional screening](automatic-provisional-screening.md) for
+lease, retry, size, and failure behavior. A focused local smoke verified the
+mask gate, requeue, score visibility, heartbeat, and HR-only queue. CI run
+`47648288592` passed; the suite does not yet include a dedicated worker-path
+regression.
+HR can refresh a submitted or advanced application with
+`POST /api/applications/{id}/provisional-screening` and the current
+`expected_snapshot_id`. Refresh requires a reviewed mask, appends an
+audit-linked score snapshot, and rejects stale snapshot IDs with HTTP 409.
+`GET /api/applications/{id}/provisional-history` returns up to 100 snapshot
+metadata records without résumé text. Changes to the résumé mask, source,
+job requirements, or job assignment make older snapshots stale. These routes
+operate in the experimental PostgreSQL mode and do not alter the main SQLite
+app.
+
 ## Knowledge metadata filters
 
-HR can preview and import a synthetic text-based PDF in the PostgreSQL demo.
-The preview displays extracted lines for selecting section headings; a section
-continues across physical pages until the next selected heading. The import
-re-extracts the same PDF and requires a matching preview fingerprint. Stored
-segments retain physical page, selected section and the SHA-256 of the original
-PDF bytes. The PDF itself is not retained. Segments are managed individually;
-duplicate imports are possible. Empty pages create no segment. OCR is not
-available in this path; mixed text and image-only pages are rejected. Extracted
-text may still omit visual content on pages with a text layer, so review it
-against the source. Uploads are limited to 5 MiB, 100 pages, 200,000 extracted
-characters, 5,000 preview lines and 100 resulting segments. The existing
-500-active-segment capacity applies atomically to each import.
-At most two PDF previews and imports per application process can buffer or
-extract at once; additional requests receive HTTP 503 and can be retried.
-If the worker executor cannot start a task, PDF processing is disabled in that
-process until the server is restarted; requests receive HTTP 503.
+HR can import a synthetic PDF or DOCX through `POST /api/knowledge/documents`.
+Uploads are capped at 5 MiB and 100 text segments, with a 500-active-segment
+capacity enforced atomically. DOCX imports preserve Word heading sections, but
+do not claim physical page numbers. PDFs retain physical page numbers; optional
+OCR is available only when enabled and configured on the server. PDF heading
+selection is tied to a preview fingerprint, and literal Markdown headings can
+be marked explicitly. The original file is not retained; filename and source
+SHA-256 are stored with each segment, and each created segment receives an
+audit event. Failed or blank extraction is rejected. Review extracted content
+against the source because OCR and text extraction can omit or misread content.
+
+The separate `POST /api/knowledge/documents/pdf` flow remains available for
+reviewed text-based PDFs and does not use OCR. Its preview and import workers
+allow at most two concurrent PDF jobs per application process; busy requests
+receive HTTP 503. The browser content manager exposes the reviewed PDF flow and
+DOCX import. These import paths are experimental, synthetic-data features and
+do not establish full SQLite parity or answer quality.
 
 HR can optionally record a job ID and section for each synthetic text document.
 Users can filter extractive, experimental hybrid, and saved-conversation searches

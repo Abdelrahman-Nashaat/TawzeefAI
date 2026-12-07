@@ -4,6 +4,7 @@ Reviewers work against a partially redacted resume; this is not a guarantee of
 anonymity. Neither a score nor an assessment changes an application decision.
 """
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -23,6 +24,7 @@ from app.rubric import (
     calculate_rubric,
     criteria_fingerprint,
     evidence_is_current,
+    job_fingerprint,
 )
 
 router = APIRouter(prefix='/api')
@@ -168,6 +170,8 @@ def initialize_rubric_admin(path: str | Path) -> None:
             db.execute('ALTER TABLE rubric_assessments ADD COLUMN source_fingerprint TEXT')
         if 'source_context' not in columns:
             db.execute('ALTER TABLE rubric_assessments ADD COLUMN source_context TEXT')
+        if 'job_fingerprint' not in columns:
+            db.execute('ALTER TABLE rubric_assessments ADD COLUMN job_fingerprint TEXT')
         evidence_columns = {row['name'] for row in db.execute('PRAGMA table_info(rubric_evidence)')}
         if 'source_context' not in evidence_columns:
             db.execute('ALTER TABLE rubric_evidence ADD COLUMN source_context TEXT')
@@ -193,13 +197,14 @@ class CriterionCreate(BaseModel):
 
 class ExpectedCriterion(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     category: Category
     label: str = Field(min_length=1, max_length=200)
 
 
 class EvidenceCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    source_digest: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
     start: int = Field(ge=0)
     end: int = Field(gt=0)
     expected_source_sha256: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
@@ -210,12 +215,27 @@ class EvidenceCreate(BaseModel):
     def validate_range(self):
         if self.end <= self.start or self.end - self.start > 500:
             raise ValueError('Evidence must span 1 to 500 characters')
+        if not any((self.source_digest, self.expected_source_sha256, self.expected_source_context)):
+            raise ValueError('A current source digest or context is required')
         return self
+
+
+def _source_digest(db, application_id: int, blind: dict) -> str:
+    row = db.execute('''SELECT a.job_id,a.resume_text,j.title,j.required_skills,j.preferred_skills,j.responsibilities
+        FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=?''', (application_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Application not found')
+    criteria = [dict(item) for item in db.execute(
+        'SELECT id,job_id,category,label FROM rubric_criteria WHERE job_id=? ORDER BY id', (row['job_id'],))]
+    basis = json.dumps([row['job_id'], row['resume_text'], blind['text'], blind['context_sha256'], row['title'],
+                        row['required_skills'], row['preferred_skills'], row['responsibilities'], criteria],
+                       ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(basis.encode('utf-8')).hexdigest()
 
 
 class Judgment(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,3}$')
+    criterion_ref: str = Field(pattern=r'^c-[1-9][0-9]{0,18}$')
     status: Literal['met', 'missing', 'unknown']
     evidence_refs: list[str] = Field(default_factory=list, max_length=20)
     absence_review_attested: StrictBool = False
@@ -224,7 +244,7 @@ class Judgment(BaseModel):
     @classmethod
     def validate_evidence_refs(cls, refs: list[str]) -> list[str]:
         import re
-        if len(refs) != len(set(refs)) or any(not re.fullmatch(r'e-[1-9][0-9]{0,3}', ref) for ref in refs):
+        if len(refs) != len(set(refs)) or any(not re.fullmatch(r'e-[1-9][0-9]{0,18}', ref) for ref in refs):
             raise ValueError('Invalid or duplicated evidence references')
         return refs
 
@@ -245,6 +265,7 @@ class AssessmentCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     judgments: list[Judgment] = Field(max_length=250)
     expected_source_context: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    source_digest: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
 
     @model_validator(mode='after')
     def no_duplicates(self):
@@ -299,7 +320,8 @@ def blind_source(application_id: int, request: Request, user: HR):
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN')
         blind = masked_source(db, application_id)
-    return {'text': blind['text'], 'source_sha256': blind['source_sha256'],
+        digest = _source_digest(db, application_id, blind)
+    return {'text': blind['text'], 'source_digest': digest, 'source_sha256': blind['source_sha256'],
             'source_context': blind['context_sha256'], 'requires_review': True, 'notice': blind['notice']}
 
 
@@ -315,6 +337,7 @@ def semantic_suggestions(application_id: int, request: Request, user: HR):
         job_id = application['job_id']
         blind = masked_source(db, application_id)
         require_reviewed_mask(blind)
+        source_digest = _source_digest(db, application_id, blind)
         source = blind['text']
         criteria = [public_criterion(row) for row in db.execute(
             'SELECT * FROM rubric_criteria WHERE job_id = ? ORDER BY id', (job_id,))]
@@ -338,9 +361,12 @@ def semantic_suggestions(application_id: int, request: Request, user: HR):
         current_criteria = [public_criterion(row) for row in db.execute(
             'SELECT * FROM rubric_criteria WHERE job_id = ? ORDER BY id', (job_id,))]
         current_blind = masked_source(db, application_id)
-        if current['job_id'] != job_id or current_blind['context_sha256'] != blind['context_sha256'] or current_criteria != criteria:
+        current_digest = _source_digest(db, application_id, current_blind)
+        if (current['job_id'] != job_id or current_blind['context_sha256'] != blind['context_sha256']
+                or current_criteria != criteria or current_digest != source_digest):
             raise HTTPException(status_code=409, detail='Source or criteria changed; retry screening')
-    return {'source_sha256': blind['source_sha256'], 'source_context': blind['context_sha256'],
+    return {'source_digest': source_digest, 'source_sha256': blind['source_sha256'],
+            'source_context': blind['context_sha256'],
             'offset_unit': 'unicode_code_points', 'criteria': candidates, 'requires_human_review': True,
             'status': 'ok' if recognized else 'no_recognized_sections',
             'recognized_sections': recognized, 'sections_truncated': truncated,
@@ -369,7 +395,11 @@ def create_evidence(application_id: int, payload: EvidenceCreate, request: Reque
         application = get_application(db, application_id)
         blind = masked_source(db, application_id)
         require_reviewed_mask(blind)
-        if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
+        source_digest = _source_digest(db, application_id, blind)
+        if payload.source_digest is not None and payload.source_digest != source_digest:
+            raise HTTPException(status_code=409, detail='Source or criteria changed; reopen the review')
+        if (payload.expected_source_context is not None
+                and payload.expected_source_context != blind['context_sha256']):
             raise HTTPException(status_code=409, detail='Source changed; request fresh suggestions')
         if payload.expected_source_sha256 is not None:
             digest = blind['source_sha256']
@@ -401,7 +431,10 @@ def latest_assessment(application_id: int, request: Request, user: HR):
     with connect(request.app.state.database_path) as db:
         db.execute('BEGIN')
         application = get_application(db, application_id)
-        row = db.execute('''SELECT id, actor_id, assessment_json, result_json, created_at, criteria_fingerprint, source_fingerprint, source_context FROM rubric_assessments
+        row = db.execute('''SELECT id, actor_id, assessment_json, result_json, created_at, criteria_fingerprint, source_fingerprint, source_context, job_fingerprint,
+            (SELECT MAX(id) FROM rubric_audit_events e WHERE e.application_id=rubric_assessments.application_id
+             AND e.action='assessment_created' AND e.reference_id=rubric_assessments.id) AS audit_event_id
+            FROM rubric_assessments
             WHERE application_id=? ORDER BY id DESC LIMIT 1''', (application_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail='Assessment not found')
@@ -430,6 +463,8 @@ def latest_assessment(application_id: int, request: Request, user: HR):
         source_digest = blind['source_sha256']
         source_changed = (not row['source_fingerprint'] or row['source_fingerprint'] != source_digest or
                           (row['source_context'] or row['source_fingerprint']) != blind['context_sha256'])
+        current_job = db.execute('SELECT * FROM jobs WHERE id=?', (application['job_id'],)).fetchone()
+        job_changed = (not row['job_fingerprint'] or row['job_fingerprint'] != job_fingerprint(current_job))
         try:
             stored_assessment = Assessment.model_validate_json(row['assessment_json'])
             evidence = db.execute('SELECT * FROM rubric_evidence WHERE application_id=?', (application_id,)).fetchall()
@@ -441,8 +476,8 @@ def latest_assessment(application_id: int, request: Request, user: HR):
             current = {f"c-{item['id']}": item['category'] for item in current_rows}
         except (TypeError, ValueError):
             evidence_changed = True
-        return {'id': row['id'], 'actor_id': row['actor_id'], 'created_at': row['created_at'],
-                'result': result, 'outdated': blind['status'] != 'reviewed' or legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed,
+        return {'id': row['id'], 'audit_event_id': row['audit_event_id'], 'actor_id': row['actor_id'], 'created_at': row['created_at'],
+                'result': result, 'outdated': blind['status'] != 'reviewed' or legacy_missing or assessed != current or criteria_changed or source_changed or evidence_changed or job_changed,
                 'requires_absence_review': legacy_missing}
 
 
@@ -482,14 +517,17 @@ def assess(application_id: int, payload: AssessmentCreate, request: Request, use
         require_reviewed_mask(blind)
         if (payload.expected_source_context or blind['source_sha256']) != blind['context_sha256']:
             raise HTTPException(status_code=409, detail='Source changed; review again')
+        if payload.source_digest is not None and payload.source_digest != _source_digest(db, application_id, blind):
+            raise HTTPException(status_code=409, detail='Source or criteria changed; review again')
         evidence = db.execute('SELECT * FROM rubric_evidence WHERE application_id=?', (application_id,)).fetchall()
         if not evidence_is_current(assessment, blind['text'], evidence, blind['context_sha256']):
             raise HTTPException(status_code=409, detail='Evidence no longer matches the current resume; review it again')
         result = calculate_rubric(assessment)
+        job = db.execute('SELECT * FROM jobs WHERE id=?', (application['job_id'],)).fetchone()
         cursor = db.execute('''INSERT INTO rubric_assessments
-            (application_id,actor_id,assessment_json,result_json,criteria_fingerprint,source_fingerprint,source_context) VALUES (?,?,?,?,?,?,?)''',
+            (application_id,actor_id,assessment_json,result_json,criteria_fingerprint,source_fingerprint,source_context,job_fingerprint) VALUES (?,?,?,?,?,?,?,?)''',
             (application_id, user.id, assessment.model_dump_json(), json.dumps(result), criteria_fingerprint(criteria),
-             blind['source_sha256'], blind['context_sha256']))
-        db.execute('INSERT INTO rubric_audit_events (actor_id,action,application_id,reference_id) VALUES (?, ?, ?, ?)',
-                   (user.id, 'assessment_created', application_id, cursor.lastrowid))
-        return {'id': cursor.lastrowid, 'actor_id': user.id, 'result': result}
+             blind['source_sha256'], blind['context_sha256'], job_fingerprint(job)))
+        event = db.execute('INSERT INTO rubric_audit_events (actor_id,action,application_id,reference_id) VALUES (?, ?, ?, ?)',
+                           (user.id, 'assessment_created', application_id, cursor.lastrowid))
+        return {'id': cursor.lastrowid, 'audit_event_id': event.lastrowid, 'actor_id': user.id, 'result': result}

@@ -29,6 +29,17 @@ conversations, HR metrics, and candidate application submission, status,
 screening previews, shared assessments, interview booking, and reviewing and responding to job offers. HR can review a bounded masked résumé preview and record an advance or rejection with a reason; the server binds decisions to the reviewed snapshot. Use the main local interface for advanced HR review and administrative controls. Booking is local and
 does not send an email or create a Google Calendar event.
 
+The HR dashboard also offers an explicit button to run the bundled synthetic
+capstone evaluation through the authenticated `/api/evaluation/capstone` API.
+It displays aggregate ranking, policy-source retrieval, unsupported-case, and
+failure counts with a notice that draft labels are unreviewed. The API enforces
+HR access. This panel is a diagnostic over fictional data, not a hiring decision,
+answer-accuracy result, fairness assessment, or independent review. The
+Streamlit panel passed its focused local AppTest. The PostgreSQL browser panel
+was manually checked in English and Arabic and displayed the aggregate results
+and disclaimer in both languages. The timed seven-minute presentation remains
+pending.
+
 For an advanced application, HR can preview and release a private slot using
 explicit UTC-offset times. HR can inspect targeted slots and explicitly withdraw
 an unbooked future slot; the server rechecks the candidate and application binding.
