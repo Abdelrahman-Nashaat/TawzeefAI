@@ -52,7 +52,7 @@ passed. The subsequent full CI run
 [`47713087664`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47713087664)
 passed on `4acafe4` with 1,624 passed, 13 skipped, and two warnings (the same
 OpenTelemetry deprecation and a Pydantic alias warning) in 736.32 seconds;
-Ruff and Docker hardening smoke passed. Latest full CI run
+Ruff and Docker hardening smoke passed. Full CI run
 [`47714812073`](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47714812073)
 passed on `eb9d3ba` with 1,624 passed, 13 skipped, and one OpenTelemetry
 deprecation warning in 824.20 seconds; Ruff and Docker hardening smoke passed.
@@ -462,4 +462,4 @@ The OpenAPI contract inventory remains 74/75; PostgreSQL is still experimental
 and is not the primary application store.
 
 
-The latest full CI run on `996bb3e` passed as run [47719006532](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47719006532): 1,624 passed, 13 skipped, and two warnings in 494.76 seconds. Ruff, Docker hardening smoke, CodeQL, all three Analyze checks, and GitGuardian passed.
+The full CI run on `dc2f741` passed as run [47720337411](https://github.com/Abdelrahman-Nashaat/TawzeefAI/actions/runs/47720337411): 1,624 passed, 13 skipped, and two warnings in 786.32 seconds. Ruff, Docker hardening smoke, CodeQL, all three Analyze checks, and GitGuardian passed.
